@@ -16,13 +16,13 @@ class PieceGlowRenderer : Disposable {
     private val cache = mutableMapOf<TextureRegion, Glow>()
 
     fun draw(batch: SpriteBatch, region: TextureRegion, side: FigureColor,
-             x: Float, y: Float, width: Float, height: Float) {
+             x: Float, y: Float, width: Float, height: Float, opacity: Float = 1f) {
         val glow = cache.getOrPut(region) { create(region) }
         val padX = width * glow.paddingX
         val padY = height * glow.paddingY
         val previousColor = batch.packedColor
-        batch.color = if (side == FigureColor.WHITE) Color(1f, 1f, 1f, .72f)
-                      else Color(0f, 0f, 0f, .80f)
+        batch.color = if (side == FigureColor.WHITE) Color(1f, 1f, 1f, .72f * opacity)
+                      else Color(0f, 0f, 0f, .80f * opacity)
         batch.draw(glow.texture, x - padX, y - padY, width + 2 * padX, height + 2 * padY)
         batch.setPackedColor(previousColor)
     }

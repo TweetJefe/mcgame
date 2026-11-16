@@ -1,6 +1,5 @@
 package org.mobachess.render
 
-import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.graphics.Pixmap
 import com.badlogic.gdx.graphics.Texture
 import com.badlogic.gdx.graphics.g2d.SpriteBatch
@@ -27,13 +26,13 @@ class PieceShadowRenderer : Disposable {
         pixmap.dispose()
     }
 
-    fun draw(batch: SpriteBatch, piece: PieceState, anchor: Point, figureWidth: Float, depthScale: Float) {
+    fun draw(batch: SpriteBatch, piece: PieceState, anchor: Point, figureWidth: Float, depthScale: Float, opacity: Float = 1f) {
         // Пешечные герои исключаются так же, как обычные пешки; после смены тела правило меняется автоматически.
         if (piece.type() == Pawn::class.java) return
         val width = figureWidth * .82f
         val height = 19f * depthScale
         val previousColor = batch.packedColor
-        batch.color = Color.WHITE
+        batch.setColor(1f, 1f, 1f, opacity)
         batch.draw(texture, anchor.x - width / 2f, anchor.y - height / 2f - 2f * depthScale, width, height)
         batch.setPackedColor(previousColor)
     }

@@ -11,6 +11,7 @@ import model.figures.Rook
 import org.junit.Assert.*
 import org.junit.Test
 import org.mobachess.presentation.animation.PieceAnimationTimeline
+import org.mobachess.presentation.animation.ChronomlinGrapplePlan
 import org.mobachess.render.BoardGeometry
 
 class ChronomlinAnimationTest {
@@ -30,7 +31,12 @@ class ChronomlinAnimationTest {
             assertEquals(BoardGeometry().anchor(from),timeline.pose(casterId,BoardGeometry())!!.anchor)
             assertEquals(landing,game.getPieceState(casterId).position())
             assertEquals(target,game.getPieceState(targetId).position())
-            timeline.update(game,game.snapshot,.5f)
+            timeline.update(game,game.snapshot,ChronomlinGrapplePlan.FLIGHT_SECONDS - .001f)
+            assertEquals(BoardGeometry().anchor(from),timeline.pose(casterId,BoardGeometry())!!.anchor)
+            timeline.update(game,game.snapshot,.10f)
+            val inFlight=timeline.pose(casterId,BoardGeometry())!!.anchor
+            assertTrue(inFlight != BoardGeometry().anchor(from) && inFlight != BoardGeometry().anchor(landing))
+            timeline.update(game,game.snapshot,ChronomlinGrapplePlan.DURATION)
             assertFalse(timeline.isPlaying(casterId))
         }
     }

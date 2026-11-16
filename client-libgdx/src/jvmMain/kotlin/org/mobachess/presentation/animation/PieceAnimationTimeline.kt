@@ -1,11 +1,10 @@
 package org.mobachess.presentation.animation
 
-import game.history.GameEvent
 import game.state.GameSnapshot
 import org.mobachess.render.BoardGeometry
 
 /** Наблюдение за подтверждёнными событиями; рендеру неизвестны конкретные способности. */
-class PieceAnimationTimeline(private val factories: List<AbilityAnimationFactory> = listOf(GinsengDisplaceAnimationFactory(), HookPullAnimationFactory(), ChronomlinGrappleAnimationFactory(), AresCarryAnimationFactory())) {
+class PieceAnimationTimeline(private val factories: List<AbilityAnimationFactory> = listOf(GinsengDisplaceAnimationFactory(), HookPullAnimationFactory(), ChronomlinGrappleAnimationFactory(), AresCarryAnimationFactory(), StrixRewindAnimationFactory(), LumeshardTeleportAnimationFactory())) {
     private data class Playing(val animation: PieceAnimation, val age: Float)
     private var source: Any? = null
     private var previous: GameSnapshot? = null
@@ -19,7 +18,7 @@ class PieceAnimationTimeline(private val factories: List<AbilityAnimationFactory
         playing.replaceAll { _, value -> value.copy(age = value.age + delta.coerceAtLeast(0f)) }
         playing.entries.removeAll { (_, p) -> p.age >= p.animation.duration ||
             snapshot.pieces()[p.animation.pieceId]?.position() != p.animation.destination }
-        snapshot.events().drop(before.events().size).filter { it.kind() == GameEvent.Kind.ABILITY_USED }.forEach { event ->
+        snapshot.events().drop(before.events().size).forEach { event ->
             factories.firstNotNullOfOrNull { it.create(event, before, snapshot) }?.let {
                 playing[it.pieceId] = Playing(it, 0f)
             }
@@ -28,5 +27,6 @@ class PieceAnimationTimeline(private val factories: List<AbilityAnimationFactory
     }
 
     fun isPlaying(id: Long): Boolean = id in playing
+    fun poses(id: Long, geometry: BoardGeometry): List<PiecePose>? = playing[id]?.let { it.animation.poses(it.age, geometry) }
     fun pose(id: Long, geometry: BoardGeometry): PiecePose? = playing[id]?.let { it.animation.pose(it.age, geometry) }
 }

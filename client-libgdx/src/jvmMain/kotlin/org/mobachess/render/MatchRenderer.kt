@@ -20,6 +20,19 @@ import org.mobachess.presentation.MatchController
 import org.mobachess.presentation.PieceDragState
 import org.mobachess.presentation.CastFlashTimeline
 import org.mobachess.presentation.animation.PieceAnimationTimeline
+import org.mobachess.presentation.animation.StrixUltimateAnimationFactory
+import org.mobachess.presentation.animation.StrixRewindVisuals
+import org.mobachess.presentation.animation.StrixRewindVortexFactory
+import org.mobachess.presentation.animation.PiecePose
+import org.mobachess.presentation.animation.CrowAnimationArt
+import org.mobachess.presentation.animation.CrowBountyEffectFactory
+import org.mobachess.presentation.animation.CrowUltimateAnimationFactory
+import org.mobachess.presentation.animation.LightningPlane
+import org.mobachess.presentation.animation.LumeshardAnimationArt
+import org.mobachess.presentation.animation.LumeshardLaserFactory
+import org.mobachess.presentation.animation.LumeshardPortalFactory
+import org.mobachess.presentation.animation.AresRevengeEffectFactory
+import org.mobachess.presentation.animation.ChronomlinForgeEffectFactory
 
 /** Отрисовка читает модель; игровые позиции не зависят от экранных координат спрайтов. */
 class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry) {
@@ -35,12 +48,33 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry)
     private val transformation = StationarySpriteEffectRenderer(assets,
         org.mobachess.presentation.animation.WukongCloudEffectFactory.PATH,
         org.mobachess.presentation.animation.WukongCloudEffectFactory())
+    private val rewindVortices = StationarySpriteEffectRenderer(assets, StrixRewindVisuals.PATH, StrixRewindVortexFactory())
+    private val bountyPoster = StationarySpriteEffectRenderer(assets, CrowAnimationArt.SKILL_PATH, CrowBountyEffectFactory())
+    private val crowUltimate = ScreenSpriteRenderer(assets, CrowAnimationArt.ULTIMATE_PATH, CrowUltimateAnimationFactory())
+    private val screenEffect = ScreenSpriteRenderer(assets, StrixUltimateAnimationFactory.PATH, StrixUltimateAnimationFactory())
+    private val portals = StationarySpriteEffectRenderer(assets, LumeshardAnimationArt.PORTAL_PATH, LumeshardPortalFactory())
+    private val laser = DirectedBeamRenderer(assets, LumeshardAnimationArt.LASER_PATH, LumeshardLaserFactory())
+    private val clipping = PieceClipRenderer()
+    private val lightning = LightningSpriteRenderer(assets)
+    private val revengeSpirit = StationarySpriteEffectRenderer(assets, AresRevengeEffectFactory.PATH, AresRevengeEffectFactory())
+    private val forge = StationarySpriteEffectRenderer(assets, ChronomlinForgeEffectFactory.PATH, ChronomlinForgeEffectFactory())
+    private val grapple = ChronomlinGrappleRenderer(assets)
     private val animations = PieceAnimationTimeline()
     private val cream = Color.valueOf("F4D9A0")
 
     fun draw(batch: SpriteBatch, matrix: Matrix4, controller: MatchController, drag: PieceDragState, flashes: CastFlashTimeline) {
         val state = controller.session.snapshot()
         animations.update(controller.session,state,Gdx.graphics.deltaTime)
+        revengeSpirit.update(controller.session, state, Gdx.graphics.deltaTime)
+        forge.update(controller.session, state, Gdx.graphics.deltaTime)
+        grapple.update(controller.session, state, Gdx.graphics.deltaTime)
+        lightning.update(controller.session, state, Gdx.graphics.deltaTime)
+        portals.update(controller.session, state, Gdx.graphics.deltaTime)
+        laser.update(controller.session, state, Gdx.graphics.deltaTime)
+        screenEffect.update(controller.session, state, Gdx.graphics.deltaTime)
+        crowUltimate.update(controller.session, state, Gdx.graphics.deltaTime)
+        bountyPoster.update(controller.session, state, Gdx.graphics.deltaTime)
+        rewindVortices.update(controller.session, state, Gdx.graphics.deltaTime)
         theft.update(controller.session,state,Gdx.graphics.deltaTime)
         spear.update(controller.session,state,Gdx.graphics.deltaTime)
         transformation.update(controller.session, state, Gdx.graphics.deltaTime)
@@ -74,54 +108,72 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry)
         }
         val trees = state.mechanics().get(LeshyMechanic.KEY).trees()
         castFlashes.draw(batch, flashes.active, state, geometry)
-        state.pieces().values.filter { it.position() != null && FaunView.visible(state, it) }
+        lightning.draw(batch, geometry, LightningPlane.GROUND)
+        portals.draw(batch, geometry, SpriteEffectLayer.BEHIND)
+        val visiblePieces = state.pieces().values.filter { it.position() != null && FaunView.visible(state, it) }
+        val retainedPieces = (revengeSpirit.retainedPieces() + lightning.retainedPieces())
+            .filter { state.pieces()[it.id()]?.isRemoved == true }.distinctBy { it.id() }
+        (visiblePieces + retainedPieces)
             .sortedWith(compareBy<game.state.PieceState> { if (drag.isFloating(it.id()) || animations.isPlaying(it.id())) 1 else 0 }
                 .thenByDescending { geometry.display(it.position()).row }.thenBy { it.position().column })
             .forEach { actual ->
                 val piece = ClownView.displayed(state, actual)
                 val square = piece.position()
                 val home = geometry.anchor(square)
-                val pose = animations.pose(actual.id(),geometry)
-                val anchor = drag.anchor(actual.id(), pose?.anchor ?: home)
-                val ground = pose?.ground ?: home
-                val rotation = if (drag.isFloating(actual.id())) drag.rotation(actual.id()) else pose?.rotation ?: 0f
-                val scale = pose?.depth ?: (1f - geometry.display(square).row * .027f)
-                val width = 85f * scale
-                val model = transformation.modelFor(piece)
-                val region = assets.sprite(model)
-                shadows.draw(batch, model, ground, width, scale)
-                val previousTransform = if (drag.isFloating(actual.id()) || pose != null) Matrix4(batch.transformMatrix) else null
-                if (previousTransform != null) {
-                    batch.transformMatrix = Matrix4(previousTransform).translate(anchor.x, anchor.y, 0f)
-                        .rotate(0f, 0f, 1f, rotation).translate(-anchor.x, -anchor.y, 0f)
-                }
-                batch.color = Color.WHITE
-                when {
-                    trees.containsKey(piece.id()) -> label(batch, "ДЕРЕВО", anchor, scale)
-                    piece.isPotted -> label(batch, "ГОРШОК", anchor, scale)
-                    state.mechanics().get(ShivaMechanic.KEY).lotuses().containsKey(piece.id()) -> label(batch, "ЛОТУС", anchor, scale)
-                    region != null -> {
-                        val h = 104f * scale * assets.boardHeightRatio(model)
-                        val fit = minOf(width / region.regionWidth, h / region.regionHeight)
-                        val spriteX = anchor.x - region.regionWidth * fit * assets.spriteAnchorX(region)
-                        if (model.hero() != game.heroes.HeroType.NONE) glows.draw(batch, region, model.color(), spriteX,
-                            anchor.y, region.regionWidth*fit, region.regionHeight*fit)
-                        if (model.hero() == game.heroes.HeroType.NONE) {
-                            outlines.draw(batch, region, spriteX, anchor.y,
-                                region.regionWidth * fit, region.regionHeight * fit, 1.25f * scale)
-                        }
-                        batch.draw(region, spriteX, anchor.y, region.regionWidth*fit, region.regionHeight*fit)
+                val animatedPoses = animations.poses(actual.id(), geometry)
+                val poses = animatedPoses ?: listOf(PiecePose(home, home, 0f, 1f - geometry.display(square).row * .027f))
+                poses.filter { it.opacity > 0f }.forEach { pose ->
+                    val anchor = drag.anchor(actual.id(), pose.anchor)
+                    val ground = pose.ground
+                    val rotation = if (drag.isFloating(actual.id())) drag.rotation(actual.id()) else pose.rotation
+                    val scale = pose.depth
+                    val width = 85f * scale * pose.sizeScale
+                    val model = transformation.modelFor(forge.modelFor(piece))
+                    val region = assets.sprite(model)
+                    shadows.draw(batch, model, ground, width, scale, pose.opacity)
+                    val previousTransform = if (drag.isFloating(actual.id()) || animatedPoses != null) Matrix4(batch.transformMatrix) else null
+                    if (previousTransform != null) {
+                        batch.transformMatrix = Matrix4(previousTransform).translate(anchor.x, anchor.y, 0f)
+                            .rotate(0f, 0f, 1f, rotation).translate(-anchor.x, -anchor.y, 0f)
                     }
-                    else -> label(batch, piece.type().simpleName, anchor, scale)
+                    clipping.draw(batch, pose.clipBelowGround, ground.y) {
+                        batch.setColor(1f, 1f, 1f, pose.opacity)
+                        when {
+                            trees.containsKey(piece.id()) -> label(batch, "ДЕРЕВО", anchor, scale, pose.opacity)
+                            piece.isPotted -> label(batch, "ГОРШОК", anchor, scale, pose.opacity)
+                            state.mechanics().get(ShivaMechanic.KEY).lotuses().containsKey(piece.id()) -> label(batch, "ЛОТУС", anchor, scale, pose.opacity)
+                            region != null -> {
+                                val h = 104f * scale * pose.sizeScale * assets.boardHeightRatio(model)
+                                val fit = minOf(width / region.regionWidth, h / region.regionHeight)
+                                val spriteX = anchor.x - region.regionWidth * fit * assets.spriteAnchorX(region)
+                                if (model.hero() != game.heroes.HeroType.NONE) glows.draw(batch, region, model.color(), spriteX,
+                                    anchor.y, region.regionWidth*fit, region.regionHeight*fit, pose.opacity)
+                                if (model.hero() == game.heroes.HeroType.NONE) {
+                                    outlines.draw(batch, region, spriteX, anchor.y,
+                                        region.regionWidth * fit, region.regionHeight * fit, 1.25f * scale, pose.opacity)
+                                }
+                                batch.draw(region, spriteX, anchor.y, region.regionWidth*fit, region.regionHeight*fit)
+                            }
+                            else -> label(batch, piece.type().simpleName, anchor, scale, pose.opacity)
+                        }
+                        val status = listOfNotNull(if(piece.isBlinded) "СЛЕП" else null, if(piece.isStunned) "СТАН" else null,
+                            if(piece.isBoxed) "КОРОБКА" else null).joinToString(" ")
+                        if(status.isNotEmpty()) label(batch,status,anchor,scale,pose.opacity)
+                    }
+                    if (previousTransform != null) batch.transformMatrix = previousTransform
                 }
-                val status = listOfNotNull(if(piece.isBlinded) "СЛЕП" else null, if(piece.isStunned) "СТАН" else null,
-                    if(piece.isBoxed) "КОРОБКА" else null).joinToString(" ")
-                if(status.isNotEmpty()) label(batch,status,anchor,scale)
-                if (previousTransform != null) batch.transformMatrix = previousTransform
             }
+        portals.draw(batch, geometry, SpriteEffectLayer.IN_FRONT)
+        laser.draw(batch, geometry)
+        lightning.draw(batch, geometry, LightningPlane.SKY)
+        bountyPoster.draw(batch, geometry)
+        rewindVortices.draw(batch, geometry)
         transformation.draw(batch, geometry)
         spear.draw(batch,geometry)
         theft.draw(batch,geometry)
+        grapple.draw(batch, geometry)
+        forge.draw(batch, geometry)
+        revengeSpirit.draw(batch, geometry)
         state.mines().cells().keys.filter { VisibilityRules.mineVisible(state,it) }.forEach {
             val p=geometry.anchor(it); assets.small.color=Color.ORANGE; assets.small.draw(batch,"МИНА",p.x-20,p.y)
         }
@@ -143,8 +195,16 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry)
         batch.end()
     }
 
-    private fun label(batch: SpriteBatch, text: String, point: Point, scale: Float) {
-        assets.small.color=Color.valueOf("F7D68C")
+    fun drawOverlay(batch: SpriteBatch, matrix: Matrix4, width: Float, height: Float) {
+        batch.projectionMatrix = matrix
+        batch.begin()
+        screenEffect.draw(batch, width, height)
+        crowUltimate.draw(batch, width, height)
+        batch.end()
+    }
+
+    private fun label(batch: SpriteBatch, text: String, point: Point, scale: Float, opacity: Float = 1f) {
+        assets.small.color=Color.valueOf("F7D68C").also { it.a = opacity }
         assets.small.draw(batch,text,point.x-25*scale,point.y+36*scale)
     }
     private fun cell(square: Position, color: Color) {
@@ -152,5 +212,5 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry)
         shapes.triangle(v[0].x,v[0].y,v[1].x,v[1].y,v[2].x,v[2].y)
         shapes.triangle(v[0].x,v[0].y,v[2].x,v[2].y,v[3].x,v[3].y)
     }
-    fun dispose() { castFlashes.dispose(); glows.dispose(); shadows.dispose(); shapes.dispose() }
+    fun dispose() { forge.dispose(); revengeSpirit.dispose(); portals.dispose(); laser.dispose(); clipping.dispose(); bountyPoster.dispose(); crowUltimate.dispose(); screenEffect.dispose(); transformation.dispose(); rewindVortices.dispose(); castFlashes.dispose(); glows.dispose(); shadows.dispose(); shapes.dispose() }
 }

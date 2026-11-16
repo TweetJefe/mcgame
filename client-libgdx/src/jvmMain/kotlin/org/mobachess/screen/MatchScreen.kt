@@ -198,6 +198,7 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
         flashes.update(controller.session,controller.session.snapshot(),delta)
         renderer.draw(batch,viewport.camera.combined,controller,drag,flashes)
         stage.act(delta.coerceAtMost(.1f)); stage.draw()
+        renderer.drawOverlay(batch, viewport.camera.combined, viewport.worldWidth, viewport.worldHeight)
         frames++
         if(frames==7 && System.getProperty("mobachess.smoke")=="true") smoke()
         if(frames==7 && System.getProperty("mobachess.sandboxSmoke")=="true") sandboxSmoke()

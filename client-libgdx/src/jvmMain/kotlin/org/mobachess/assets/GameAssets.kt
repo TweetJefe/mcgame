@@ -55,7 +55,7 @@ class GameAssets : Disposable {
     }
 
     init {
-        val paths = HeroArtCatalog.files.values + HeroFormArtCatalog.files.values + regular.values + SkillIconCatalog.paths + listOf(backgroundPath, boardPath, hudPath, "art/animations/ares/ares_skill1.png", "art/animations/ginseng/ginseng_ult1.png", org.mobachess.presentation.animation.WukongCloudEffectFactory.PATH)
+        val paths = HeroArtCatalog.files.values + HeroFormArtCatalog.files.values + regular.values + SkillIconCatalog.paths + listOf(backgroundPath, boardPath, hudPath, "art/animations/ares/ares_skill1.png", "art/animations/ginseng/ginseng_ult1.png", org.mobachess.presentation.animation.WukongCloudEffectFactory.PATH, org.mobachess.presentation.animation.StrixUltimateAnimationFactory.PATH, org.mobachess.presentation.animation.StrixRewindVisuals.PATH, org.mobachess.presentation.animation.CrowAnimationArt.SKILL_PATH, org.mobachess.presentation.animation.CrowAnimationArt.ULTIMATE_PATH, org.mobachess.presentation.animation.ZeusLightningPlanFactory.PATH, org.mobachess.presentation.animation.LumeshardAnimationArt.LASER_PATH, org.mobachess.presentation.animation.LumeshardAnimationArt.PORTAL_PATH, org.mobachess.presentation.animation.AresRevengeEffectFactory.PATH, org.mobachess.presentation.animation.ChronomlinForgeEffectFactory.PATH, org.mobachess.presentation.animation.ChronomlinGrapplePlan.PATH)
         paths.distinct().filter { Gdx.files.internal(it).exists() }.forEach { manager.load(it, Texture::class.java) }
         manager.finishLoading()
         paths.distinct().filter { manager.isLoaded(it) }.forEach { manager.get<Texture>(it).setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear) }
