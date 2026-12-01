@@ -5,6 +5,7 @@ import com.badlogic.gdx.graphics.g2d.TextureRegion
 import game.state.GameSnapshot
 import game.state.PieceState
 import org.mobachess.assets.GameAssets
+import org.mobachess.presentation.animation.PlayingSpriteEffect
 import org.mobachess.presentation.animation.SpriteEffectFactory
 import org.mobachess.presentation.animation.SpriteEffectTimeline
 import org.mobachess.presentation.animation.SpriteFrameSample
@@ -17,11 +18,12 @@ class StationarySpriteEffectRenderer(
     path: String,
     factory: SpriteEffectFactory,
     columns: Int = 4,
-    rows: Int = 4
+    rows: Int = 4,
+    textureOverride: com.badlogic.gdx.graphics.Texture? = null
 ) {
     private val blender = SpriteFrameBlender()
     private val timeline = SpriteEffectTimeline(factory)
-    private val texture = assets.texture(path)
+    private val texture = textureOverride ?: assets.texture(path)
     private val frames = TextureRegion.split(texture, texture.width / columns, texture.height / rows)
         .flatMap { it.toList() }
     private val frontHeight = (frames.first().regionHeight * .4f).toInt()
@@ -36,9 +38,11 @@ class StationarySpriteEffectRenderer(
 
     fun retainedPieces(): List<PieceState> = timeline.retainedPieces(frames.size)
 
+    fun effects(): List<PlayingSpriteEffect> = timeline.active
+
     fun dispose() = blender.dispose()
 
-    fun draw(batch: SpriteBatch, geometry: BoardGeometry, layer: SpriteEffectLayer = SpriteEffectLayer.FULL) {
+    fun draw(batch: SpriteBatch, geometry: BoardGeometry, layer: SpriteEffectLayer = SpriteEffectLayer.FULL, filter: (PlayingSpriteEffect) -> Boolean = { true }) {
         val previousColor = batch.packedColor
         batch.setColor(1f, 1f, 1f, 1f)
         val selectedFrames = when (layer) {
@@ -46,7 +50,7 @@ class StationarySpriteEffectRenderer(
             SpriteEffectLayer.BEHIND -> behindFrames
             SpriteEffectLayer.IN_FRONT -> frontFrames
         }
-        timeline.active.filter { it.visible }.forEach { playing ->
+        timeline.active.filter { it.visible && filter(it) }.forEach { playing ->
             val effect = playing.effect
             val fade = if (effect.fadeOutSeconds > 0f)
                 ((effect.duration - playing.localAge) / effect.fadeOutSeconds).coerceIn(0f, 1f) else 1f

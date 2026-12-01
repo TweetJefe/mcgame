@@ -1,6 +1,12 @@
 package game.heroes.clownganger;
 
 import game.heroes.Abilities;
+import game.heroes.AbilityMove;
+import game.state.CastlingRights;
+import rules.standard.MoveValidator;
+import rules.moba.AttackRules;
+import java.util.List;
+import java.util.ArrayList;
 import game.heroes.AbilityCost;
 import game.heroes.AbilityEventDetails;
 import game.heroes.AbilityRequest;
@@ -26,10 +32,40 @@ public final class ClowngangerHero extends AbstractHero {
 
     @Override protected HeroEffect previewAvailable(HeroActionContext context, PieceState actor, PieceState target,
                                                     AbilityRequest request) {
+        if (request.ability() == ClowngangerAbility.ILLUSION && request.destination() != null) {
+            if (request.target().equals(request.destination()) || context.pieceAt(request.target()) != null)
+                return HeroEffect.rejected(AbilityRejection.INVALID_ABILITY_TARGET);
+            var valid = MoveValidator.validate(context.field(), actor.color(), actor.position(),
+                    request.target(), CastlingRights.none(), null, null,
+                    AttackRules.blindSquares(context), context.terrain().hostileSquares(context.pieces(), actor.color()),
+                    context.terrain().hostileSquares(context.pieces(), MoveValidator.opposite(actor.color())),
+                    false, context.passageObstacles());
+            if (!valid.isSuccess()) return HeroEffect.rejected(valid);
+            return HeroEffect.empty().withCost(AbilityCost.ultimate(ultimateCaptures()))
+                    .withOperations(new ClownMechanic.Create(actor, request.target(), true));
+        }
         HeroEffect effect = calculate(square -> context.pieceAt(square) == null, actor, target, request.target(),
                 request.ability(), context.currentTurn());
         return effect.result().isSuccess() && request.ability() == ClowngangerAbility.ILLUSION
                 ? effect.withOperations(new ClownMechanic.Create(actor, request.target())) : effect;
+    }
+
+    @Override public AbilityMove followUpMove(AbilityRequest request) {
+        return request.ability() == ClowngangerAbility.ILLUSION && request.destination() != null
+                ? new AbilityMove(request.actor(), request.destination()) : null;
+    }
+
+    @Override public List<AbilityRequest> requests(HeroActionContext context, PieceState actor,
+                                                  Abilities ability, boolean borrowed) {
+        if (ability != ClowngangerAbility.ILLUSION) return super.requests(context, actor, ability, borrowed);
+        var figure = context.field().createFigure(actor.type(), actor.position(), actor.color());
+        var candidates = MoveValidator.candidates(context.field(), figure, CastlingRights.none(), null);
+        var destinations = new ArrayList<>(candidates.getCanMove());
+        destinations.addAll(candidates.getCanAttack());
+        var result = new ArrayList<AbilityRequest>();
+        for (var first : candidates.getCanMove()) for (var second : destinations)
+            if (!first.equals(second)) result.add(new AbilityRequest(actor.position(), ability, first, second, borrowed));
+        return List.copyOf(result);
     }
 
     private HeroEffect calculate(Predicate<Position> vacant, PieceState actor, PieceState target, Position square,

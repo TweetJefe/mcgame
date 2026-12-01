@@ -8,6 +8,7 @@ import game.heroes.PieceCreationContext;
 import game.heroes.HeroType;
 import game.history.GameEvent;
 import game.mechanics.MechanicDefinition;
+import game.mechanics.MechanicEventDraft;
 import game.mechanics.MechanicEventType;
 import game.mechanics.MechanicHandler;
 import game.mechanics.MechanicKey;
@@ -26,6 +27,8 @@ import game.summoning.SummonState;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import model.Position;
 
 import static game.mechanics.BuiltInStates.CLOWN;
@@ -45,7 +48,19 @@ import static game.mechanics.Mechanics.update;
 public final class ClownMechanic implements MechanicDefinition<ClownState> {
     public static final ClownMechanic INSTANCE = new ClownMechanic();
     private ClownMechanic() {}
-    public record Create(PieceState actor, Position square) implements MechanicOperation {}
+    public record Create(PieceState actor, Position square, boolean fixed) implements MechanicOperation {
+        public Create(PieceState actor, Position square) { this(actor, square, false); }
+    }
+    public record Deployment(Position destination) {}
+    public static final MechanicEventType<Deployment> DEPLOYED = new MechanicEventType<>(
+            "clown.deployed", Deployment.class,
+            value -> Map.of("row", Integer.toString(value.destination().getRow()),
+                    "column", Integer.toString(value.destination().getColumn())),
+            data -> {
+                if (!data.keySet().equals(Set.of("row", "column")))
+                    throw new IllegalArgumentException("Invalid deployment fields");
+                return new Deployment(new Position(Integer.parseInt(data.get("row")), Integer.parseInt(data.get("column"))));
+            });
     private record Hits(List<Long> ids) { private Hits { ids = List.copyOf(ids); } }
     private static final MechanicKey<Hits> HITS = new MechanicKey<>("clown.hits", Hits.class, new Hits(List.of()));
     public static void hits(MechanicSession s, List<Long> ids) {
@@ -62,13 +77,15 @@ public final class ClownMechanic implements MechanicDefinition<ClownState> {
                 if (illusion.sourceId() == actor.id() && !states.get(illusion.id()).isRemoved()) return AbilityRejection.INVALID_ABILITY_TARGET;
             long id = Math.addExact(states.keySet().stream().mapToLong(Long::longValue).max().orElse(0), 1);
             var choice = s.state(SUMMONS).choose(2);
-            s.state(SUMMONS, new SummonState(true, choice.nextState(), s.state(SUMMONS).records()));
-            Position bornAt = choice.index() == 0 ? actor.position() : op.square();
-            if (choice.index() == 0) states.put(actor.id(), states.get(actor.id()).placed(op.square(), actor.type()));
+            if (!op.fixed()) s.state(SUMMONS, new SummonState(true, choice.nextState(), s.state(SUMMONS).records()));
+            Position bornAt = !op.fixed() && choice.index() == 0 ? actor.position() : op.square();
+            if (!op.fixed() && choice.index() == 0) states.put(actor.id(), states.get(actor.id()).placed(op.square(), actor.type()));
             PieceState base = new PieceState(id, actor.type(), actor.color(), bornAt, PieceState.Status.BOARD, HeroType.ILLUSION,
                     0, 0, List.of(ItemSlot.empty(), ItemSlot.empty(), ItemSlot.empty()), null, actor.blindTurns(), null);
             states.put(id, new HeroPieceFactory(s.heroes()).create(base, new PieceCreationContext(bornAt, actor)));
             s.pieces(states);
+            if (op.fixed()) s.propose(new MechanicEventDraft(s.turn(), actor.color(), actor.id(), id,
+                    actor.position(), bornAt, "Clownganger: совместный выход", DEPLOYED.event(new Deployment(s.request().destination()))));
             s.state(CLOWN, clown.create(id, actor.id(), bornAt, s.turn(), s.rules().clownganger()));
             return Success.SUCCESS;
         }));
@@ -102,6 +119,8 @@ public final class ClownMechanic implements MechanicDefinition<ClownState> {
     @Override public boolean allowsExtraMove(HeroActionContext context, PieceState actor) {
         return context.clown().canMove(actor.id(), context.currentTurn(), true, context.pieces());
     }
-    @Override public List<MechanicEventType<?>> events() { return HistoricalEvents.types(GameEvent.Kind.ILLUSION_HIT); }
+    @Override public List<MechanicEventType<?>> events() { var events = new ArrayList<>(HistoricalEvents.types(GameEvent.Kind.ILLUSION_HIT));
+        events.add(DEPLOYED);
+        return List.copyOf(events); }
     @Override public void validate(GameSnapshot snapshot) { ClownValidator.validate(snapshot); }
 }

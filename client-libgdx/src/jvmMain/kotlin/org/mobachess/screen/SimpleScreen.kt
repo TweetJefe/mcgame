@@ -22,6 +22,7 @@ interface ScreenNavigation {
     fun menu()
     fun heroes()
     fun localMatch()
+    fun settings() {}
     fun sandbox()
     fun match(session: GameSession)
 }
@@ -83,12 +84,15 @@ abstract class SimpleScreen(protected val assets: GameAssets, protected val navi
         batch.projectionMatrix = viewport.camera.combined
         batch.begin()
         batch.color = Color.WHITE
-        batch.draw(assets.texture(assets.backgroundPath), 0f, 0f, 1600f, 900f)
-        batch.color = Color(.025f, .04f, .055f, .91f)
-        batch.draw(assets.pixel, 0f, 0f, 1600f, 900f)
+        drawBackground()
         batch.color = Color.WHITE
         batch.end()
         stage.act(delta.coerceAtMost(.1f)); stage.draw()
+    }
+    protected open fun drawBackground() {
+        batch.draw(assets.texture(assets.backgroundPath), 0f, 0f, 1600f, 900f)
+        batch.color = Color(.025f, .04f, .055f, .91f)
+        batch.draw(assets.pixel, 0f, 0f, 1600f, 900f)
     }
     override fun resize(width: Int, height: Int) { viewport.update(width, height, true) }
     override fun hide() { Gdx.input.inputProcessor = null }

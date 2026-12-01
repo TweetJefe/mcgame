@@ -366,7 +366,8 @@ public final class Game {
         ActionEngine.Context before = context();
         ActionEngine.Preview preview = ActionEngine.ability(before, player.color(), request, heroRules);
         if (!preview.result().isSuccess()) return preview.result();
-        if (policy.requiresContinuation() && !moveUsed && !ActionEngine.hasMove(preview.next(), player.color(), mode, heroRules))
+        if (preview.followUp() != null && policy.limitsMoves() && moveUsed) return TurnRejection.MOVE_ALREADY_USED;
+        if (preview.followUp() == null && policy.requiresContinuation() && !moveUsed && !ActionEngine.hasMove(preview.next(), player.color(), mode, heroRules))
             return TurnRejection.NO_MOVE_AFTER_ABILITY;
         if (policy.requiresContinuation() && moveUsed && !ActionEngine.canEnd(preview.next(), player.color())) return TurnRejection.NO_TURN_CONTINUATION;
         updateTime();
@@ -380,11 +381,32 @@ public final class Game {
                 details.targetId(), actorSquare, details.to(), message, details.copiedAbility(), request.borrowed());
         var journal = prepareActionEvents(before, preview, primary);
         if (!journal.result().isSuccess()) return journal.result();
+        TurnFlowEngine.Transition completion = null;
+        if (preview.followUp() != null) {
+            if (!ActionEngine.canEnd(preview.next(), player.color())) return TurnRejection.NO_TURN_CONTINUATION;
+            var history = new ArrayList<>(events);
+            history.addAll(journal.events());
+            completion = TurnFlowEngine.end(preview.next(), player.color(), heroRules, history, policy.evaluatesOutcome());
+            if (!completion.result().isSuccess()) return completion.result();
+        }
         publish(preview);
         abilityUsed = policy.limitsAbilities();
         if (!preview.captures().isEmpty()) halfmoveClock = 0;
         if (drawOffer != null && drawOffer != player) drawOffer = null;
         events.addAll(journal.events());
+        if (preview.followUp() != null) {
+            var movement = preview.followUp();
+            var captured = preview.captures().stream().filter(c -> c.actorId() == actor.id()
+                    && c.cause() == Capture.Cause.MOVE).findFirst().orElse(null);
+            var made = new MadeMove(heroRegistry.get(actor.hero()).definition().displayName(), player.color(),
+                    movement.from(), movement.to(), captured == null ? MoveKind.NORMAL : MoveKind.CAPTURE, null,
+                    captured == null ? null : captured.victim().getName(), captured == null ? null : captured.square(),
+                    moves.size() + 1, clock.snapshot());
+            player.recordMove(made);
+            moves.add(made);
+            halfmoveClock = actor.type() == Pawn.class || !preview.captures().isEmpty() ? 0 : halfmoveClock + 1;
+        }
+        if (completion != null) applyTurnTransition(completion);
         version++;
         return Success.SUCCESS;
     }
@@ -397,21 +419,25 @@ public final class Game {
         if (!ActionEngine.canEnd(context(), player.color())) return MovementRejection.KING_IN_CHECK;
         var transition = TurnFlowEngine.end(context(), player.color(), heroRules, events, policy.evaluatesOutcome());
         if (!transition.result().isSuccess()) return transition.result();
+        if (drawOffer != null && drawOffer != player) drawOffer = null;
+        applyTurnTransition(transition);
+        version++;
+        return Success.SUCCESS;
+    }
+
+    private void applyTurnTransition(TurnFlowEngine.Transition transition) {
         pieces = transition.context().pieces();
         mechanics = transition.context().mechanics();
         gameField = transition.context().field();
         pieceStateField = gameField;
         enPassantTarget = transition.context().ep();
         events.addAll(transition.history().subList(events.size(), transition.history().size()));
-        if (drawOffer != null && drawOffer != player) drawOffer = null;
         currentPlayer = transition.side() == FigureColor.WHITE ? whitePlayer : blackPlayer;
         turnNumber = transition.context().turn();
         moveUsed = abilityUsed = false;
         clock.switchTo(currentPlayer.color());
         repetitions.merge(getPositionKey(), 1, Integer::sum);
         evaluateOutcome();
-        version++;
-        return Success.SUCCESS;
     }
 
     /**
@@ -468,6 +494,8 @@ public final class Game {
     }
 
     private boolean canCompleteAbility(ActionEngine.Preview preview) {
+        if (preview.followUp() != null) return preview.result().isSuccess()
+                && (!policy.limitsMoves() || !moveUsed) && ActionEngine.canEnd(preview.next(), currentPlayer.color());
         if (!policy.requiresContinuation()) return preview.result().isSuccess();
         return preview.result().isSuccess() && (moveUsed ? ActionEngine.canEnd(preview.next(), currentPlayer.color()) : ActionEngine.hasMove(preview.next(), currentPlayer.color(), mode, heroRules));
     }
@@ -849,6 +877,14 @@ public final class Game {
     private PreparedEvents prepareActionEvents(ActionEngine.Context before, ActionEngine.Preview preview, GameEvent primary) {
         var initial = new ArrayList<>(events);
         initial.add(primary);
+        if (preview.followUp() != null) {
+            var move = preview.followUp();
+            var actor = before.at(move.from());
+            var capture = preview.captures().stream().filter(c -> c.actorId() == actor.id()
+                    && c.cause() == Capture.Cause.MOVE).findFirst().orElse(null);
+            initial.add(new GameEvent(initial.size() + 1L, turnNumber, GameEvent.Kind.MOVE, primary.color(),
+                    actor.id(), capture == null ? null : capture.victimId(), move.from(), move.to(), "Перемещение вместе со способностью"));
+        }
         for (var proposed : preview.events()) initial.add(proposed.numbered(initial.size() + 1L));
         var session = new MechanicSession(before.heroContext(), preview.next().pieces(), heroRules,
                 heroRegistry, primary.color(), null, preview.captures(), initial);

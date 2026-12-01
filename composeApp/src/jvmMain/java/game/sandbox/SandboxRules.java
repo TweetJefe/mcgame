@@ -61,7 +61,7 @@ public final class SandboxRules {
                 .with(SunWukongDefinition.INSTANCE, SunWukongRules.sandbox())
                 .with(StrixDefinition.INSTANCE, StrixRules.sandbox())
                 .with(PhoenixDefinition.INSTANCE, new PhoenixRules(0, 2))
-                .with(SupernovaDefinition.INSTANCE, new SupernovaRules(0, 0, 2, 3))
+                .with(SupernovaDefinition.INSTANCE, new SupernovaRules(0, 0, 2, 3, 2))
                 .with(LeshyDefinition.INSTANCE, new LeshyRules(3, 3, 0, 2, 0))
                 .with(ShivaDefinition.INSTANCE, new ShivaRules(2, 3, 2, 0, 0));
     }

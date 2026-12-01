@@ -8,7 +8,6 @@ import com.badlogic.gdx.graphics.glutils.ShapeRenderer
 import com.badlogic.gdx.math.Matrix4
 import game.heroes.HeroRegistry
 import game.heroes.clownganger.ClownView
-import game.heroes.faun.FaunView
 import game.heroes.leshy.LeshyMechanic
 import game.heroes.shiva.ShivaMechanic
 import game.state.GameSnapshot
@@ -59,15 +58,53 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry)
     private val revengeSpirit = StationarySpriteEffectRenderer(assets, AresRevengeEffectFactory.PATH, AresRevengeEffectFactory())
     private val forge = StationarySpriteEffectRenderer(assets, ChronomlinForgeEffectFactory.PATH, ChronomlinForgeEffectFactory())
     private val grapple = ChronomlinGrappleRenderer(assets)
+    private val invisibility = FaunInvisibilityRenderer(assets)
+    private val faunClouds = FaunCloudRenderer(assets)
+    private val moleminerUltimate = MoleminerUltimateRenderer(assets)
+    private val moleminerMines = MoleminerMineRenderer(assets)
+    private val yarn = KikimoraYarnRenderer(assets)
+    private val pot = KikimoraPotRenderer(assets)
+    private val rebirth = StationarySpriteEffectRenderer(assets, org.mobachess.presentation.animation.ShivaRebirthEffectFactory.PATH, org.mobachess.presentation.animation.ShivaRebirthEffectFactory())
+    private val yagaSummon = StationarySpriteEffectRenderer(assets, org.mobachess.presentation.animation.IzbaSummonEffectFactory.PATH, org.mobachess.presentation.animation.IzbaSummonEffectFactory())
+    private val phoenixHatch = StationarySpriteEffectRenderer(assets, org.mobachess.presentation.animation.PhoenixHatchEffectFactory.PATH, org.mobachess.presentation.animation.PhoenixHatchEffectFactory())
+    private val phoenixEgg = StationarySpriteEffectRenderer(assets, org.mobachess.presentation.animation.PhoenixEggEffectFactory.PATH, org.mobachess.presentation.animation.PhoenixEggEffectFactory())
+    private val clownSplit = ClownSplitRenderer()
+    private val clownBox = StationarySpriteEffectRenderer(assets,
+        org.mobachess.presentation.animation.ClownBoxEffectFactory.PATH,
+        org.mobachess.presentation.animation.ClownBoxEffectFactory())
+    private val phoenixCapture = PhoenixCaptureRenderer(assets)
+    private val ambush = BolotnikAmbushRenderer(assets)
+    private val lotus = ShivaLotusRenderer(assets)
+    private val leshy = LeshyEffectRenderer(assets)
+    private val pull = SupernovaPullRenderer(assets)
+    private val shuffle = SupernovaShuffleRenderer(assets)
     private val animations = PieceAnimationTimeline()
     private val cream = Color.valueOf("F4D9A0")
 
     fun draw(batch: SpriteBatch, matrix: Matrix4, controller: MatchController, drag: PieceDragState, flashes: CastFlashTimeline) {
         val state = controller.session.snapshot()
+        leshy.update(controller.session, state, Gdx.graphics.deltaTime)
+        lotus.update(controller.session, state, Gdx.graphics.deltaTime)
+        ambush.update(controller.session, state, Gdx.graphics.deltaTime)
+        phoenixCapture.update(controller.session, state, Gdx.graphics.deltaTime)
+        clownSplit.update(controller.session, state, Gdx.graphics.deltaTime)
+        clownBox.update(controller.session, state, Gdx.graphics.deltaTime)
+        phoenixEgg.update(controller.session, state, Gdx.graphics.deltaTime)
+        phoenixHatch.update(controller.session, state, Gdx.graphics.deltaTime)
+        yagaSummon.update(controller.session, state, Gdx.graphics.deltaTime)
         animations.update(controller.session,state,Gdx.graphics.deltaTime)
+        shuffle.update(controller.session, state, Gdx.graphics.deltaTime)
+        pull.update(controller.session, state, Gdx.graphics.deltaTime)
         revengeSpirit.update(controller.session, state, Gdx.graphics.deltaTime)
         forge.update(controller.session, state, Gdx.graphics.deltaTime)
         grapple.update(controller.session, state, Gdx.graphics.deltaTime)
+        invisibility.update(controller.session, state, Gdx.graphics.deltaTime)
+        faunClouds.update(controller.session, state, Gdx.graphics.deltaTime)
+        moleminerUltimate.update(controller.session, state, Gdx.graphics.deltaTime)
+        moleminerMines.update(controller.session, state, Gdx.graphics.deltaTime)
+        yarn.update(controller.session, state, Gdx.graphics.deltaTime)
+        pot.update(controller.session, state, Gdx.graphics.deltaTime)
+        rebirth.update(controller.session, state, Gdx.graphics.deltaTime)
         lightning.update(controller.session, state, Gdx.graphics.deltaTime)
         portals.update(controller.session, state, Gdx.graphics.deltaTime)
         laser.update(controller.session, state, Gdx.graphics.deltaTime)
@@ -89,11 +126,8 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry)
         shapes.begin(ShapeRenderer.ShapeType.Filled)
         controller.highlights.forEach { cell(it, Color(.35f, .95f, .64f, .30f)) }
         controller.selected?.let { cell(it, Color(1f, .72f, .18f, .30f)) }
-        state.terrain().cells().keys.forEach { cell(it, Color(.12f, .28f, .08f, .60f)) }
-        state.mechanics().get(LeshyMechanic.KEY).cells().forEach { cell(it, Color(.15f, .42f, .12f, .52f)) }
-        state.pieces().values.filter { it.position() != null }.forEach { p ->
-            if (state.faun().clouds().any { it.contains(p.position()) }) cell(p.position(), Color(.42f,.34f,.58f,.27f))
-        }
+        state.terrain().cells().filterValues { it.kind() != game.terrain.MudCell.Kind.AMBUSH }.keys.forEach { cell(it, Color(.12f, .28f, .08f, .60f)) }
+        
         shapes.end()
         Gdx.gl.glDisable(GL20.GL_BLEND)
         batch.begin()
@@ -106,63 +140,80 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry)
             val p = geometry.point(file + .48f, -.30f)
             assets.small.draw(batch, ('a' + if (geometry.flipped) 7-file else file).toString(), p.x, p.y)
         }
+        ambush.drawGround(batch, state, geometry)
+        shuffle.draw(batch, geometry)
+        pull.draw(batch, geometry)
+        leshy.drawVines(batch, geometry)
+        faunClouds.drawGround(batch, geometry)
+        moleminerMines.drawBombs(batch, state, geometry)
         val trees = state.mechanics().get(LeshyMechanic.KEY).trees()
         castFlashes.draw(batch, flashes.active, state, geometry)
         lightning.draw(batch, geometry, LightningPlane.GROUND)
         portals.draw(batch, geometry, SpriteEffectLayer.BEHIND)
-        val visiblePieces = state.pieces().values.filter { it.position() != null && FaunView.visible(state, it) }
-        val retainedPieces = (revengeSpirit.retainedPieces() + lightning.retainedPieces())
+        phoenixCapture.draw(batch, geometry)
+        yarn.drawWraps(batch, state, geometry, front = false)
+        val visiblePieces = state.pieces().values.filter { it.position() != null && invisibility.opacity(state, it) > 0f && org.mobachess.presentation.animation.ShivaRebirthEffectFactory.isRevealed(it.id(), rebirth.effects()) && org.mobachess.presentation.animation.IzbaSummonEffectFactory.isRevealed(it.id(), yagaSummon.effects()) }
+        val retainedPieces = (clownSplit.retainedPieces() + phoenixCapture.retainedPieces() + revengeSpirit.retainedPieces() + lightning.retainedPieces() + moleminerUltimate.retainedPieces())
             .filter { state.pieces()[it.id()]?.isRemoved == true }.distinctBy { it.id() }
-        (visiblePieces + retainedPieces)
+        (visiblePieces + retainedPieces + ambush.retainedPieces().filter { state.pieces()[it.id()]?.status() == game.state.PieceState.Status.HIDDEN_BOG })
             .sortedWith(compareBy<game.state.PieceState> { if (drag.isFloating(it.id()) || animations.isPlaying(it.id())) 1 else 0 }
                 .thenByDescending { geometry.display(it.position()).row }.thenBy { it.position().column })
             .forEach { actual ->
                 val piece = ClownView.displayed(state, actual)
                 val square = piece.position()
                 val home = geometry.anchor(square)
-                val animatedPoses = animations.poses(actual.id(), geometry)
+                val animatedPoses = pull.pose(actual.id(), square, geometry)?.let { listOf(it) } ?: clownSplit.pose(actual.id(), geometry)?.let { listOf(it) } ?: phoenixCapture.pose(actual.id(), geometry)?.let { listOf(it) } ?: shuffle.pose(actual.id(), square, geometry)?.let { listOf(it) } ?: animations.poses(actual.id(), geometry)
                 val poses = animatedPoses ?: listOf(PiecePose(home, home, 0f, 1f - geometry.display(square).row * .027f))
                 poses.filter { it.opacity > 0f }.forEach { pose ->
+                    val opacity = pose.opacity * invisibility.opacity(state, actual) * if (moleminerMines.replacesModel(state, actual)) 0f else 1f
                     val anchor = drag.anchor(actual.id(), pose.anchor)
                     val ground = pose.ground
                     val rotation = if (drag.isFloating(actual.id())) drag.rotation(actual.id()) else pose.rotation
                     val scale = pose.depth
                     val width = 85f * scale * pose.sizeScale
-                    val model = transformation.modelFor(forge.modelFor(piece))
+                    val model = clownBox.modelFor(pot.modelFor(transformation.modelFor(forge.modelFor(yagaSummon.modelFor(phoenixEgg.modelFor(phoenixHatch.modelFor(piece)))))))
                     val region = assets.sprite(model)
-                    shadows.draw(batch, model, ground, width, scale, pose.opacity)
+                    shadows.draw(batch, model, ground, width, scale, opacity)
                     val previousTransform = if (drag.isFloating(actual.id()) || animatedPoses != null) Matrix4(batch.transformMatrix) else null
                     if (previousTransform != null) {
                         batch.transformMatrix = Matrix4(previousTransform).translate(anchor.x, anchor.y, 0f)
                             .rotate(0f, 0f, 1f, rotation).translate(-anchor.x, -anchor.y, 0f)
                     }
                     clipping.draw(batch, pose.clipBelowGround, ground.y) {
-                        batch.setColor(1f, 1f, 1f, pose.opacity)
+                        batch.setColor(1f, 1f, 1f, opacity)
                         when {
-                            trees.containsKey(piece.id()) -> label(batch, "ДЕРЕВО", anchor, scale, pose.opacity)
-                            piece.isPotted -> label(batch, "ГОРШОК", anchor, scale, pose.opacity)
-                            state.mechanics().get(ShivaMechanic.KEY).lotuses().containsKey(piece.id()) -> label(batch, "ЛОТУС", anchor, scale, pose.opacity)
+                            trees.containsKey(piece.id()) -> leshy.drawTree(batch, model, anchor, scale, pose.sizeScale, opacity)
+                            model.isPotted -> pot.drawModel(batch, anchor, scale, pose.sizeScale, opacity)
+                            state.mechanics().get(ShivaMechanic.KEY).lotuses().containsKey(piece.id()) -> lotus.draw(batch, piece.id(), anchor, scale, pose.sizeScale, opacity)
                             region != null -> {
                                 val h = 104f * scale * pose.sizeScale * assets.boardHeightRatio(model)
                                 val fit = minOf(width / region.regionWidth, h / region.regionHeight)
                                 val spriteX = anchor.x - region.regionWidth * fit * assets.spriteAnchorX(region)
                                 if (model.hero() != game.heroes.HeroType.NONE) glows.draw(batch, region, model.color(), spriteX,
-                                    anchor.y, region.regionWidth*fit, region.regionHeight*fit, pose.opacity)
+                                    anchor.y, region.regionWidth*fit, region.regionHeight*fit, opacity)
                                 if (model.hero() == game.heroes.HeroType.NONE) {
                                     outlines.draw(batch, region, spriteX, anchor.y,
-                                        region.regionWidth * fit, region.regionHeight * fit, 1.25f * scale, pose.opacity)
+                                        region.regionWidth * fit, region.regionHeight * fit, 1.25f * scale, opacity)
                                 }
                                 batch.draw(region, spriteX, anchor.y, region.regionWidth*fit, region.regionHeight*fit)
                             }
-                            else -> label(batch, piece.type().simpleName, anchor, scale, pose.opacity)
+                            else -> label(batch, piece.type().simpleName, anchor, scale, opacity)
                         }
-                        val status = listOfNotNull(if(piece.isBlinded) "СЛЕП" else null, if(piece.isStunned) "СТАН" else null,
-                            if(piece.isBoxed) "КОРОБКА" else null).joinToString(" ")
-                        if(status.isNotEmpty()) label(batch,status,anchor,scale,pose.opacity)
+                        val status = listOfNotNull(if(piece.isBlinded) "СЛЕП" else null, if(piece.isStunned) "СТАН" else null
+                            ).joinToString(" ")
+                        if(status.isNotEmpty()) label(batch,status,anchor,scale,opacity)
                     }
                     if (previousTransform != null) batch.transformMatrix = previousTransform
                 }
             }
+        yarn.drawWraps(batch, state, geometry, front = true)
+        yarn.drawFlight(batch, state, geometry)
+        pot.drawEffect(batch, state, geometry)
+        clownBox.draw(batch, geometry, filter = { playing ->
+            state.pieces()[playing.effect.subjectId]?.let {
+                it.position() != null && invisibility.opacity(state, it) > 0f
+            } == true
+        })
         portals.draw(batch, geometry, SpriteEffectLayer.IN_FRONT)
         laser.draw(batch, geometry)
         lightning.draw(batch, geometry, LightningPlane.SKY)
@@ -174,9 +225,15 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry)
         grapple.draw(batch, geometry)
         forge.draw(batch, geometry)
         revengeSpirit.draw(batch, geometry)
-        state.mines().cells().keys.filter { VisibilityRules.mineVisible(state,it) }.forEach {
-            val p=geometry.anchor(it); assets.small.color=Color.ORANGE; assets.small.draw(batch,"МИНА",p.x-20,p.y)
-        }
+        invisibility.draw(batch, geometry)
+        faunClouds.drawBottle(batch, geometry)
+        moleminerUltimate.draw(batch, geometry)
+
+        phoenixEgg.draw(batch, geometry)
+        phoenixHatch.draw(batch, geometry)
+        rebirth.draw(batch, geometry)
+        yagaSummon.draw(batch, geometry)
+        moleminerMines.drawEffects(batch, state, geometry)
         batch.color = Color.WHITE
         val hud = hudLayout.bounds
         batch.draw(assets.texture(assets.hudPath), hud.x, hud.y, hud.width, hud.height)
@@ -212,5 +269,5 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry)
         shapes.triangle(v[0].x,v[0].y,v[1].x,v[1].y,v[2].x,v[2].y)
         shapes.triangle(v[0].x,v[0].y,v[2].x,v[2].y,v[3].x,v[3].y)
     }
-    fun dispose() { forge.dispose(); revengeSpirit.dispose(); portals.dispose(); laser.dispose(); clipping.dispose(); bountyPoster.dispose(); crowUltimate.dispose(); screenEffect.dispose(); transformation.dispose(); rewindVortices.dispose(); castFlashes.dispose(); glows.dispose(); shadows.dispose(); shapes.dispose() }
+    fun dispose() { clownBox.dispose(); pull.dispose(); phoenixHatch.dispose(); phoenixEgg.dispose(); phoenixCapture.dispose(); ambush.dispose(); yagaSummon.dispose(); lotus.dispose(); leshy.dispose(); shuffle.dispose(); rebirth.dispose(); pot.dispose(); yarn.dispose(); moleminerMines.dispose(); moleminerUltimate.dispose(); faunClouds.dispose(); invisibility.dispose(); forge.dispose(); revengeSpirit.dispose(); portals.dispose(); laser.dispose(); clipping.dispose(); bountyPoster.dispose(); crowUltimate.dispose(); screenEffect.dispose(); transformation.dispose(); rewindVortices.dispose(); castFlashes.dispose(); glows.dispose(); shadows.dispose(); shapes.dispose() }
 }

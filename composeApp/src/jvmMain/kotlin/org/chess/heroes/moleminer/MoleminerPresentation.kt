@@ -10,7 +10,7 @@ import org.chess.heroes.HeroViewContext
 import game.heroes.moleminer.MoleminerAbility
 
 object MoleminerPresentation : BaseHeroPresentation(HeroType.MOLEMINER, "Moleminer", "M",
-    "Пешка • Мина под собой: КД 3, скрыта и бессрочна. Ульта: прыжок 3 и взрыв 2×2 за 2 взятия.", mapOf(MoleminerAbility.PLANT_MINE to "Заложить мину", MoleminerAbility.DETONATE to "Прыжок и взрыв")) {
+    "Пешка • Мина под собой: КД 3, скрыта и бессрочна. Ульта: прыжок 3 и взрыв в выбранной клетке за 2 взятия.", mapOf(MoleminerAbility.PLANT_MINE to "Заложить мину", MoleminerAbility.DETONATE to "Прыжок и взрыв")) {
     override fun ultimateCaptures(rules: HeroRules) = rules.moleminer().ultimateCaptures()
     @Composable override fun Details(context: HeroViewContext) {
         val selected = context.piece
@@ -21,6 +21,6 @@ object MoleminerPresentation : BaseHeroPresentation(HeroType.MOLEMINER, "Molemin
     @Composable override fun AfterActions(context: HeroViewContext) {
         val selectedAbility = context.selectedAbility
 
-        if (selectedAbility==MoleminerAbility.DETONATE) Text("Клетка в радиусе 3. Случайный квадрат 2×2: погибнут герой и все внутри, кроме королей и фигур в коробках.", fontSize = 13.sp)
+        if (selectedAbility==MoleminerAbility.DETONATE) Text("Клетка в радиусе 3. Взрыв только на выбранной клетке: погибнут герой и находящаяся там фигура. Соседние клетки не затрагиваются.", fontSize = 13.sp)
     }
 }

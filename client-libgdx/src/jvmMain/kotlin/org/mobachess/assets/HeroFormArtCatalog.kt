@@ -4,6 +4,7 @@ import game.heroes.HeroType
 import game.state.PieceState
 import model.Figure
 import model.FigureColor
+import model.figures.Egg
 import model.figures.Bishop
 import model.figures.Knight
 import model.figures.Rook
@@ -23,6 +24,8 @@ object HeroFormArtCatalog {
         Key(HeroType.SUN_WUKONG, Rook::class.java, FigureColor.BLACK) to "${ROOT}wukong_black_rook.png"
     ) + buildMap {
         for (side in listOf(FigureColor.WHITE, FigureColor.BLACK)) {
+            put(Key(HeroType.PHOENIX, Egg::class.java, side), "art/heroes/phoenix/egg.png")
+            put(Key(HeroType.GINSENG, Egg::class.java, side), "art/heroes/phoenix/egg.png")
             put(Key(HeroType.CHRONOMLIN, Bishop::class.java, side), "${CHRONOMLIN}chrono_bishop.png")
             put(Key(HeroType.CHRONOMLIN, Knight::class.java, side), "${CHRONOMLIN}chrono_knight.png")
             put(Key(HeroType.CHRONOMLIN, Rook::class.java, side), "${CHRONOMLIN}chrono_rook.png")

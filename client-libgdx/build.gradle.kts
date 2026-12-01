@@ -17,7 +17,7 @@ kotlin {
 }
 
 tasks.named<Copy>("jvmProcessResources") {
-    from(rootProject.file("art")) { into("art"); include("**/*.png") }
+    from(rootProject.file("art")) { into("art"); include("**/*.png", "**/*.jpg", "**/*.ogg") }
     from(rootProject.file("docs/heroes_abilities.txt")) { into("guides") }
 }
 

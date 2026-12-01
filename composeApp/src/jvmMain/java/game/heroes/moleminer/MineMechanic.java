@@ -86,9 +86,7 @@ public final class MineMechanic implements MechanicDefinition<MineState> {
     private static Explosion explode(Field factory, Map<Long, PieceState> prepared, long actorId, Position landing,
             MineState mines, SummonState summons, List<Capture> previous, long turn,
             MechanicSession session) {
-        var corners = MoleminerHero.corners(landing);
-        var choice = summons.choose(corners.size());
-        var blast = new MineState.Blast(actorId, turn, landing, corners.get(choice.index()));
+        var blast = new MineState.Blast(actorId, turn, landing, landing, 1);
         var states = new HashMap<>(prepared);
         var captures = new ArrayList<>(previous);
         var hits = new ArrayList<Long>();
@@ -117,7 +115,7 @@ public final class MineMechanic implements MechanicDefinition<MineState> {
             }
         }
         session.state(MINES, mines.blast(blast));
-        session.state(SUMMONS, new SummonState(true, choice.nextState(), summons.records()));
+        session.state(SUMMONS, summons);
         for (PieceState victim : victims) {
             if (victim.hero() == HeroType.ILLUSION) continue;
             var reaction = session.react(states, victim, actorId, victim.position());

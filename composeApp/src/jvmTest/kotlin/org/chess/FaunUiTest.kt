@@ -24,8 +24,8 @@ class FaunUiTest {
             val cloud=FaunTest.basic()
             ImageComposeScene(1200,800){MaterialTheme{Surface(Modifier.fillMaxSize()){ChessBoard(cloud)}}}.use {
                 it.render().close();click(it,226f,522f);save(it,"faun-controls")
-                click(it,700f,360f);click(it,406f,402f)
-                assertTrue(cloud.faun.silenced(pos("f4")));save(it,"faun-cloud")
+                click(it,700f,360f);click(it,346f,402f)
+                assertTrue(cloud.faun.silenced(pos("e4")));save(it,"faun-cloud")
             }
             val invisible=FaunTest.charged()
             ImageComposeScene(1200,800){MaterialTheme{Surface(Modifier.fillMaxSize()){ChessBoard(invisible)}}}.use {

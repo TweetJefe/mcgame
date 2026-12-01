@@ -8,7 +8,7 @@ import java.util.List;
 /** Stable IDs, labels and targeting for this hero's abilities. */
 public enum ClowngangerAbility implements Abilities {
     BOX("BOX", "Коробка", HeroTargeting.square(HeroTargeting.Permission.ILLUSION, HeroTargeting.Permission.SELF, HeroTargeting.Permission.KING)),
-    ILLUSION("ILLUSION", "Иллюзия", HeroTargeting.square(HeroTargeting.Permission.ILLUSION));
+    ILLUSION("ILLUSION", "Иллюзия", HeroTargeting.targetAndDestination(HeroTargeting.Permission.ILLUSION));
 
     private static final List<Abilities> ABILITIES = Abilities.getAbilities(values());
 

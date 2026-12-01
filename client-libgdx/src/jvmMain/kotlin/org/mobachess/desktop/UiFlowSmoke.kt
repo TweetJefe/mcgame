@@ -17,7 +17,7 @@ import org.mobachess.presentation.HeroCatalog
 import java.util.function.LongSupplier
 
 /** Проверка переходов настоящим вводом Scene2D; часы ускоряются только в этом режиме запуска. */
-class UiFlowSmoke {
+class UiFlowSmoke(private val navigation: ScreenNavigation) {
     private var now = System.nanoTime()
     val clock = LongSupplier { now }
     private var step = 0
@@ -37,7 +37,7 @@ class UiFlowSmoke {
         when (step) {
             0 -> {
                 check(screen is MainMenuScreen)
-                check(screen.stage.root.findActor<TextButton>("play").isDisabled)
+                check(screen.stage.root.findActor<MenuImageButton>("play") != null)
                 capture("menu")
                 click(screen, "heroes"); next()
             }
@@ -62,7 +62,7 @@ class UiFlowSmoke {
                     capture("hero-detail"); click(screen, "back"); frames = 0
                 } else { capture("heroes"); click(screen, "back"); next() }
             }
-            3 -> { check(screen is MainMenuScreen); click(screen, "local"); next() }
+            3 -> { check(screen is MainMenuScreen); navigation.localMatch(); next() }
             4 -> {
                 check(screen is DraftScreen)
                 val s = screen.session.snapshot()

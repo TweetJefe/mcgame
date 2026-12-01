@@ -35,7 +35,8 @@ data class SpriteEffect(
     val blendFrames: Boolean = false,
     val delaySeconds: Float = 0f,
     val pieceHold: SpritePieceHold? = null,
-    val verticalMotion: SpriteVerticalMotion? = null
+    val verticalMotion: SpriteVerticalMotion? = null,
+    val subjectId: Long? = null
 )
 
 data class PlayingSpriteEffect(val effect: SpriteEffect, val age: Float = 0f) {

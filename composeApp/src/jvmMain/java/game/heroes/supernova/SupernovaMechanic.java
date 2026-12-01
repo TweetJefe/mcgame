@@ -145,7 +145,7 @@ public final class SupernovaMechanic implements MechanicDefinition<SupernovaMech
             var data = type.type().cast(event.effect().data());
             if (SupernovaHero.distance(event.from(), event.to()) > rules.castRadius()
                     || data.placements().isEmpty() || data.placements().stream().anyMatch(p ->
-                        !snapshot.pieces().containsKey(p.id()) || SupernovaHero.distance(p.from(), event.to()) > rules.effectRadius()))
+                        !snapshot.pieces().containsKey(p.id()) || SupernovaHero.distance(p.from(), event.to()) > (type == SHUFFLE ? rules.shuffleRadius() : rules.effectRadius())))
                 throw new IllegalArgumentException("Invalid mass movement geometry");
             if (type == SHUFFLE) {
                 if (data.placements().size() < 2 || !data.equals(shuffle(data.placements(), random))

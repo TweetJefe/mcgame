@@ -8,9 +8,12 @@ import java.util.*;
 public record MineState(Map<Position,Mine> cells,List<Trigger> triggers,List<Blast> blasts){
     public record Mine(long ownerId,long plantedTurn){}
     public record Trigger(long ownerId,long victimId,Position square,long turn){}
-    public record Blast(long ownerId,long turn,Position landing,Position corner){
-        public boolean contains(Position p){return p!=null && p.getRow()>=corner.getRow() && p.getRow()<=corner.getRow()+1 && p.getColumn()>=corner.getColumn() && p.getColumn()<=corner.getColumn()+1;}
-        public Position end(){return new Position(corner.getRow()+1,corner.getColumn()+1);}
+    public record Blast(long ownerId,long turn,Position landing,Position corner,int size){
+        public Blast { if(size!=1 && size!=2)throw new IllegalArgumentException("Invalid blast size"); }
+        /** Старые записи описывают случайный квадрат 2×2. */
+        public Blast(long ownerId,long turn,Position landing,Position corner){this(ownerId,turn,landing,corner,2);}
+        public boolean contains(Position p){return p!=null && p.getRow()>=corner.getRow() && p.getRow()<=corner.getRow()+size-1 && p.getColumn()>=corner.getColumn() && p.getColumn()<=corner.getColumn()+size-1;}
+        public Position end(){return new Position(corner.getRow()+size-1,corner.getColumn()+size-1);}
     }
     public MineState{cells=Map.copyOf(cells);triggers=List.copyOf(triggers);blasts=List.copyOf(blasts);if(cells.size()>64)throw new IllegalArgumentException("Too many mine cells");}
     public static MineState empty(){return new MineState(Map.of(),List.of(),List.of());}
@@ -24,7 +27,7 @@ public record MineState(Map<Position,Mine> cells,List<Trigger> triggers,List<Bla
             if(e.isAbility(MoleminerAbility.PLANT_MINE))state=state.plant(e.actorId(),e.to(),e.turn());
             if(e.isAbility(MoleminerAbility.DETONATE))landings.put(e.actorId(),e.to());
             if(e.legacyKind()==GameEvent.Kind.MINE_TRIGGER)state=state.trigger(e.actorId(),e.targetId(),e.to(),e.turn());
-            if(e.legacyKind()==GameEvent.Kind.BLAST_AREA){var b=new Blast(e.actorId(),e.turn(),landings.get(e.actorId()),e.from());if(!b.end().equals(e.to()))throw new IllegalArgumentException("Invalid blast footprint");state=state.blast(b);}
+            if(e.legacyKind()==GameEvent.Kind.BLAST_AREA){var b=new Blast(e.actorId(),e.turn(),landings.get(e.actorId()),e.from(),e.from().equals(e.to())?1:2);if(!b.end().equals(e.to()))throw new IllegalArgumentException("Invalid blast footprint");state=state.blast(b);}
         }
         return state;
     }

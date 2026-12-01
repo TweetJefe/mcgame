@@ -4,6 +4,7 @@ import game.mechanics.PieceRestriction;
 
 import game.economy.EconomyState;
 import game.heroes.Abilities;
+import game.heroes.AbilityMove;
 import game.heroes.AbilityRequest;
 import game.heroes.Hero;
 import game.heroes.HeroActionContext;
@@ -84,7 +85,10 @@ final class ActionEngine {
     }
 
     record Preview(MoveResult result, Context next, List<Capture> captures,
-                   List<MechanicEventDraft> events) {
+                   List<MechanicEventDraft> events, AbilityMove followUp) {
+        Preview(MoveResult result, Context next, List<Capture> captures, List<MechanicEventDraft> events) {
+            this(result, next, captures, events, null);
+        }
         Preview(MoveResult result, Context next, List<Capture> captures) { this(result, next, captures, List.of()); }
         Preview {
             captures = List.copyOf(captures);
@@ -270,7 +274,16 @@ final class ActionEngine {
         session.enqueue(effect.operations());
         MoveResult prepared = session.run(MechanicPhase.ABILITY_PREPARE);
         if (!prepared.isSuccess()) return Preview.rejected(prepared);
-        return finish(context, session, rights, context.ep(), side, GameMode.MOBA);
+        var followUp = behavior.followUpMove(request);
+        var preparedAbility = finish(context, session, rights, context.ep(), side, GameMode.MOBA, followUp == null);
+        if (!preparedAbility.result().isSuccess() || followUp == null) return preparedAbility;
+        var moved = move(preparedAbility.next(), side, followUp.from(), followUp.to(), null, GameMode.MOBA, rules);
+        if (!moved.result().isSuccess()) return moved;
+        var captures = new ArrayList<>(preparedAbility.captures());
+        captures.addAll(moved.captures());
+        var events = new ArrayList<>(preparedAbility.events());
+        events.addAll(moved.events());
+        return new Preview(Success.SUCCESS, moved.next(), captures, events, followUp);
     }
 
     private static Preview finish(Context before, MechanicSession session,

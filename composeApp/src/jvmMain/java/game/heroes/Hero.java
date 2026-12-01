@@ -15,6 +15,9 @@ import model.Position;
 public interface Hero {
     HeroType type();
 
+    /** Необязательное продолжение обычным перемещением с атомарным завершением хода. */
+    default AbilityMove followUpMove(AbilityRequest request) { return null; }
+
     default HeroDefinition<?> definition() {
         return HeroDefinitions.get(type());
     }

@@ -29,7 +29,7 @@ public final class SupernovaHero extends AbstractHero {
         if (distance(actor.position(), request.target()) > rules.castRadius())
             return HeroEffect.rejected(AbilityRejection.ABILITY_OUT_OF_RANGE);
         boolean shuffle = request.ability() == SupernovaAbility.SHUFFLE;
-        var participants = participants(context, request.target(), rules.effectRadius(), shuffle);
+        var participants = participants(context, request.target(), shuffle ? rules.shuffleRadius() : rules.effectRadius(), shuffle);
         var placements = shuffle ? List.<SupernovaMechanic.Placement>of()
                 : pull(context, request.target(), participants);
         if (shuffle ? participants.size() < 2 : placements.isEmpty())

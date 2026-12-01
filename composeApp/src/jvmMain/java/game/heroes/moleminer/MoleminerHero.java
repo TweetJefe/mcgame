@@ -39,8 +39,10 @@ public final class MoleminerHero extends AbstractHero {
         if (ability == MoleminerAbility.PLANT_MINE)
             return HeroEffect.success(Map.of(actor.id(), actor)).withCost(AbilityCost.cooldown(rules.mineCooldown()));
         if (ability != MoleminerAbility.DETONATE) return HeroEffect.rejected(AbilityRejection.NO_ABILITY);
-        if (Math.max(Math.abs(square.getRow() - actor.position().getRow()),
-                Math.abs(square.getColumn() - actor.position().getColumn())) > 3)
+        int rowDistance = Math.abs(square.getRow() - actor.position().getRow());
+        int columnDistance = Math.abs(square.getColumn() - actor.position().getColumn());
+        if (Math.max(rowDistance, columnDistance) > 3
+                || (rowDistance != 0 && columnDistance != 0 && rowDistance != columnDistance))
             return HeroEffect.rejected(AbilityRejection.ABILITY_OUT_OF_RANGE);
         return HeroEffect.success(Map.of(actor.id(), actor.placed(square, actor.type())))
                 .withCost(AbilityCost.ultimate(ultimateCaptures()));

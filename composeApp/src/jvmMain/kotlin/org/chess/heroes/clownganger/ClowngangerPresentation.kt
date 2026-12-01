@@ -22,6 +22,6 @@ object ClowngangerPresentation : BaseHeroPresentation(HeroType.CLOWNGANGER, "Clo
         val selectedAbility = context.selectedAbility
 
         if (selectedAbility==ClowngangerAbility.BOX) Text("Выберите союзника, себя или иллюзию в радиусе 3", fontSize = 13.sp)
-        if (selectedAbility==ClowngangerAbility.ILLUSION) Text("Выберите свободную соседнюю клетку", fontSize = 13.sp)
+        if (selectedAbility==ClowngangerAbility.ILLUSION) Text("Сначала клетка хода иллюзии (без взятия), затем клетка оригинала. После двух выборов ход завершится", fontSize = 13.sp)
     }
 }

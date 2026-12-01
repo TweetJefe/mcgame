@@ -23,10 +23,14 @@ class ClowngangerUiTest {
         SwingUtilities.invokeAndWait{
             val game=game.heroes.ares.AresTest.charge(ClowngangerTest.basic(),"c2",1)
             ImageComposeScene(1200,800){MaterialTheme{Surface(Modifier.fillMaxSize()){ChessBoard(game)}}}.use{
-                it.render().close();click(it,226f,522f);click(it,915f,340f);click(it,286f,522f)
-                assertEquals(HeroType.ILLUSION,game.getPieceState(pos("d2")).hero())
-                click(it,346f,462f);click(it,286f,522f);click(it,406f,462f)
-                assertEquals(2,game.moves.size);assertEquals(HeroType.CLOWNGANGER,game.getPieceState(pos("e3")).hero());assertEquals(HeroType.ILLUSION,game.getPieceState(pos("f3")).hero());save(it,"clown-pair-moved")
+                it.render().close();click(it,226f,522f);click(it,915f,340f);click(it,106f,462f)
+                assertNull(game.getPieceState(pos("a3")))
+                click(it,346f,462f)
+                assertEquals(1,game.moves.size)
+                assertEquals(HeroType.CLOWNGANGER,game.getPieceState(pos("e3")).hero())
+                assertEquals(HeroType.ILLUSION,game.getPieceState(pos("a3")).hero())
+                assertEquals(model.FigureColor.BLACK,game.snapshot.active())
+                save(it,"clown-pair-moved")
             }
         }
     }

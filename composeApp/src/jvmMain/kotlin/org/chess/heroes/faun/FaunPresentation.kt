@@ -11,13 +11,13 @@ import org.chess.heroes.HeroViewContext
 import game.heroes.faun.FaunAbility
 
 object FaunPresentation : BaseHeroPresentation(HeroType.FAUN, "Faun", "F",
-    "Конь • Туча 3×3: дальность 4, КД 3. Ульта: невидимость на 2 хода.", mapOf(FaunAbility.CLOUD to "Бросить тучу", FaunAbility.INVISIBILITY to "Невидимость")) {
+    "Конь • Туча 3×3: дальность 2, КД 3. Ульта: невидимость на 2 хода.", mapOf(FaunAbility.CLOUD to "Бросить тучу", FaunAbility.INVISIBILITY to "Невидимость")) {
     override fun ultimateCaptures(rules: HeroRules) = rules.faun().ultimateCaptures()
     @Composable override fun Details(context: HeroViewContext) {
         val selected = context.piece
         val snapshot = context.snapshot
 
-        Text("Туча 3×3 • дальность 4 • КД ${selected.cooldown()}", fontSize = 13.sp)
+        Text("Туча 3×3 • дальность 2 • КД ${selected.cooldown()}", fontSize = 13.sp)
         Text("Невидимость: ${selected.ultimateCharge()} / ${snapshot.heroRules().faun().ultimateCaptures()} • 2 следующих своих хода", fontSize = 13.sp)
     }
     @Composable override fun AfterActions(context: HeroViewContext) {

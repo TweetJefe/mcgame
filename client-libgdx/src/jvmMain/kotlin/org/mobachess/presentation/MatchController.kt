@@ -38,7 +38,7 @@ class MatchController(val session: GameSession) {
             finish(session.cast(AbilityRequest(from, choice.ability, null, null, choice.borrowed)))
         } else {
             highlights = session.targets(from, choice.ability, choice.borrowed)
-            message = "Выбери цель: ${choice.ability.displayName}"
+            message = AbilitySelectionLabels.first(choice.ability)
         }
     }
 
@@ -51,7 +51,7 @@ class MatchController(val session: GameSession) {
             if (choice.ability.targeting().requiresDestination() && target == null) {
                 target = square
                 highlights = session.destinations(from, choice.ability, square, choice.borrowed)
-                message = "Теперь выбери клетку назначения"
+                message = AbilitySelectionLabels.second(choice.ability)
             } else finish(session.cast(AbilityRequest(from, choice.ability, target ?: square,
                 if (target != null) square else null, choice.borrowed)))
             return

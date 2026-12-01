@@ -4,7 +4,7 @@ import game.state.GameSnapshot
 import org.mobachess.render.BoardGeometry
 
 /** Наблюдение за подтверждёнными событиями; рендеру неизвестны конкретные способности. */
-class PieceAnimationTimeline(private val factories: List<AbilityAnimationFactory> = listOf(GinsengDisplaceAnimationFactory(), HookPullAnimationFactory(), ChronomlinGrappleAnimationFactory(), AresCarryAnimationFactory(), StrixRewindAnimationFactory(), LumeshardTeleportAnimationFactory())) {
+class PieceAnimationTimeline(private val factories: List<AbilityAnimationFactory> = listOf(BolotnikEmergeAnimationFactory(), GinsengDisplaceAnimationFactory(), HookPullAnimationFactory(), ChronomlinGrappleAnimationFactory(), AresCarryAnimationFactory(), StrixRewindAnimationFactory(), LumeshardTeleportAnimationFactory())) {
     private data class Playing(val animation: PieceAnimation, val age: Float)
     private var source: Any? = null
     private var previous: GameSnapshot? = null

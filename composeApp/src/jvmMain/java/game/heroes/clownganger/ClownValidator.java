@@ -32,7 +32,7 @@ public final class ClownValidator {
                 require(target!=null && actor.color()==target.color() && Math.max(Math.abs(e.from().getRow()-e.to().getRow()),Math.abs(e.from().getColumn()-e.to().getColumn()))<=3,"Invalid box target");
                 boxes.put(target.id(),Math.addExact(e.turn(),2L*s.heroRules().clownganger().boxTurns()));
             }
-            if(e.isAbility(ClowngangerAbility.ILLUSION)){require(e.targetId()!=null && born.add(e.targetId()) && Math.max(Math.abs(e.from().getRow()-e.to().getRow()),Math.abs(e.from().getColumn()-e.to().getColumn()))<=1,"Invalid illusion birth");}
+            if(e.isAbility(ClowngangerAbility.ILLUSION)){require(e.targetId()!=null && born.add(e.targetId()) && (Math.max(Math.abs(e.from().getRow()-e.to().getRow()),Math.abs(e.from().getColumn()-e.to().getColumn()))<=1 || s.events().stream().anyMatch(m -> m.isEffect(ClownMechanic.DEPLOYED) && m.turn()==e.turn() && Objects.equals(m.actorId(),e.actorId()) && Objects.equals(m.targetId(),e.targetId()) && Objects.equals(m.from(),e.from()) && Objects.equals(m.to(),e.to()))),"Invalid illusion birth");}
             if(e.legacyKind()==GameEvent.Kind.END_TURN)boxes.values().removeIf(t->t<=e.turn());
             if(e.legacyKind()==GameEvent.Kind.MOVE){
                 var ids=moved.computeIfAbsent(e.turn(),k->new HashSet<>());require(ids.add(e.actorId()) && ids.size()<=2,"Piece moved twice or too many moves");
@@ -42,6 +42,15 @@ public final class ClownValidator {
             if(e.legacyKind()==GameEvent.Kind.ILLUSION_HIT){
                 require(born.contains(e.targetId()) && (s.events().stream().anyMatch(t->t.turn()==e.turn() && java.util.Objects.equals(t.actorId(),e.actorId()) && ((t.legacyKind()==GameEvent.Kind.MINE_TRIGGER || t.legacyKind()==GameEvent.Kind.LIGHTNING_DISCHARGE) && java.util.Objects.equals(t.targetId(),e.targetId()) || t.legacyKind()==GameEvent.Kind.BLAST_AREA)) || s.events().stream().anyMatch(m->m.turn()==e.turn() && m.legacyKind()==GameEvent.Kind.MOVE && Objects.equals(m.actorId(),e.actorId()) && m.to().equals(e.to())) || ((s.pieces().get(e.actorId()).hero()==HeroType.BOLOTNIK || identities.hasHeld(e.actorId(), HeroType.GINSENG)) && s.events().stream().anyMatch(t->t.sequence()<e.sequence() && java.util.Objects.equals(t.actorId(),e.actorId()) && (t.isAbility(BolotnikAbility.MUD) || t.isAbility(BolotnikAbility.AMBUSH))))),"Illusion hit without a move or trap");
             }
+        }
+        for (var e : s.events()) if (e.isEffect(ClownMechanic.DEPLOYED)) {
+            var deployment = ClownMechanic.DEPLOYED.type().cast(e.effect().data());
+            require(s.events().stream().anyMatch(m -> m.legacyKind()==GameEvent.Kind.MOVE && m.turn()==e.turn()
+                    && Objects.equals(m.actorId(),e.actorId()) && Objects.equals(m.from(),e.from())
+                    && Objects.equals(m.to(),deployment.destination())), "Deployment without ordinary move");
+            require(s.events().stream().anyMatch(m -> m.isAbility(ClowngangerAbility.ILLUSION) && m.turn()==e.turn()
+                    && Objects.equals(m.actorId(),e.actorId()) && Objects.equals(m.targetId(),e.targetId())
+                    && Objects.equals(m.to(),e.to())), "Deployment without illusion");
         }
         for(var i:s.clown().illusions().values()){
             var p=s.pieces().get(i.id());var source=s.pieces().get(i.sourceId());

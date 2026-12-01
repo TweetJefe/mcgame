@@ -21,10 +21,10 @@ public class FaunSaveTest {
         assertTrue(other.getFaun().hidden(other.getPieceState(pos("d4")),BLACK));
     }
     @Test public void cloudRulesJournalAndOldVersionDowngradesAreValidated()throws Exception {
-        Game g=FaunTest.basic();assertEquals(Success.SUCCESS,g.useAbility(g.getCurrentPlayer(),pos("c2"),pos("f4"),FaunAbility.CLOUD));String s=xml(g);assertEquals(s,xml(load(s)));
+        Game g=FaunTest.basic();assertEquals(Success.SUCCESS,g.useAbility(g.getCurrentPlayer(),pos("c2"),pos("e4"),FaunAbility.CLOUD));String s=xml(g);assertEquals(s,xml(load(s)));
         invalid(s.replace("formatVersion=\"8\"","formatVersion=\"7\""));invalid(s.replaceAll("(?s)<faunRules [^>]*/>",""));
         invalid(s.replace("cloudTurns=\"2\"","cloudTurns=\"0\""));invalid(s.replace("cloudCooldown=\"3\"","cloudCooldown=\"1\""));
-        invalid(s.replace("kind=\"CLOUD\"","kind=\"INVISIBILITY\""));invalid(s.replace("to=\"f4\"","to=\"h8\""));
+        invalid(s.replace("kind=\"CLOUD\"","kind=\"INVISIBILITY\""));invalid(s.replace("to=\"e4\"","to=\"h8\""));
     }
     @Test public void newDraftUsesVersionEightEvenWhenFaunIsBannedAndOlderCatalogStaysSeven()throws Exception {
         for(int catalog:new int[]{3,4}) {

@@ -29,8 +29,11 @@ public final class FaunHero extends AbstractHero {
 
     private HeroEffect effect(PieceState actor, Position square, Abilities ability) {
         if (ability == FaunAbility.CLOUD) {
-            if (square == null || Math.max(Math.abs(square.getRow() - actor.position().getRow()),
-                    Math.abs(square.getColumn() - actor.position().getColumn())) > 4)
+            if (square == null) return HeroEffect.rejected(AbilityRejection.INVALID_ABILITY_TARGET);
+            int rowDistance = Math.abs(square.getRow() - actor.position().getRow());
+            int columnDistance = Math.abs(square.getColumn() - actor.position().getColumn());
+            if (Math.max(rowDistance, columnDistance) > 2
+                    || (rowDistance != 0 && columnDistance != 0 && rowDistance != columnDistance))
                 return HeroEffect.rejected(AbilityRejection.ABILITY_OUT_OF_RANGE);
             return HeroEffect.success(Map.of(actor.id(), actor)).withCost(AbilityCost.cooldown(rules.cloudCooldown()));
         }
