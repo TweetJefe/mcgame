@@ -7,7 +7,7 @@ data class Point(val x: Float, val y: Float)
 /** Привязка к board.png 1024×1024: линии рядов измерены отдельно, без растягивания PNG. */
 class BoardGeometry {
     var flipped = false
-    val x = 185f
+    val x = (1600f - 950f) / 2f
     val y = 25f
     val width = 950f
     val height = 950f
@@ -56,3 +56,4 @@ class BoardGeometry {
         return if (flipped) Position(7 - row, 7 - col) else Position(row, col)
     }
 }
+

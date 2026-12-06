@@ -1,0 +1,20 @@
+Calculating task graph as no cached configuration is available for tasks: :client-libgdx:draftSmoke
+Type-safe project accessors is an incubating feature.
+> Task :engine:processResources NO-SOURCE
+> Task :client-libgdx:kmpPartiallyResolvedDependenciesChecker
+> Task :client-libgdx:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :engine:compileJava UP-TO-DATE
+> Task :engine:classes UP-TO-DATE
+> Task :engine:jar UP-TO-DATE
+> Task :client-libgdx:jvmProcessResources UP-TO-DATE
+> Task :client-libgdx:processJvmMainResources SKIPPED
+> Task :client-libgdx:compileKotlinJvm
+> Task :client-libgdx:compileJvmMainJava NO-SOURCE
+> Task :client-libgdx:jvmMainClasses
+
+> Task :client-libgdx:draftSmoke
+DRAFT_WSS_SMOKE_PASSED: manual bans/picks from server lists, duplicate receipt, selection/preparation resume, placement/reposition/clear/occupied rejection, real preparation timer, MatchStarted barrier, independent revisions, 32 pieces/10 heroes, real move/endTurn; draftVersion=31; gameVersion=3
+
+BUILD SUCCESSFUL in 19s
+6 actionable tasks: 3 executed, 3 up-to-date
+Configuration cache entry stored.

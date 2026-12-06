@@ -21,6 +21,15 @@ class SkillHud(private val assets: GameAssets, private val skin: Skin, private v
 
     init { touchable = Touchable.childrenOnly }
 
+    fun activateSkill(controller: MatchController, index: Int): Boolean {
+        require(index in 0..1)
+        refresh(controller)
+        val button = findActor<Button>("hud-skill-$index") ?: return false
+        if (!isVisible || !button.isVisible || button.isDisabled) return false
+        button.fire(ChangeListener.ChangeEvent())
+        return true
+    }
+
     fun refresh(controller: MatchController) {
         val state = controller.session.snapshot()
         val piece = controller.selected?.let(state::pieceAt)
@@ -38,14 +47,8 @@ class SkillHud(private val assets: GameAssets, private val skin: Skin, private v
                 !state.outcome().isFinished && controller.session.availability(piece.position(), choice.ability, choice.borrowed).isSuccess
             val region = displayed.iconPath?.let(assets::skillIcon)
             val button: Button = if (region != null) {
-                val image = TextureRegionDrawable(region)
-                val border = TextureRegionDrawable(TextureRegion(assets.pixel))
-                ImageButton(ImageButton.ImageButtonStyle().apply {
-                    up = border.tint(Color(.04f, .04f, .04f, 1f))
-                    over = border.tint(Color.valueOf("D3B672")); checked = over
-                    imageUp = image
-                    imageDisabled = if (displayed.passive) image else image.tint(Color(.35f, .35f, .35f, 1f))
-                }).apply { imageCell.size(rect.width - 3f, rect.height - 3f) }
+                ImageButton(HudIconStyles.skill(region,assets.pixel,!displayed.passive))
+                    .apply { imageCell.size(rect.width-3f,rect.height-3f) }
             } else TextButton(if (index == 0) "СКИЛЛ" else "УЛЬТА", skin).apply { label.setFontScale(.52f) }
             button.name = "hud-skill-$index"
             button.setBounds(rect.x, rect.y, rect.width, rect.height)
@@ -63,6 +66,7 @@ class SkillHud(private val assets: GameAssets, private val skin: Skin, private v
                 container.background = TextureRegionDrawable(TextureRegion(assets.pixel)).tint(Color.valueOf("17212B"))
             })
             addActor(button)
+            addActor(SkillKeyBadge(assets,index,rect))
         }
     }
 }

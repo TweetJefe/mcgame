@@ -77,22 +77,31 @@ class FaunCloudRenderer(assets: GameAssets) {
         try {
             batch.setColor(1f, 1f, 1f, 1f)
             timeline.throws.filter { it.age < FaunCloudArt.FLIGHT_SECONDS }.forEach { playing ->
-                val t = (playing.age / FaunCloudArt.FLIGHT_SECONDS).coerceIn(0f, 1f)
-                val from = geometry.anchor(playing.origin)
-                val corners = geometry.corners(playing.cloud.center())
-                val to = Point(corners.sumOf { it.x.toDouble() }.toFloat() / 4, corners.sumOf { it.y.toDouble() }.toFloat() / 4)
-                val depth = MathUtils.lerp(1f - geometry.display(playing.origin).row * .027f,
-                    1f - geometry.display(playing.cloud.center()).row * .027f, t)
-                val x = MathUtils.lerp(from.x, to.x, t)
-                val y = MathUtils.lerp(from.y + 44f * depth, to.y, t) + sin(PI * t).toFloat() * 100f
-                val width = 32f * depth
-                val height = width * bottle.regionHeight / bottle.regionWidth
-                batch.draw(bottle, x - width / 2, y - height / 2, width / 2, height / 2,
-                    width, height, 1f, 1f, -t * 620f)
+                drawBottle(batch, geometry, playing.origin, playing.cloud.center(), playing.age)
             }
         } finally {
             batch.setPackedColor(previousColor)
         }
+    }
+
+    fun drawBottle(batch: SpriteBatch, geometry: BoardGeometry, origin: model.Position, target: model.Position, age: Float) {
+        if(age < 0f || age >= FaunCloudArt.FLIGHT_SECONDS) return
+        val previousColor = batch.packedColor
+        try {
+            batch.setColor(1f, 1f, 1f, 1f)
+            val t = (age / FaunCloudArt.FLIGHT_SECONDS).coerceIn(0f, 1f)
+            val from = geometry.anchor(origin)
+            val corners = geometry.corners(target)
+            val to = Point(corners.sumOf { it.x.toDouble() }.toFloat() / 4, corners.sumOf { it.y.toDouble() }.toFloat() / 4)
+            val depth = MathUtils.lerp(1f - geometry.display(origin).row * .027f,
+                1f - geometry.display(target).row * .027f, t)
+            val x = MathUtils.lerp(from.x, to.x, t)
+            val y = MathUtils.lerp(from.y + 44f * depth, to.y, t) + sin(PI * t).toFloat() * 100f
+            val width = 32f * depth
+            val height = width * bottle.regionHeight / bottle.regionWidth
+            batch.draw(bottle, x - width / 2, y - height / 2, width / 2, height / 2,
+                width, height, 1f, 1f, -t * 620f)
+        } finally { batch.setPackedColor(previousColor) }
     }
 
     fun dispose() = blender.dispose()

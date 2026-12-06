@@ -1,0 +1,19 @@
+Reusing configuration cache.
+> Task :client-libgdx:kmpPartiallyResolvedDependenciesChecker
+> Task :engine:processResources NO-SOURCE
+> Task :client-libgdx:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :engine:compileJava UP-TO-DATE
+> Task :engine:classes UP-TO-DATE
+> Task :client-libgdx:jvmProcessResources UP-TO-DATE
+> Task :client-libgdx:processJvmMainResources SKIPPED
+> Task :engine:jar UP-TO-DATE
+> Task :client-libgdx:compileKotlinJvm UP-TO-DATE
+> Task :client-libgdx:compileJvmMainJava NO-SOURCE
+> Task :client-libgdx:jvmMainClasses UP-TO-DATE
+
+> Task :client-libgdx:finalFiveSmoke
+FINAL_FIVE_WSS_SMOKE_PASSED: ten native abilities plus borrowed shapeshift, two-stage targets, illusion privacy, box, temporary forms, resurrection, lotus, time skip, 13 turns, recipient privacy, duplicate CastAbility, ResumeMatch without replay; version=36
+
+BUILD SUCCESSFUL in 3s
+6 actionable tasks: 2 executed, 4 up-to-date
+Configuration cache entry reused.

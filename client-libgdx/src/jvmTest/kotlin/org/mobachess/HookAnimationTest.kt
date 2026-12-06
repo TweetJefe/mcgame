@@ -45,7 +45,13 @@ class HookAnimationTest {
         timeline.update(game,game.snapshot,0f)
         assertTrue(timeline.isPlaying(id))
         assertEquals(BoardGeometry().anchor(target),timeline.pose(id,BoardGeometry())!!.anchor)
-        timeline.update(game,game.snapshot,.5f)
+        timeline.update(game, game.snapshot, EbisuHookPlan.FLIGHT + EbisuHookPlan.CATCH)
+        assertEquals(BoardGeometry().anchor(target), timeline.pose(id, BoardGeometry())!!.anchor)
+        timeline.update(game, game.snapshot, EbisuHookPlan.PULL / 2)
+        val middle = timeline.pose(id, BoardGeometry())!!.anchor
+        assertEquals((BoardGeometry().anchor(target).y + BoardGeometry().anchor(landing).y) / 2,
+            middle.y, .001f)
+        timeline.update(game, game.snapshot, EbisuHookPlan.DURATION)
         assertFalse(timeline.isPlaying(id))
     }
     @Test fun adjacentTargetDoesNotGetAnArtificialMove() {
@@ -58,6 +64,26 @@ class HookAnimationTest {
         timeline.update(game,game.snapshot,0f)
         assertTrue(game.useAbility(game.currentPlayer,AbilityRequest(actor,PudgeAbility.HOOK,target)).isSuccess)
         timeline.update(game,game.snapshot,0f)
+        assertTrue(timeline.isPlaying(id))
+        timeline.update(game, game.snapshot, EbisuHookPlan.DURATION / 2)
+        assertEquals(BoardGeometry().anchor(target), timeline.pose(id, BoardGeometry())!!.anchor)
+        timeline.update(game, game.snapshot, EbisuHookPlan.DURATION)
         assertFalse(timeline.isPlaying(id))
+    }
+
+    @Test fun hookHoldsUntilCaughtAndPullsToConfirmedLandingInEveryDirection() {
+        val caster = Position(3, 3)
+        for (flipped in listOf(false, true)) for (dr in -1..1) for (dc in -1..1) {
+            if (dr == 0 && dc == 0) continue
+            val origin = Position(3 + 3 * dr, 3 + 3 * dc)
+            val landing = Position(3 + dr, 3 + dc)
+            val geometry = BoardGeometry().apply { this.flipped = flipped }
+            val plan = EbisuHookPlan(1, caster, origin, landing)
+            assertEquals(geometry.anchor(origin), plan.targetPose(EbisuHookPlan.FLIGHT / 2, geometry).anchor)
+            assertEquals(geometry.anchor(origin), plan.targetPose(EbisuHookPlan.FLIGHT + EbisuHookPlan.CATCH, geometry).anchor)
+            val end = plan.targetPose(EbisuHookPlan.DURATION, geometry).anchor
+            assertEquals(geometry.anchor(landing).x, end.x, .001f)
+            assertEquals(geometry.anchor(landing).y, end.y, .001f)
+        }
     }
 }

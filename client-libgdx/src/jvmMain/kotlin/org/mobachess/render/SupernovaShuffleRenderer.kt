@@ -71,25 +71,33 @@ class SupernovaShuffleRenderer(assets: GameAssets) {
         val saved = batch.packedColor
         try {
             active.forEach { playing ->
-                val progress = (playing.age / DURATION).coerceIn(0f, 1f)
-                val frame = progress * 15f
-                val index = frame.toInt().coerceIn(0, 14)
-                val grow = ease((playing.age / .4f).coerceIn(0f, 1f))
-                val close = 1f - ease(((playing.age - 2.1f) / .3f).coerceIn(0f, 1f))
-                val radius = (playing.radius + .8f) * grow * close
-                val rotation = TAU * ease(progress)
-                val c = geometry.display(playing.center)
-                val corners = listOf(-1f to -1f, -1f to 1f, 1f to 1f, 1f to -1f).map { (x, y) ->
-                    geometry.point(c.column + .5f + radius * (x * cos(rotation) - y * sin(rotation)),
-                        c.row + .5f + radius * (x * sin(rotation) + y * cos(rotation)))
-                }
-                blender.draw(batch, frames[index], frames[index + 1], frame - index) {
-                    project(batch, frames[index], corners, grow * close * .85f)
-                }
+                draw(batch, geometry, playing.center, playing.radius, playing.age)
             }
         } finally {
             batch.setPackedColor(saved)
         }
+    }
+
+    fun draw(batch: SpriteBatch, geometry: BoardGeometry, center: Position, radius: Int, age: Float) {
+        val playing = Playing(center, emptyList(), radius, age)
+        val saved = batch.packedColor
+        try {
+            val progress = (playing.age / DURATION).coerceIn(0f, 1f)
+            val frame = progress * 15f
+            val index = frame.toInt().coerceIn(0, 14)
+            val grow = ease((playing.age / .4f).coerceIn(0f, 1f))
+            val close = 1f - ease(((playing.age - 2.1f) / .3f).coerceIn(0f, 1f))
+            val radius = (playing.radius + .8f) * grow * close
+            val rotation = TAU * ease(progress)
+            val c = geometry.display(playing.center)
+            val corners = listOf(-1f to -1f, -1f to 1f, 1f to 1f, 1f to -1f).map { (x, y) ->
+                geometry.point(c.column + .5f + radius * (x * cos(rotation) - y * sin(rotation)),
+                    c.row + .5f + radius * (x * sin(rotation) + y * cos(rotation)))
+            }
+            blender.draw(batch, frames[index], frames[index + 1], frame - index) {
+                project(batch, frames[index], corners, grow * close * .85f)
+            }
+        } finally { batch.setPackedColor(saved) }
     }
 
     private fun project(batch: SpriteBatch, region: TextureRegion, corners: List<Point>, opacity: Float) {

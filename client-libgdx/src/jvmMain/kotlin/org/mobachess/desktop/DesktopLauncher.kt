@@ -10,6 +10,15 @@ fun main() {
         setWindowSizeLimits(960,540,-1,-1)
         useVsync(true)
         setForegroundFPS(60)
+        if (System.getProperty("mobachess.accountUiSmoke") == "true" || System.getProperty("mobachess.onlineUiFlowSmoke") == "true") {
+            setInitialVisible(false)
+            setPauseWhenMinimized(false)
+            setPauseWhenLostFocus(false)
+        }
+        if ((System.getProperty("mobachess.threeHeroesUiSmoke") == "true" || System.getProperty("mobachess.nextThreeHeroesUiSmoke") == "true" || System.getProperty("mobachess.terrainTrioUiSmoke") == "true" || System.getProperty("mobachess.lifeTrioUiSmoke") == "true" || System.getProperty("mobachess.finalFiveUiSmoke") == "true")) {
+            setPauseWhenMinimized(false)
+            setPauseWhenLostFocus(false)
+        }
     }
     Lwjgl3Application(MobaChessApp(),config)
 }

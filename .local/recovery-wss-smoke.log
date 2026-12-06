@@ -1,0 +1,21 @@
+Calculating task graph as no cached configuration is available for tasks: :client-libgdx:recoverySmoke
+Type-safe project accessors is an incubating feature.
+> Task :engine:processResources NO-SOURCE
+> Task :client-libgdx:kmpPartiallyResolvedDependenciesChecker
+> Task :client-libgdx:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :engine:compileJava UP-TO-DATE
+> Task :engine:classes UP-TO-DATE
+> Task :client-libgdx:jvmProcessResources UP-TO-DATE
+> Task :client-libgdx:processJvmMainResources SKIPPED
+> Task :engine:jar UP-TO-DATE
+> Task :client-libgdx:compileKotlinJvm UP-TO-DATE
+> Task :client-libgdx:compileJvmMainJava NO-SOURCE
+> Task :client-libgdx:jvmMainClasses UP-TO-DATE
+
+> Task :client-libgdx:recoverySmoke
+RECOVERY_WSS_READY: directory=C:\Users\Aleksandr\IdeaProjects\Moba Chess\.local\recovery-signals-20261201; match=9b96fca9-8202-4185-9a05-47639764b660; version=17; request=cb70bc40-ec99-453b-b4c4-0ff40fc9464e
+RECOVERY_WSS_SMOKE_PASSED: real Python kill/restart gate, same match/sides/opaque identities/version/status, preserved clocks with explicit downtime pause, ordinary disconnect keeps clocks running, accepted receipt deduplication, no effect replay, fresh production session active-room discovery, continued through finalFive turn15; version=36
+
+BUILD SUCCESSFUL in 1m 46s
+6 actionable tasks: 2 executed, 4 up-to-date
+Configuration cache entry stored.

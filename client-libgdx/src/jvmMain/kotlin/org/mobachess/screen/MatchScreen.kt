@@ -149,6 +149,8 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
                 return true
             }
             override fun keyDown(keycode: Int): Boolean = when(keycode) {
+                Input.Keys.Q -> { skillHud.activateSkill(controller, 0); true }
+                Input.Keys.W -> { skillHud.activateSkill(controller, 1); true }
                 Input.Keys.ENTER -> {drag.cancel();controller.endTurn();true}
                 Input.Keys.ESCAPE -> {drag.cancel();sandboxPanel?.cancelPlacement();controller.clear();true}
                 Input.Keys.F -> {drag.cancel();geometry.flipped=!geometry.flipped;true}

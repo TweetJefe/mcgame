@@ -39,9 +39,13 @@ class ClownSplitRenderer {
     fun pose(id: Long, geometry: BoardGeometry): PiecePose? {
         val split = active.lastOrNull { it.original == id || it.illusion == id } ?: return null
         val destination = if (id == split.original) split.originalTo else split.illusionTo
-        val t = (split.age / DURATION).coerceIn(0f, 1f)
+        return pose(split.from, destination, split.age, geometry)
+    }
+
+    fun pose(origin: Position, destination: Position, age: Float, geometry: BoardGeometry): PiecePose {
+        val t = (age / DURATION).coerceIn(0f, 1f)
         val smooth = t * t * t * (t * (t * 6f - 15f) + 10f)
-        val from = geometry.display(split.from)
+        val from = geometry.display(origin)
         val to = geometry.display(destination)
         val row = from.row + (to.row - from.row) * smooth
         val column = from.column + (to.column - from.column) * smooth

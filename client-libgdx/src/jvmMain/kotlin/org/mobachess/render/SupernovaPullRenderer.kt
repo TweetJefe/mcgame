@@ -21,6 +21,12 @@ class SupernovaPullRenderer(assets: GameAssets) {
 
     fun draw(batch: SpriteBatch, geometry: BoardGeometry) {
         timeline.active.forEach { effect ->
+            draw(batch, geometry, effect.center, effect.radius, effect.age)
+        }
+    }
+
+    fun draw(batch: SpriteBatch, geometry: BoardGeometry, center: Position, radius: Int, age: Float) {
+        val effect = org.mobachess.presentation.animation.SupernovaPullVisual(center, emptyList(), radius, age)
             val frame = (effect.age / SupernovaPullTimeline.DURATION).coerceIn(0f, 1f) * 15f
             val index = frame.toInt().coerceIn(0, 15)
             val center = geometry.display(effect.center)
@@ -43,7 +49,6 @@ class SupernovaPullRenderer(assets: GameAssets) {
                 }
                 batch.draw(region.texture, vertices, 0, vertices.size)
             }
-        }
     }
 
     fun dispose() = blender.dispose()

@@ -27,32 +27,39 @@ class MoleminerUltimateRenderer(assets: GameAssets) {
         val previousColor = batch.packedColor
         try {
             timeline.active.forEach { playing ->
-                if (playing.age < MoleminerUltimateArt.TAKEOFF) return@forEach
-                val from = geometry.anchor(playing.origin)
-                val to = geometry.anchor(playing.target)
-                val flight = playing.age < MoleminerUltimateArt.IMPACT
-                val progress = playing.flightProgress
-                val depth = MathUtils.lerp(1f - geometry.display(playing.origin).row * .027f,
-                    1f - geometry.display(playing.target).row * .027f, progress)
-                val x = MathUtils.lerp(from.x, to.x, progress)
-                val ground = MathUtils.lerp(from.y, to.y, progress)
-                val y = ground + if (flight) sin(PI * progress).toFloat() * 125f else 0f
-                val size = (if (flight) 98f else 150f) * depth
-                val frames = if (flight) jumpFrames else explosionFrames
-                // Полёт использует прыжок и сворачивание в бомбочку; стоячие и посадочные кадры пропущены.
-                val sample = if (flight) {
-                    val part = SpriteFrameSample.interpolated(progress, 10)
-                    SpriteFrameSample(4 + part.current, 4 + part.next, part.blend)
-                } else SpriteFrameSample.interpolated((playing.age - MoleminerUltimateArt.IMPACT) / MoleminerUltimateArt.EXPLOSION, frames.size)
-                val opacity = if (flight) 1f else ((MoleminerUltimateArt.DURATION - playing.age) / .2f).coerceIn(0f, 1f)
-                batch.setColor(1f, 1f, 1f, opacity)
-                blender.draw(batch, frames[sample.current], frames[sample.next], sample.blend) {
-                    batch.draw(frames[sample.current], x - size / 2, y - size * .04f, size, size)
-                }
+                draw(batch, geometry, playing.origin, playing.target, playing.age)
             }
         } finally {
             batch.setPackedColor(previousColor)
         }
+    }
+
+    fun draw(batch: SpriteBatch, geometry: BoardGeometry, origin: model.Position, target: model.Position, age: Float) {
+        val previousColor = batch.packedColor
+        try {
+            if (age < MoleminerUltimateArt.TAKEOFF) return
+            val from = geometry.anchor(origin)
+            val to = geometry.anchor(target)
+            val flight = age < MoleminerUltimateArt.IMPACT
+            val progress = ((age - MoleminerUltimateArt.TAKEOFF) / MoleminerUltimateArt.FLIGHT).coerceIn(0f,1f)
+            val depth = MathUtils.lerp(1f - geometry.display(origin).row * .027f,
+                1f - geometry.display(target).row * .027f, progress)
+            val x = MathUtils.lerp(from.x, to.x, progress)
+            val ground = MathUtils.lerp(from.y, to.y, progress)
+            val y = ground + if (flight) sin(PI * progress).toFloat() * 125f else 0f
+            val size = (if (flight) 98f else 150f) * depth
+            val frames = if (flight) jumpFrames else explosionFrames
+            // Полёт использует прыжок и сворачивание в бомбочку; стоячие и посадочные кадры пропущены.
+            val sample = if (flight) {
+                val part = SpriteFrameSample.interpolated(progress, 10)
+                SpriteFrameSample(4 + part.current, 4 + part.next, part.blend)
+            } else SpriteFrameSample.interpolated((age - MoleminerUltimateArt.IMPACT) / MoleminerUltimateArt.EXPLOSION, frames.size)
+            val opacity = if (flight) 1f else ((MoleminerUltimateArt.DURATION - age) / .2f).coerceIn(0f, 1f)
+            batch.setColor(1f, 1f, 1f, opacity)
+            blender.draw(batch, frames[sample.current], frames[sample.next], sample.blend) {
+                batch.draw(frames[sample.current], x - size / 2, y - size * .04f, size, size)
+            }
+        } finally { batch.setPackedColor(previousColor) }
     }
 
     fun dispose() = blender.dispose()

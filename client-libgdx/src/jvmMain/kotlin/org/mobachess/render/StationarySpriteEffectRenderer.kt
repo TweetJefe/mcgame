@@ -58,12 +58,13 @@ class StationarySpriteEffectRenderer(
             batch.setColor(1f, 1f, 1f, effect.opacity * fade * appear)
             val anchor = geometry.anchor(effect.square)
             val scale = 1f - geometry.display(effect.square).row * .027f
-            val size = effect.size * scale
+            val bounds = BoardEffectLayout.stationary(geometry, effect.square, effect.size, effect.heightOffset)
+            val size = bounds.size
             val frame = playing.frameIndex(frames.size)
             val sample = if (effect.blendFrames) SpriteFrameSample.interpolated(playing.localAge / effect.duration, frames.size)
                 else SpriteFrameSample(frame, frame)
             val motion = effect.verticalMotion?.offset(playing.localAge / effect.duration) ?: 0f
-            val bottom = anchor.y + (effect.heightOffset + motion) * scale - size / 2
+            val bottom = bounds.bottom.y + motion * scale
             val y = if (layer == SpriteEffectLayer.BEHIND) bottom + size * frontFraction else bottom
             val height = when (layer) {
                 SpriteEffectLayer.FULL -> size

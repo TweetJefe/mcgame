@@ -65,6 +65,11 @@ class PieceDragState {
     fun anchor(id: Long, home: Point): Point = if (isFloating(id)) position else home
     fun rotation(id: Long): Float = if (isFloating(id)) angle else 0f
 
+    /** Возврат неподтверждённого сетевого переноса с его текущей экранной позиции. */
+    fun returnFrom(id: Long, anchor: Point, rotation: Float = 0f) {
+        cancel(); pieceId = id; floating = true; position = anchor; angle = rotation
+    }
+
     fun cancel() {
         pieceId = null
         held = false

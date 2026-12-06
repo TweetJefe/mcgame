@@ -40,6 +40,14 @@ class GinsengTheftRenderer(assets: GameAssets) {
     fun draw(batch: SpriteBatch, geometry: BoardGeometry) {
         val old = batch.packedColor
         flights.forEach { flight ->
+            draw(batch, geometry, flight.from, flight.to, flight.age, flight.duration)
+        }
+        batch.setPackedColor(old)
+    }
+    fun draw(batch: SpriteBatch, geometry: BoardGeometry, from: model.Position, to: model.Position, age: Float, duration: Float) {
+        val flight = Flight(from, to, duration, age)
+        val old = batch.packedColor
+        try {
             val start=geometry.anchor(flight.from); val end=geometry.anchor(flight.to)
             val t=Interpolation.smooth.apply((flight.age/flight.duration).coerceIn(0f,1f))
             val x=MathUtils.lerp(start.x,end.x,t); val y=MathUtils.lerp(start.y,end.y,t)+42f
@@ -49,7 +57,7 @@ class GinsengTheftRenderer(assets: GameAssets) {
             batch.setColor(1f,1f,1f,alpha)
             // Ядро исходного рисунка находится справа от центра кадра.
             batch.draw(frame,x-74f,y-48f,74f,48f,96f,96f,1f,1f,angle)
-        }
-        batch.setPackedColor(old)
+        } finally { batch.setPackedColor(old) }
     }
+
 }

@@ -1,0 +1,39 @@
+Use case: ui-mockup
+Asset type: finished high fidelity fantasy game draft screen background asset, empty slots for code-driven UI.
+Primary request: Create a beautiful production-quality 16:9 3840x2160 PNG draft-screen concept for CursedGrid, matching the supplied chessboard material and painted visual style. Straight-on flat UI, not a tilted table photographed in perspective.
+Input images: Image 1 is ONLY a style/material reference: use its carved grey stone, warm cream stone and fine antique gold scrollwork. Do not copy its checkerboard grid. Image 2 is ONLY a general staggered two-lane draft-tree reference; discard all its text and numbers and its step count. The exact new layout below overrides that image.
+
+Scene/style: carved tactical strategists' table UI, warm aged oak at the edges, caramel sand #DEAC74, dark polished slate #1E1F29, antique gold #D4AF37 corner filigree. Warm soft tavern lighting, restrained painterly game-art detail, fine recessed slot shadows, premium fantasy UI comparable to Hearthstone and Dota Captains Mode. Clear uncluttered readable empty shapes.
+
+Composition: landscape 16:9. Left 70 percent is hero gallery, right 30 percent is a tall draft timeline panel. Narrow margins, complete interface fits inside frame with no cropping.
+LEFT HEADER: wide dark polished slate slab with gold corners above the left gallery. ONE completely empty round carved timer recess at its center. Smooth empty space on either side reserved for player reserve clocks and quotas. No rendered numbers, letters, badges or UI buttons.
+LEFT GALLERY: exactly FOUR separated horizontal sections, containing empty upright decorative portrait-card frames. TOP row has exactly SIX identical empty frames. SECOND row exactly FOUR. THIRD row exactly FOUR. BOTTOM row exactly FOUR. Total EIGHTEEN empty gallery frames, no extra frames. Neat evenly spaced frames, same dimensions in all rows, with space around them. Warm sand/slate parchment surfaces. All card interiors empty and dark. Below the gallery, one narrow empty continuous stone strip for future selected-hero preview and action area; do NOT draw a button in that strip.
+
+RIGHT DRAFT TIMELINE: one tall dark carved stone panel with gold border and a thin vertical central axis, dividing LEFT player lane and RIGHT player lane.
+CRITICAL GEOMETRY: EXACTLY SIXTEEN separate empty slot rectangles stacked from top to bottom. There is ONE AND ONLY ONE slot at each unique vertical level. Every next slot is ENTIRELY BELOW the preceding slot, never paired on a common row, never side-by-side. Sixteen distinct stair steps, connected to the center line by short thin horizontal branches. Each level has blank dark stone in the opposite lane. Do not fill the empty opposite lane with a ghost slot.
+Ban slots are small narrow horizontal recessed rectangles with dark reddish trim, approximately 250x56 px at 4K.
+Pick slots are clearly larger and taller horizontal cards with gold trim, approximately 350x128 px at 4K.
+Start timeline near y=210 and end near y=2030; use compact 12px vertical gutters between steps so ALL SIXTEEN fit. Do not compress into paired rows.
+The EXACT descending sequence, one distinct vertical level for each line below (these numbers describe structure and MUST NOT be drawn):
+1 LEFT small RED BAN
+2 RIGHT small RED BAN
+3 RIGHT large GOLD PICK
+4 LEFT large GOLD PICK
+5 LEFT large GOLD PICK
+6 RIGHT large GOLD PICK
+7 RIGHT small RED BAN
+8 LEFT small RED BAN
+9 LEFT large GOLD PICK
+10 RIGHT large GOLD PICK
+11 RIGHT large GOLD PICK
+12 LEFT large GOLD PICK
+13 LEFT small RED BAN
+14 RIGHT small RED BAN
+15 LEFT large GOLD PICK
+16 RIGHT large GOLD PICK
+Totals inside right panel: SIX red ban slots (3 left, 3 right), TEN gold pick slots (5 left, 5 right). Slots must be visibly distinct from decorative edging; no extra rectangles. Keep all sixteen within the screen.
+
+Text: NONE. Absolutely no text anywhere, no player labels, no category names, no digits, no timer numerals, no logo or game title, no watermark.
+Constraints: ALL slots EMPTY. No heroes, no portraits, no faces, no chess pieces, no characters, no actual buttons. Preserve 6/4/4/4 left-gallery count, exact sixteen-level right sequence, 70/30 composition and empty timer niche. Render a single full-screen bitmap PNG at 3840x2160.
+
+Способ создания: встроенный image_gen. Финальный PNG экспортирован в 3840x2160 через Lanczos; исходник генерации сохранён отдельно.

@@ -2,6 +2,7 @@ package org.mobachess.assets
 
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.assets.AssetManager
+import com.badlogic.gdx.assets.loaders.TextureLoader.TextureParameter
 import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.graphics.Pixmap
 import com.badlogic.gdx.graphics.Texture
@@ -57,10 +58,23 @@ class GameAssets(loadImmediately: Boolean = true) : Disposable {
     }
 
     init {
-        val paths = listOf(org.mobachess.presentation.animation.ClownBoxEffectFactory.PATH, org.mobachess.presentation.animation.ClownBoxEffectFactory.MODEL_PATH) + HeroArtCatalog.files.values + HeroFormArtCatalog.files.values + regular.values + SkillIconCatalog.paths + MenuArt.paths + listOf(backgroundPath, boardPath, hudPath, org.mobachess.render.SupernovaPullRenderer.PATH, org.mobachess.presentation.animation.PhoenixHatchEffectFactory.PATH, org.mobachess.presentation.animation.PhoenixEggEffectFactory.PATH, org.mobachess.render.PhoenixCaptureRenderer.PATH, org.mobachess.presentation.animation.BolotnikAmbushFactory.PATH, org.mobachess.presentation.animation.IzbaSummonEffectFactory.PATH, org.mobachess.render.ShivaLotusRenderer.PATH, org.mobachess.render.LeshyEffectRenderer.VINE_PATH, org.mobachess.render.LeshyEffectRenderer.TREE_PATH, org.mobachess.render.SupernovaShuffleRenderer.PATH, "art/animations/ares/ares_skill1.png", "art/animations/ginseng/ginseng_ult1.png", org.mobachess.presentation.animation.WukongCloudEffectFactory.PATH, org.mobachess.presentation.animation.StrixUltimateAnimationFactory.PATH, org.mobachess.presentation.animation.StrixRewindVisuals.PATH, org.mobachess.presentation.animation.CrowAnimationArt.SKILL_PATH, org.mobachess.presentation.animation.CrowAnimationArt.ULTIMATE_PATH, org.mobachess.presentation.animation.ZeusLightningPlanFactory.PATH, org.mobachess.presentation.animation.LumeshardAnimationArt.LASER_PATH, org.mobachess.presentation.animation.LumeshardAnimationArt.PORTAL_PATH, org.mobachess.presentation.animation.AresRevengeEffectFactory.PATH, org.mobachess.presentation.animation.ChronomlinForgeEffectFactory.PATH, org.mobachess.presentation.animation.ChronomlinGrapplePlan.PATH, org.mobachess.presentation.animation.FaunInvisibilityVisuals.PATH, org.mobachess.presentation.animation.FaunCloudArt.THROW_PATH, org.mobachess.presentation.animation.FaunCloudArt.CLOUD_PATH, org.mobachess.presentation.animation.MoleminerUltimateArt.JUMP_PATH, org.mobachess.presentation.animation.MoleminerUltimateArt.EXPLOSION_PATH, org.mobachess.presentation.animation.MoleminerMineArt.PLANT_PATH, org.mobachess.presentation.animation.YarnLeg.PATH, org.mobachess.presentation.animation.KikimoraPotEffectFactory.PATH, org.mobachess.presentation.animation.ShivaRebirthEffectFactory.PATH)
-        paths.distinct().filter { Gdx.files.internal(it).exists() }.forEach { manager.load(it, Texture::class.java) }
+        val paths = org.mobachess.presentation.animation.FigureStatusAnimation.entries.map { it.assetPath } + listOf(org.mobachess.presentation.animation.BountyCoinAnimation.PATH) + BoardItemArt.files.values + listOf(org.mobachess.presentation.animation.ClownBoxEffectFactory.PATH, org.mobachess.presentation.animation.ClownBoxEffectFactory.MODEL_PATH) + HeroPortraitCatalog.files.values + HeroArtCatalog.files.values + HeroFormArtCatalog.files.values + regular.values + SkillIconCatalog.paths + listOf(org.mobachess.presentation.animation.EbisuHookPlan.PATH) + MenuArt.paths + MatchHudArt.paths + org.mobachess.screen.DraftActionArt.paths + listOf(org.mobachess.screen.DraftArtLayout.PATH, backgroundPath, boardPath, hudPath, org.mobachess.render.SupernovaPullRenderer.PATH, org.mobachess.presentation.animation.PhoenixHatchEffectFactory.PATH, org.mobachess.presentation.animation.PhoenixEggEffectFactory.PATH, org.mobachess.render.PhoenixCaptureRenderer.PATH, org.mobachess.presentation.animation.BolotnikAmbushFactory.PATH, org.mobachess.presentation.animation.IzbaSummonEffectFactory.PATH, org.mobachess.render.ShivaLotusRenderer.PATH, org.mobachess.render.LeshyEffectRenderer.VINE_PATH, org.mobachess.render.LeshyEffectRenderer.TREE_PATH, org.mobachess.render.SupernovaShuffleRenderer.PATH, "art/animations/ares/ares_skill1.png", "art/animations/ginseng/ginseng_ult1.png", org.mobachess.presentation.animation.WukongCloudEffectFactory.PATH, org.mobachess.presentation.animation.StrixUltimateAnimationFactory.PATH, org.mobachess.presentation.animation.StrixRewindVisuals.PATH, org.mobachess.presentation.animation.CrowAnimationArt.SKILL_PATH, org.mobachess.presentation.animation.CrowAnimationArt.ULTIMATE_PATH, org.mobachess.presentation.animation.ZeusLightningPlanFactory.PATH, org.mobachess.presentation.animation.LumeshardAnimationArt.LASER_PATH, org.mobachess.presentation.animation.LumeshardAnimationArt.PORTAL_PATH, org.mobachess.presentation.animation.AresRevengeEffectFactory.PATH, org.mobachess.presentation.animation.ChronomlinForgeEffectFactory.PATH, org.mobachess.presentation.animation.ChronomlinGrapplePlan.PATH, org.mobachess.presentation.animation.FaunInvisibilityVisuals.PATH, org.mobachess.presentation.animation.FaunCloudArt.THROW_PATH, org.mobachess.presentation.animation.FaunCloudArt.CLOUD_PATH, org.mobachess.presentation.animation.MoleminerUltimateArt.JUMP_PATH, org.mobachess.presentation.animation.MoleminerUltimateArt.EXPLOSION_PATH, org.mobachess.presentation.animation.MoleminerMineArt.PLANT_PATH, org.mobachess.presentation.animation.YarnLeg.PATH, org.mobachess.presentation.animation.KikimoraPotEffectFactory.PATH, org.mobachess.presentation.animation.ShivaRebirthEffectFactory.PATH)
+        val linear = TextureParameter().apply {
+            minFilter = Texture.TextureFilter.Linear
+            magFilter = Texture.TextureFilter.Linear
+        }
+        paths.distinct().filter { Gdx.files.internal(it).exists() }.forEach {
+            manager.load(it, Texture::class.java, linear)
+        }
+        val thumbnails = TextureParameter().apply {
+            genMipMaps = true
+            minFilter = Texture.TextureFilter.MipMapLinearLinear
+            magFilter = Texture.TextureFilter.Linear
+        }
+        ItemIconCatalog.files.values.filter { Gdx.files.internal(it).exists() }.forEach {
+            manager.load(it, Texture::class.java, thumbnails)
+        }
         if (loadImmediately) manager.finishLoading()
-        paths.distinct().filter { manager.isLoaded(it) }.forEach { manager.get<Texture>(it).setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear) }
         val generator = FreeTypeFontGenerator(Gdx.files.internal("fonts/NotoSans-Regular.ttf"))
         val chars = FreeTypeFontGenerator.DEFAULT_CHARS + (0x400..0x45f).map(Int::toChar).joinToString("") + "→•—∞"
         font = generator.generateFont(FreeTypeFontGenerator.FreeTypeFontParameter().apply { size = 22; characters = chars })
@@ -71,17 +85,23 @@ class GameAssets(loadImmediately: Boolean = true) : Disposable {
     }
 
     fun updateLoading(): Boolean {
-        if (!ready && manager.update(4)) {
-            manager.assetNames.forEach { manager.get<Texture>(it).setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear) }
-            ready = true
-        }
+        if (!ready) ready = manager.update(4)
         return ready
     }
     fun uiSprite(path: String): TextureRegion = croppedSprite(path)
     fun texture(path: String): Texture = manager.get(path, Texture::class.java)
     fun skillIcon(path: String): TextureRegion? = if (manager.isLoaded(path)) TextureRegion(texture(path)) else null
+    fun itemIcon(itemId: String): TextureRegion? = ItemIconCatalog.files[itemId]
+        ?.takeIf { manager.isLoaded(it) }?.let { TextureRegion(texture(it)) }
+
+    fun boardItem(itemId: String): TextureRegion? = BoardItemArt.files[itemId]
+        ?.takeIf { manager.isLoaded(it) }?.let(::croppedSprite)
+
     fun heroSprite(hero: HeroType): TextureRegion? = HeroArtCatalog.files[hero]
         ?.takeIf { manager.isLoaded(it) }?.let(::croppedSprite)
+
+    fun heroPortrait(hero: HeroType): TextureRegion? = HeroPortraitCatalog.files[hero]
+        ?.takeIf { manager.isLoaded(it) }?.let { TextureRegion(texture(it)) }
 
     fun regularSprite(body: String, color: FigureColor): TextureRegion? {
         val side = if (color == FigureColor.WHITE) "white" else "black"
@@ -98,9 +118,11 @@ class GameAssets(loadImmediately: Boolean = true) : Disposable {
     }
 
     /** Общая высота пешек, включая героев, определяется обычной пешкой своей стороны. */
-    fun boardHeightRatio(piece: PieceState): Float {
-        if (piece.type() != Pawn::class.java) return 1f
-        val side = if (piece.color() == FigureColor.WHITE) "white" else "black"
+    fun boardHeightRatio(piece: PieceState): Float = boardHeightRatio(piece.type().simpleName,piece.color())
+
+    fun boardHeightRatio(body: String, color: FigureColor): Float {
+        if (!body.equals("PAWN",true)) return 1f
+        val side = if (color == FigureColor.WHITE) "white" else "black"
         val pawn = croppedSprite(regular.getValue("$side/pawn"))
         val reference = croppedSprite(regular.getValue("$side/king"))
         return (pawn.regionHeight.toFloat() / reference.regionHeight).coerceAtMost(1f)

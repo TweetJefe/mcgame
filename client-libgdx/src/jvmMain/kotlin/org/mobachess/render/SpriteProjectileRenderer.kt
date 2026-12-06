@@ -34,13 +34,21 @@ class SpriteProjectileRenderer(assets:GameAssets,path:String,private val factory
     fun draw(batch:SpriteBatch,geometry:BoardGeometry) {
         val old=batch.packedColor
         active.forEach { playing ->
-            val f=playing.flight;val from=geometry.anchor(f.from);val to=geometry.anchor(f.to)
-            val t=Interpolation.smooth.apply((playing.age/f.duration).coerceIn(0f,1f))
-            val x=MathUtils.lerp(from.x,to.x,t);val y=MathUtils.lerp(from.y,to.y,t)+38f
-            val angle=atan2(to.y-from.y,to.x-from.x)*MathUtils.radiansToDegrees
-            batch.setColor(1f,1f,1f,1f)
-            batch.draw(frames[(playing.age*24).toInt()%frames.size],x-88f,y-48f,88f,48f,96f,96f,1f,1f,angle)
+            draw(batch, geometry, playing.flight, playing.age)
         }
         batch.setPackedColor(old)
     }
+    fun draw(batch: SpriteBatch, geometry: BoardGeometry, f: SpriteFlight, age: Float) {
+        val old = batch.packedColor
+        try {
+            val from=geometry.anchor(f.from);val to=geometry.anchor(f.to)
+            val t=Interpolation.smooth.apply((age/f.duration).coerceIn(0f,1f))
+            val depth=MathUtils.lerp(BoardEffectLayout.depth(geometry,f.from),BoardEffectLayout.depth(geometry,f.to),t)
+            val x=MathUtils.lerp(from.x,to.x,t);val y=MathUtils.lerp(from.y,to.y,t)+38f*depth
+            val angle=atan2(to.y-from.y,to.x-from.x)*MathUtils.radiansToDegrees
+            batch.setColor(1f,1f,1f,1f)
+            batch.draw(frames[(age*24).toInt()%frames.size],x-88f*depth,y-48f*depth,88f*depth,48f*depth,96f*depth,96f*depth,1f,1f,angle)
+        } finally { batch.setPackedColor(old) }
+    }
+
 }

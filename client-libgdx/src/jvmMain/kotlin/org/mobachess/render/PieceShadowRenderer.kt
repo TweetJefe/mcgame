@@ -29,6 +29,10 @@ class PieceShadowRenderer : Disposable {
     fun draw(batch: SpriteBatch, piece: PieceState, anchor: Point, figureWidth: Float, depthScale: Float, opacity: Float = 1f) {
         // Пешечные герои исключаются так же, как обычные пешки; после смены тела правило меняется автоматически.
         if (piece.type() == Pawn::class.java) return
+        draw(batch,anchor,figureWidth,depthScale,opacity)
+    }
+
+    fun draw(batch: SpriteBatch, anchor: Point, figureWidth: Float, depthScale: Float, opacity: Float = 1f) {
         val width = figureWidth * .82f
         val height = 19f * depthScale
         val previousColor = batch.packedColor

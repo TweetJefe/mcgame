@@ -1,0 +1,50 @@
+Способ создания: встроенный image_gen, редактирование исходного макета.
+Финальный PNG экспортирован в 3840×2160 через Lanczos; исходник генерации сохранён рядом.
+
+Первая правка:
+Use case: precise-object-edit / ui-mockup
+Asset type: fantasy game draft screen background asset.
+Input image 1: the existing CursedGrid draft screen, EDIT TARGET.
+Edit this exact interface, keeping its overall warm carved stone, slate, sand and aged oak style, the 70/30 left/right layout, the empty timer recess, the FOUR gallery rows, and the precise 16-step timeline arrangement.
+
+Make these THREE specific improvements:
+1. MUCH LESS GOLD: reduce visible gold decoration by approximately two thirds. Remove most large curling gold filigree. Replace broad bright golden trim with carved grey or warm sandstone bevels. Gold is now only a subtle, thin, desaturated antique-brass accent at a few corners and very fine frame edges. Prioritize sandstone and dark slate. Maintain premium sculpted fantasy quality without ornate gold overload. The circular timer rim should also be mostly stone with one thin brass inset.
+2. IDENTICAL GALLERY PORTRAIT FRAMES: all EIGHTEEN gallery frames must be precisely the SAME width, height, shape, inner opening and proportions as one another. Use the upright portrait silhouette of the TOP ROW frames in the reference, approximately width:height = 0.8. The lower three rows MUST NOT have wider, squarer, or stretched frames. Duplicate the same portrait frame template everywhere; consistent corner treatment, border thickness, and dimensions. Row counts remain SIX on top, FOUR in row two, FOUR in row three, FOUR in row four. Center the four-frame rows horizontally without enlarging their frames to fill unused width.
+3. MORE SPACE AT THE BOTTOM: create a clearly taller empty dark slate footer panel across the bottom of the LEFT gallery, about 13–14% of total screen height (roughly 280px at 2160px), reserved for a future code-rendered Pick/Ban action button and selected-hero preview. Fit the four rows slightly more compactly above it, reducing all eighteen frames uniformly if needed. The footer should have a large unbroken clear interior, including ample room on its right for a wide action button. Do NOT draw an actual button or lettering; this is just empty usable space for the application.
+
+KEEP EXACTLY unchanged in structure: right panel has exactly SIXTEEN separate vertical levels, ONE slot on each level, never two slots on the same row. Slots on opposite lanes remain empty space. Bans small reddish narrow rectangles, picks larger and taller rectangles with restrained brass accent. The entire descending order remains:
+1 LEFT ban
+2 RIGHT ban
+3 RIGHT pick
+4 LEFT pick
+5 LEFT pick
+6 RIGHT pick
+7 RIGHT ban
+8 LEFT ban
+9 LEFT pick
+10 RIGHT pick
+11 RIGHT pick
+12 LEFT pick
+13 LEFT ban
+14 RIGHT ban
+15 LEFT pick
+16 RIGHT pick
+The sequence numbers are instructions, NOT visible text. 6 bans and 10 picks total.
+
+All interiors empty. No text, numbers, symbols resembling letters, faces, portraits, pieces, logos, watermarks or actual buttons. Preserve 6/4/4/4 gallery slots and exact 16-level timeline. Single full-screen straight-on 16:9 PNG, requested output 3840x2160.
+
+Уточнение пропорций:
+Use case: precise-object-edit
+Input image: EDIT TARGET, the current CursedGrid draft screen.
+Make ONE precise geometry correction, preserve everything else:
+The portrait frames in gallery rows 2, 3 and 4 are still around ten percent SHORTER than the six portrait frames in row 1. They must be EXACT duplicates of row 1's dimensions and shape. Increase ONLY the HEIGHT of the twelve lower gallery frames to match the first row. Keep their widths close to the first row. The dark inner opening of EVERY frame must be approximately 100 pixels wide by 127 pixels tall at the reference's 1672x941 resolution (same as the upper row). Including the crest and rim, every frame is approximately 120px wide by 147px tall. All eighteen must use ONE identical upright portrait frame template with identical dimensions. Do NOT squeeze, stretch or enlarge frame widths in the four-card rows. The little gaps above and below lower frames can become narrower to fit this slightly taller frame. Keep row centers and the footer boundary as close to their current positions as possible.
+Rows have 6,4,4,4 frames, total eighteen. Do not remove any frame.
+Preserve the newly restrained minimal brass accents and stone bevels, warm sandstone and dark slate palette, empty round timer niche, and tall EMPTY slate footer reserved for a future Pick/Ban button. Do not draw the actual button.
+Preserve the right draft tree EXACTLY: sixteen separate vertical levels with single slot on each level, sequence LEFT ban, RIGHT ban, RIGHT pick, LEFT pick, LEFT pick, RIGHT pick, RIGHT ban, LEFT ban, LEFT pick, RIGHT pick, RIGHT pick, LEFT pick, LEFT ban, RIGHT ban, LEFT pick, RIGHT pick. Six red small slots, ten larger thin brass slots.
+No faces, heroes, chess pieces, text, letters, digits, logos, buttons or watermarks. All interiors empty. Overall composition and decorative details unchanged. Landscape 16:9 PNG, requested final 3840x2160.
+
+Финальная правка рамок:
+Edit target: the supplied current CursedGrid draft interface. Keep all other art and layout identical.
+Correct the eighteen portrait card frames on the LEFT ONLY. REPLACE ALL EIGHTEEN frames with instances of ONE SINGLE identical portrait-frame design, including the six upper frames. Use one fixed-size master shape and repeat it. Every frame has outer dimensions 116 pixels wide and 145 pixels high in the reference image, including a small pointed crest, and an inner upright portrait rectangle about 98 pixels wide by 125 pixels high. Width-to-height aspect ratio is 0.8. The lower rows must be just as TALL AND NARROW as the top row. Use identical opening dimensions, identical rim, identical corner details. Do not scale individual rows to fit their available space. Eighteen copies at exactly the same scale: row 1 six, row 2 four, row 3 four, row 4 four. Their vertical centers are around y=228, y=391, y=544, y=696 in the 1672x941 reference. Draw all four rows with the same 145-pixel frame height. A tighter gap between a lower frame's top/bottom and its row divider is correct.
+Keep restrained stone frames with tiny antique-brass accents; no added gold decoration. Preserve the larger empty bottom slate area for the future button. Preserve the empty circular timer recess and the whole right panel, including all sixteen staggered draft slots in precisely their current size and order. All slots empty; no text or symbols, no buttons, no faces or pieces. Exact 16:9 full-screen composition, PNG requested 3840x2160.
+

@@ -19,8 +19,20 @@ import org.mobachess.screen.ScreenNavigation
 import org.mobachess.screen.SettingsScreen
 import org.mobachess.session.GameSession
 import org.mobachess.session.LocalDraftSession
-import org.mobachess.session.LocalSandboxSession
 import org.mobachess.settings.ClientSettings
+import org.mobachess.session.account.AccountSession
+import org.mobachess.session.account.PresenceHeartbeat
+import org.mobachess.screen.FriendsFeed
+import org.mobachess.screen.FriendsScreen
+import org.mobachess.session.online.OnlineGameSession
+import org.mobachess.auth.AccountScreen
+import org.mobachess.auth.AuthEntry
+import org.mobachess.auth.StartupAuthScreen
+import org.mobachess.screen.AccountSessionsScreen
+import org.mobachess.screen.AccountHistoryScreen
+import org.mobachess.screen.OnlineDraftScreen
+import org.mobachess.screen.OnlineMatchScreen
+import org.mobachess.transport.platform.PlatformAccountApi
 
 /** Приложение владеет общими настройками, музыкой и ресурсами независимо от экранов. */
 class MobaChessApp(private val settingsStorage: Preferences? = null) : Game(), ScreenNavigation {
@@ -32,21 +44,74 @@ class MobaChessApp(private val settingsStorage: Preferences? = null) : Game(), S
     private val flow = if (System.getProperty("mobachess.flowSmoke") == "true") UiFlowSmoke(this) else null
     private var frames = 0
     private var captured = false
+    private var accountUiPrepared = false
+    private val backendUrl = System.getProperty("mobachess.backendUrl")?.trim()?.takeIf(String::isNotEmpty)
+    private var accountSession: AccountSession? = null
+    private var presence: PresenceHeartbeat? = null
+    private var friendsFeed: FriendsFeed? = null
+    private var backendError: String? = null
+    private var authEntry = AuthEntry.REGISTER
+    private var pendingResultMatchId: String? = null
+    private var onlineUiFlow: OnlineUiFlowSmoke? = null
+    override val onlineConfigured: Boolean get() = backendUrl != null
+    override val accountName: String? get() = accountSession?.identity?.username
+    override var restoringAccount = false
+        private set
+    override val accountNotice: String? get() = accountSession?.state?.storageWarning ?: accountSession?.error
 
     override fun create() {
         settings = ClientSettings(settingsStorage ?: Gdx.app.getPreferences("mobachess-client"))
         music = BackgroundMusic(settings).also { it.start() }
         brightness = BrightnessRenderer(settings)
+        if (backendUrl != null) {
+            try {
+                val accountSmoke = System.getProperty("mobachess.accountUiSmoke") == "true" ||
+                    System.getProperty("mobachess.onlineUiFlowSmoke") == "true"
+                accountSession = if (accountSmoke) AccountSession(PlatformAccountApi(backendUrl)) else AccountSession(backendUrl)
+                accountSession?.let {
+                    presence = PresenceHeartbeat(it)
+                    friendsFeed = FriendsFeed(it)
+                }
+            }
+            catch (_: Exception) { backendError = "Проверьте backendUrl: требуется HTTPS-адрес платформы, например https://localhost:8443" }
+        }
         when {
+            System.getProperty("mobachess.onlineUiFlowSmoke") == "true" -> {
+                assets = GameAssets()
+                val account = requireNotNull(accountSession) { "Online UI flow requires backendUrl" }
+                setScreen(AccountScreen(assets, this, account))
+                onlineUiFlow = OnlineUiFlowSmoke(this, account).also { it.start() }
+            }
+            System.getProperty("mobachess.accountUiSmoke") == "true" -> {
+                assets = GameAssets()
+                account()
+            }
+            (System.getProperty("mobachess.ebisuUiSmoke") == "true" || (System.getProperty("mobachess.threeHeroesUiSmoke") == "true" || System.getProperty("mobachess.nextThreeHeroesUiSmoke") == "true" || System.getProperty("mobachess.terrainTrioUiSmoke") == "true" || System.getProperty("mobachess.lifeTrioUiSmoke") == "true" || System.getProperty("mobachess.finalFiveUiSmoke") == "true")) -> {
+                println("ONLINE_HEROES_UI_SMOKE_START")
+                assets = GameAssets()
+                setScreen(org.mobachess.screen.OnlineMatchScreen(assets, this,
+                    System.getProperty("mobachess.serverUrl"), System.getProperty("mobachess.ticket", "alice-local")))
+            }
             System.getProperty("mobachess.smoke") == "true" -> {
                 assets = GameAssets()
                 setScreen(MatchScreen())
             }
             System.getProperty("mobachess.sandboxSmoke") == "true" -> {
                 assets = GameAssets()
-                setScreen(MatchScreen(LocalSandboxSession(), assets, false, this))
+                sandbox()
             }
-            else -> setScreen(LoadingScreen { ready -> assets = ready; menu() })
+            else -> {
+                setScreen(LoadingScreen { ready ->
+                    assets = ready
+                    val serverUrl = System.getProperty("mobachess.serverUrl")
+                    if (onlineConfigured) {
+                        val account = accountSession
+                        if (account == null) showBackendError()
+                        else navigate { StartupAuthScreen(assets, this, account, ::showAuthentication) }
+                    } else if (serverUrl.isNullOrBlank()) menu()
+                    else navigate { OnlineMatchScreen(assets, this, serverUrl, System.getProperty("mobachess.ticket", "alice-local")) }
+                })
+            }
         }
     }
 
@@ -57,10 +122,103 @@ class MobaChessApp(private val settingsStorage: Preferences? = null) : Game(), S
             previous?.dispose()
         }
     }
-    override fun menu() = navigate { MainMenuScreen(assets, this, catalog) }
+    private fun showAuthentication(entry: AuthEntry) {
+        authEntry = entry
+        menu()
+    }
+
+    override fun menu() = navigate {
+        val account = accountSession
+        when {
+            onlineConfigured && account == null -> backendErrorScreen()
+            onlineConfigured && (account?.identity == null || account.pendingRecoveryKey != null) ->
+                AccountScreen(assets, this, requireNotNull(account),
+                    initialRegistration = authEntry == AuthEntry.REGISTER, requiredSignIn = true)
+            else -> MainMenuScreen(assets, this, catalog, friendsFeed)
+        }
+    }
+    override fun play() {
+        if (!onlineConfigured) { localMatch(); return }
+        val account = accountSession
+        if (account == null) { showBackendError(); return }
+        navigate {
+            if (account.identity == null) AccountScreen(assets, this, account, playAfterLogin = true)
+            else OnlineDraftScreen(assets, this, OnlineGameSession(
+                dispatch = { action -> Gdx.app.postRunnable(action) }, ticketSupplier = account::ticket))
+        }
+    }
+    override fun account() {
+        val account = accountSession
+        if (account == null) { showBackendError(); return }
+        navigate { AccountScreen(assets, this, account) }
+    }
+    override fun history() {
+        val account = accountSession
+        if (account == null) { showBackendError(); return }
+        navigate { if (account.identity == null) AccountScreen(assets, this, account) else AccountHistoryScreen(assets, this, account, pendingResultMatchId) }
+    }
+    override fun sessions() {
+        val account = accountSession
+        if (account == null) { showBackendError(); return }
+        navigate {
+            if (account.identity == null) AccountScreen(assets, this, account)
+            else AccountSessionsScreen(assets, this, account)
+        }
+    }
+    override fun logout() {
+        pendingResultMatchId = null
+        authEntry = AuthEntry.LOGIN
+        accountSession?.logout()
+        menu()
+    }
+    override fun friends() {
+        val account = accountSession ?: return showBackendError()
+        val feed = friendsFeed ?: return showBackendError()
+        val fromProfile = screen is AccountScreen
+        navigate {
+            if (account.identity == null) AccountScreen(assets, this, account)
+            else FriendsScreen(assets, this, account, feed, fromProfile)
+        }
+    }
+
+    override fun invitedMatch(inviteId: String) {
+        val account = accountSession ?: return showBackendError()
+        val owner = account.identity?.sessionId
+        val invite = friendsFeed?.snapshot?.matchInvites?.firstOrNull { it.id == inviteId }
+        navigate {
+            if (owner == null || account.identity?.sessionId != owner) AccountScreen(assets, this, account)
+            else OnlineDraftScreen(assets, this, OnlineGameSession(
+                dispatch = { action -> Gdx.app.postRunnable(action) },
+                ticketSupplier = { account.inviteTicket(inviteId) },
+                resumeTicketSupplier = account::ticket,
+                onMatchFound = { account.cancelInvite(inviteId); Unit }
+            ), invitation = invite)
+        }
+    }
+    override fun pendingResult(matchId: String?) { pendingResultMatchId = matchId }
+    override fun onlineDraft(session: OnlineGameSession) = navigate {
+        OnlineDraftScreen(assets, this, session, connect = !session.connected && session.draftState == null && session.state == null)
+    }
+    override fun onlineMatch(session: OnlineGameSession) = navigate { OnlineMatchScreen(assets, this, session) }
+    private fun showBackendError() = navigate { backendErrorScreen() }
+    private fun backendErrorScreen(): Screen =
+        object : org.mobachess.screen.SimpleScreen(assets, this) {
+            init {
+                root.add(label(backendError ?: "Адрес платформы не настроен", true)).padBottom(24f).row()
+                root.add(button("Выйти из игры", "back") { Gdx.app.exit() }).width(300f).height(48f)
+            }
+        }
     override fun heroes() = navigate { HeroesScreen(assets, this, catalog) }
     override fun settings() = navigate { SettingsScreen(assets, this, settings) }
-    override fun sandbox() = navigate { MatchScreen(LocalSandboxSession(), assets, false, this) }
+    override fun sandbox() = navigate {
+        val configured=System.getProperty("mobachess.sandboxUrl")?.takeIf { it.isNotBlank() }
+            ?: System.getProperty("mobachess.serverUrl")?.takeIf { it.isNotBlank() }
+            ?: "wss://localhost:8765/ws"
+        val endpoint=java.net.URI(configured).resolve("/ws/sandbox").toString()
+        val session=OnlineGameSession(endpoint,System.getProperty("mobachess.ticket","alice-local"),
+            dispatch={ action -> Gdx.app.postRunnable(action) },sandbox=true)
+        OnlineMatchScreen(assets,this,session).also { session.connect() }
+    }
     override fun localMatch() = navigate {
         val session = flow?.let { LocalDraftSession(it.clock) } ?: LocalDraftSession()
         DraftScreen(assets, this, catalog, session)
@@ -69,23 +227,42 @@ class MobaChessApp(private val settingsStorage: Preferences? = null) : Game(), S
 
     override fun render() {
         music.update()
+        presence?.update()
+        if (System.getProperty("mobachess.accountUiSmoke") == "true" && !accountUiPrepared && screen is AccountScreen) {
+            val accountScreen = screen as AccountScreen
+            val password = requireNotNull(accountScreen.stage.root.findActor<com.badlogic.gdx.scenes.scene2d.ui.TextField>("account-password"))
+            check(password.isPasswordMode) { "Account password field must be masked" }
+            password.text = "masked-ui-sample"
+            accountScreen.stage.root.findActor<com.badlogic.gdx.scenes.scene2d.ui.TextField>("account-username").text = "Player"
+            accountUiPrepared = true
+        }
         super.render()
         brightness.draw()
+        onlineUiFlow?.update(screen)
         if (screen !is LoadingScreen) flow?.update(screen)
         frames++
         val path = System.getProperty("mobachess.capture")
-        if (flow == null && screen !is MatchScreen && screen !is LoadingScreen && path != null && !captured && frames >= 20 &&
+        val allowAccountCapture = screen !is AccountScreen || System.getProperty("mobachess.accountUiSmoke") == "true"
+        if (allowAccountCapture && flow == null && screen !is MatchScreen && screen !is LoadingScreen && path != null && !captured && frames >= 20 &&
             Gdx.graphics.backBufferWidth > 0 && Gdx.graphics.backBufferHeight > 0) {
             val image = Pixmap.createFromFrameBuffer(0, 0, Gdx.graphics.backBufferWidth, Gdx.graphics.backBufferHeight)
             PixmapIO.writePNG(Gdx.files.absolute(path), image, 6, true); image.dispose(); captured = true
+            if (System.getProperty("mobachess.accountUiSmoke") == "true") {
+                check(accountUiPrepared) { "Account screen was not rendered" }
+                println("ACCOUNT_UI_SMOKE_PASSED: masked password form rendered"); Gdx.app.exit()
+            }
         }
     }
 
-    override fun pause() { super.pause(); music.pause() }
-    override fun resume() { super.resume(); music.resume() }
+    override fun pause() { super.pause(); music.pause(); presence?.pause() }
+    override fun resume() { super.resume(); music.resume(); presence?.resume() }
     override fun dispose() {
         screen?.dispose()
+        onlineUiFlow?.close()
         if (::assets.isInitialized) assets.dispose()
+        friendsFeed?.close()
+        presence?.close()
+        accountSession?.close()
         music.dispose(); brightness.dispose()
     }
 }

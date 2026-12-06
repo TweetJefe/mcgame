@@ -25,6 +25,20 @@ interface ScreenNavigation {
     fun settings() {}
     fun sandbox()
     fun match(session: GameSession)
+    val onlineConfigured: Boolean get() = false
+    val accountName: String? get() = null
+    val restoringAccount: Boolean get() = false
+    val accountNotice: String? get() = null
+    fun play() = localMatch()
+    fun account() {}
+    fun sessions() {}
+    fun friends() {}
+    fun invitedMatch(inviteId: String) {}
+    fun history() {}
+    fun logout() {}
+    fun pendingResult(matchId: String?) {}
+    fun onlineDraft(session: org.mobachess.session.online.OnlineGameSession) { session.close(); menu() }
+    fun onlineMatch(session: org.mobachess.session.online.OnlineGameSession) { session.close(); menu() }
 }
 
 /** Общая простая оболочка экранов, без правил матча и драфта. */
@@ -56,6 +70,19 @@ abstract class SimpleScreen(protected val assets: GameAssets, protected val navi
     }
 
     protected fun background(hex: String) = TextureRegionDrawable(TextureRegion(assets.pixel)).tint(Color.valueOf(hex))
+    protected fun installTextFieldStyle() {
+        skin.add("default", TextField.TextFieldStyle().apply {
+            font = assets.font
+            fontColor = Color.valueOf("EEE9DF")
+            background = this@SimpleScreen.background("283039")
+            focusedBackground = this@SimpleScreen.background("3B4854")
+            disabledBackground = this@SimpleScreen.background("171C22")
+            cursor = this@SimpleScreen.background("E5C88B")
+            selection = this@SimpleScreen.background("665534")
+            messageFont = assets.small
+            messageFontColor = muted
+        })
+    }
     protected fun label(text: String, small: Boolean = false): Label = Label(text, skin, if (small) "small" else "default")
     protected fun button(text: String, name: String = text, action: () -> Unit): TextButton = TextButton(text, skin).apply {
         this.name = name

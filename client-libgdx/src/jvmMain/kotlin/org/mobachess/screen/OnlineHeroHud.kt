@@ -1,0 +1,181 @@
+package org.mobachess.screen
+
+import com.badlogic.gdx.graphics.Color
+import com.badlogic.gdx.graphics.g2d.Batch
+import com.badlogic.gdx.graphics.g2d.TextureRegion
+import com.badlogic.gdx.math.Circle
+import com.badlogic.gdx.math.Rectangle
+import com.badlogic.gdx.scenes.scene2d.Actor
+import com.badlogic.gdx.scenes.scene2d.Group
+import com.badlogic.gdx.scenes.scene2d.Touchable
+import com.badlogic.gdx.scenes.scene2d.ui.*
+import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener
+import com.badlogic.gdx.scenes.scene2d.utils.Drawable
+import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable
+import com.badlogic.gdx.utils.Align
+import com.badlogic.gdx.utils.Scaling
+import game.heroes.HeroType
+import model.FigureColor
+import org.mobachess.assets.GameAssets
+import org.mobachess.presentation.animation.EbisuLuckAnimation
+import org.mobachess.presentation.animation.OnlineAbilityTimeline
+import org.mobachess.presentation.hud.OnlineHeroHudModel
+import org.mobachess.render.CircularPortraitRenderer
+import org.mobachess.render.HudLayout
+import org.mobachess.session.online.OnlineGameSession
+
+/** Только представление и ввод: сервер подтверждает способности и использование предметов. */
+internal class OnlineHeroHud(
+    private val assets: GameAssets, private val skin: Skin,
+    private val session: OnlineGameSession, private val surface: (String) -> Drawable
+) : Group() {
+    val layout = HudLayout(assets.texture(assets.hudPath).width, assets.texture(assets.hudPath).height)
+    private val portrait = Portrait()
+    private val controls = Group().apply { touchable = Touchable.childrenOnly }
+    private val luckStatus = Label("", skin).apply { name = "online-ebisu-luck-status"; isVisible = false; setAlignment(Align.center); setFontScale(.88f); touchable = Touchable.disabled }
+    private val resources = Label("", skin, "small").apply { name = "online-hero-resources"; setAlignment(Align.center); touchable = Touchable.disabled }
+    private val inventorySize = layout.itemSlot(0).width
+    private val inventorySpacing = layout.itemSlot(1).x - layout.itemSlot(0).x - inventorySize
+    val luckReels = EbisuLuckReelsView(assets, surface, inventorySize, inventorySpacing)
+    private var signature = ""
+
+    init {
+        name = "online-hero-hud"; setBounds(0f, 0f, 1600f, 900f); touchable = Touchable.childrenOnly
+        addActor(Image(TextureRegionDrawable(TextureRegion(assets.texture(assets.hudPath)))).apply {
+            name = "online-hero-hud-art"; val b = layout.bounds; setBounds(b.x,b.y,b.width,b.height); touchable = Touchable.disabled
+        })
+        val circle = layout.portrait
+        portrait.setBounds(circle.x-circle.radius,circle.y-circle.radius,circle.radius*2,circle.radius*2)
+        addActor(portrait); addActor(controls)
+        luckStatus.setBounds(layout.bounds.x, 219f, layout.bounds.width, 25f)
+        resources.setBounds(layout.bounds.x, 197f, layout.bounds.width, 22f)
+        addActor(luckStatus); addActor(resources)
+        val first = layout.itemSlot(0)
+        luckReels.setBounds(first.x-inventorySpacing/2,first.y+(first.height-inventorySize)/2,
+            3*(inventorySize+inventorySpacing),inventorySize)
+        addActor(luckReels)
+    }
+
+    fun refresh(focusedId: Int?, luck: OnlineAbilityTimeline.Playing?) {
+        val state = session.state
+        isVisible = state != null
+        val model = OnlineHeroHudModel.from(state, luck?.event?.actorId ?: focusedId)
+        val key = "${state?.version}:$model:${session.connected}:${session.selectedAbility}:${session.selectedBorrowed}:${session.selectedItemSlot}:${luck?.event?.id}"
+        if (key != signature) {
+            signature = key; controls.clearChildren()
+            resources.setText(when {
+                model.cooldown != null -> "КД: ${model.cooldown}   •   Заряды ульты: ${model.ultimateCharge}"
+                model.piece != null && !model.own -> "Предметы соперника"
+                else -> ""
+            })
+            val hero = model.piece?.heroId?.let { id -> HeroType.entries.firstOrNull { it.name == id } }
+            portrait.region = hero?.let(assets::heroPortrait) ?: hero?.let(assets::heroSprite)
+                ?: model.piece?.let { assets.regularSprite(it.body.lowercase(),if(it.side == org.mobachess.match.state.OnlineSide.WHITE) FigureColor.WHITE else FigureColor.BLACK) }
+            model.skills.forEachIndexed { index, skill ->
+                val ability = skill.ability
+                val ready = session.connected && model.own && state?.outcome?.finished == false && ability?.available == true && luck == null
+                val rect = if (index < 2) layout.skillSlot(index) else layout.skillSlot((index-2)%2).let {
+                    Rectangle(it.x+11f,it.y+it.height+8f+((index-2)/2)*58f,48f,48f)
+                }
+                val icon = skill.iconPath?.let(assets::skillIcon)
+                val image = icon?.let(::TextureRegionDrawable)
+                val button = iconButton(image,image,rect,if(index<2) "online-hud-skill-$index" else "online-hud-extra-${index-2}",
+                    HudIconStyles.skill(icon,assets.pixel,model.own && !skill.passive)) {
+                    val id = model.piece?.id ?: return@iconButton
+                    if(session.selectedPiece != id) session.select(id)
+                    ability?.let { session.selectAbility(it.id,it.borrowed) }
+                }
+                button.isDisabled = !ready
+                button.isChecked = ability != null && session.selectedAbility == ability.id && session.selectedBorrowed == ability.borrowed && session.selectedPiece == model.piece?.id
+                val reason = when {
+                    !model.own || skill.passive -> ""
+                    !session.connected -> "Нет подключения к серверу"
+                    state?.outcome?.finished == true -> "Матч завершён"
+                    ready -> "Готово"
+                    else -> unavailableReason(ability?.code)
+                }
+                tooltip(button,skill.title + if(reason.isEmpty()) "" else "\n$reason")
+                if (icon == null) labelAt(if(skill.passive) "Пасс." else skill.title,rect,"online-hud-skill-fallback-$index",.7f)
+                if(index==0 && model.cooldown != null && model.cooldown>0) labelAt(model.cooldown.toString(),rect,"online-hud-cooldown",1.4f)
+                if(index==1 && model.ultimateCharge != null) labelAt(model.ultimateCharge.toString(),Rectangle(rect.x+rect.width-25,rect.y+2,23f,22f),"online-hud-ultimate-charge",1f)
+                if(index>=2 && ability?.borrowed == true) labelAt("Копия",Rectangle(rect.x-10,rect.y+rect.height,68f,15f),"online-hud-extra-caption-${index-2}",.65f)
+                if(index < 2) controls.addActor(SkillKeyBadge(assets,index,rect).apply {
+                    name = "online-hud-key-${if(index == 0) "Q" else "W"}"
+                })
+            }
+            for(slot in 0..2) {
+                val itemId = model.inventory.getOrNull(slot)
+                val image = itemId?.let(assets::itemIcon)?.let(::TextureRegionDrawable)
+                val button = iconButton(image,image,layout.itemSlot(slot),"online-use-item-$slot") {
+                    val id = model.piece?.id ?: return@iconButton
+                    if(session.selectedPiece != id) session.select(id)
+                    session.selectItem(slot)
+                }
+                button.isVisible = luck == null
+                button.isDisabled = luck != null || model.piece?.let { session.canUseItem(it.id,slot) } != true
+                button.isChecked = model.own && session.selectedItemSlot == slot && session.selectedPiece == model.piece?.id
+                tooltip(button,state?.items?.catalog?.firstOrNull { it.itemId == itemId }?.name ?: if(itemId == null) "Свободный слот" else itemId)
+            }
+        }
+        luckReels.present(luck)
+        luckStatus.isVisible = luck != null
+        if(luck != null) {
+            val winner = luck.event.effectAttributes["item"].orEmpty()
+            luckStatus.setText(when {
+                luck.age < EbisuLuckAnimation.lastStop -> "Испытывает удачу..."
+                winner.isEmpty() -> "Ничего не выпало"
+                else -> "Выигрыш: " + (state?.items?.catalog?.firstOrNull { it.itemId == winner }?.name ?: winner)
+            })
+        }
+    }
+
+    fun activateSkill(index: Int): Boolean {
+        require(index in 0..1)
+        val luck = session.visuals.active.lastOrNull { it.ability == EbisuLuckAnimation.ABILITY }
+        refresh(session.selectedPiece, luck)
+        val button = controls.findActor<ImageButton>("online-hud-skill-$index") ?: return false
+        if (!isVisible || !button.isVisible || button.isDisabled) return false
+        button.fire(ChangeListener.ChangeEvent())
+        return true
+    }
+
+    private fun unavailableReason(code: String?): String = when (code) {
+        "ABILITY_COOLDOWN" -> "Перезарядка"
+        "ULTIMATE_NOT_READY" -> "Не хватает зарядов ульты"
+        "ABILITY_ALREADY_USED" -> "Способность в этом ходу уже использована"
+        "WRONG_PLAYER" -> "Ход соперника"
+        "INVENTORY_FULL" -> "Нет свободного слота для предмета"
+        "POTTED" -> "Фигура превращена в горшок"
+        "STUNNED" -> "Фигура оглушена"
+        "SILENCED" -> "Фигура под немотой"
+        else -> "Сейчас недоступно"
+    }
+
+    private fun iconButton(up: Drawable?,disabled: Drawable?,rect: Rectangle,id: String,style: ImageButton.ImageButtonStyle? = null,action: () -> Unit): ImageButton {
+        val button = ImageButton(style ?: ImageButton.ImageButtonStyle().apply {
+            imageUp=up;imageDisabled=disabled;checked=surface("9F804A99");over=surface("D3B67255");down=surface("9F804A99")
+        }).apply {
+            name=id;image.setScaling(Scaling.fit);imageCell.grow().pad(2f);setBounds(rect.x,rect.y,rect.width,rect.height)
+            setProgrammaticChangeEvents(false)
+            addListener(object : ChangeListener(){override fun changed(event: ChangeEvent?,actor: Actor?){if(!isDisabled) action()}})
+        }
+        controls.addActor(button);return button
+    }
+    private fun labelAt(text: String,rect: Rectangle,id: String,scale: Float) {
+        controls.addActor(Label(text,skin,"small").apply {name=id;setAlignment(Align.center);setWrap(true);setFontScale(scale);setBounds(rect.x,rect.y,rect.width,rect.height);touchable=Touchable.disabled})
+    }
+    private fun tooltip(actor: Actor,text: String) {
+        val hint=Label(text,skin,"small").apply {setWrap(true)}
+        actor.addListener(Tooltip(hint).apply {container.width(260f).pad(10f);container.background=surface("17212BF2")})
+    }
+    private class Portrait : Actor() {
+        var region: TextureRegion?=null
+        private val renderer=CircularPortraitRenderer()
+        init {name="online-hero-portrait";touchable=Touchable.disabled}
+        override fun draw(batch: Batch,parentAlpha: Float) {
+            val image=region ?: return
+            val previous=Color(batch.color);batch.setColor(1f,1f,1f,parentAlpha)
+            renderer.draw(batch,image,Circle(x+width/2,y+height/2,width/2));batch.color=previous
+        }
+    }
+}

@@ -30,6 +30,16 @@ class DraftScreen(assets: GameAssets, navigation: ScreenNavigation, private val 
     private var openingMatch = false
     private var notice = ""
     private val initialBoard = Field(8)
+    private val artView = DraftArtView(assets, skin, { id ->
+        selected = HeroType.valueOf(id); notice = ""; invalidate()
+    }, {
+        selected?.let { choice ->
+            val result = session.choose(choice)
+            notice = if (result == MatchDraft.Result.SUCCESS) "" else "Выберите доступного героя"
+            selected = null; invalidate()
+        }
+    }, navigation::menu)
+
 
     init {
         val header = Table()
@@ -42,6 +52,7 @@ class DraftScreen(assets: GameAssets, navigation: ScreenNavigation, private val 
         root.add(rosters.apply { setWrap(true) }).growX().height(62f).padBottom(8f).row()
         root.add(content).grow().top().row()
         root.add(footer).growX().height(76f)
+        stage.addActor(artView)
         refresh(session.snapshot())
     }
 
@@ -60,7 +71,14 @@ class DraftScreen(assets: GameAssets, navigation: ScreenNavigation, private val 
     }
 
     private fun refresh(s: MatchDraft.Snapshot) {
+        val choosing = s.phase() == MatchDraft.Phase.SELECTION
+        root.isVisible = !choosing
+        artView.isVisible = choosing
         val action = s.expected()
+        if (choosing) artView.clocks(
+            "${sideName(action.side())} • ${if (action.kind() == MatchDraft.Kind.BAN) "БАН" else "ПИК"} • ${s.step() + 1}/16",
+            seconds(s.actionNanos()).toString(),
+            "Запас белых: ${seconds(s.reserveNanos().getValue(FigureColor.WHITE))} с\nЗапас чёрных: ${seconds(s.reserveNanos().getValue(FigureColor.BLACK))} с")
         title.setText(if (s.phase() == MatchDraft.Phase.PREPARATION) "РАССТАНОВКА ГЕРОЕВ" else
             "${sideName(action.side()).uppercase()} • ${if (action.kind() == MatchDraft.Kind.BAN) "БАН" else "ПИК"} • ${s.step() + 1}/16")
         clocks.setText(if (s.phase() == MatchDraft.Phase.PREPARATION)
@@ -85,25 +103,14 @@ class DraftScreen(assets: GameAssets, navigation: ScreenNavigation, private val 
 
     private fun selection(s: MatchDraft.Snapshot) {
         val available = session.available().toSet()
-        content.add(HeroGrid(assets, catalog, skin, { hero ->
-            val owner = s.rosters().entries.firstOrNull { hero in it.value }?.key
-            HeroCardState(hero in available, selected == hero, when {
-                hero in s.bans() -> "БАН"
-                owner != null -> sideName(owner)
-                hero !in available -> "Нужен для состава"
-                else -> " "
-            })
-        }) { hero -> selected = hero; notice = ""; invalidate() }).growX().top()
-        val hero = selected?.takeIf { it in available }
-        footer.add(label(hero?.let(catalog::name) ?: "Состав каждого: 2 пешки • 1 конь • 1 слон • 1 ладья", true)
-            .apply { color = gold }).expandX().left()
-        footer.add(button(if (s.expected().kind() == MatchDraft.Kind.BAN) "Забанить" else "Выбрать", "confirm") {
-            selected?.let { choice ->
-                val result = session.choose(choice)
-                notice = if (result == MatchDraft.Result.SUCCESS) "" else "Выбор уже изменился — выберите доступного героя"
-                selected = null; invalidate()
-            }
-        }.apply { isDisabled = hero == null }).width(230f).height(48f)
+        val picked = s.rosters().values.flatten().toSet()
+        val heroes = s.catalog().heroes().map { hero ->
+            DraftArtHero(hero.name, catalog.name(hero),
+                game.draft.DraftRole.of(s.catalog().definition(hero)).name,
+                hero in available, hero in s.bans(), hero in picked)
+        }
+        artView.refresh(heroes, s.actions().map { DraftArtAction(it.index(), it.hero().name, it.kind() == MatchDraft.Kind.BAN) },
+            selected?.name, s.step(), s.expected().kind() == MatchDraft.Kind.BAN, true, notice)
     }
 
     private fun preparation(s: MatchDraft.Snapshot) {
@@ -164,4 +171,5 @@ class DraftScreen(assets: GameAssets, navigation: ScreenNavigation, private val 
         content.add(panel).top().left().expandX()
         footer.add(label(notice.ifBlank { "Обычные фигуры останутся на остальных стартовых клетках." }, true)).expandX().left()
     }
+    override fun dispose() { artView.dispose(); super.dispose() }
 }

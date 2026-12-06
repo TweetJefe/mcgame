@@ -19,11 +19,13 @@ class WukongCloudEffectFactory : SpriteEffectFactory {
         val currentModel = after.pieces()[affectedId]
         val modelChange = if (previousModel != null && currentModel != null)
             SpriteModelChange(previousModel, currentModel, REVEAL_FRAME) else null
-        return SpriteEffect(square, DURATION, modelChange = modelChange)
+        return SpriteEffect(square, DURATION, size = SIZE, heightOffset = HEIGHT_OFFSET, modelChange = modelChange)
     }
 
     companion object {
         const val PATH = "art/animations/wukong/sprites/cloud_wukong.png"
+        const val SIZE = 192f
+        const val HEIGHT_OFFSET = 52f
         const val DURATION = 1f
         const val REVEAL_FRAME = 8
     }

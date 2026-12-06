@@ -74,27 +74,38 @@ class PhoenixCaptureRenderer(assets: GameAssets) {
         val saved = batch.packedColor
         try {
             active.forEach { flight ->
-                // Старые участки рисуем первыми: хвост повторяет дугу и гаснет от головы к концу.
-                for (sample in 8 downTo 0) {
-                    val age = flight.age - sample * .025f
-                    if (age < 0f) continue
-                    val point = pose(flight.copy(age = age), geometry)
-                    val earlier = pose(flight.copy(age = (age - .015f).coerceAtLeast(0f)), geometry)
-                    val later = pose(flight.copy(age = (age + .015f).coerceAtMost(DURATION)), geometry)
-                    val angle = atan2(later.anchor.y - earlier.anchor.y, later.anchor.x - earlier.anchor.x)
-                    val rotation = angle * 180f / PI.toFloat() + 45f
-                    val frame = age / DURATION * 15f
-                    val index = frame.toInt().coerceIn(0, 15)
-                    val weight = 1f - sample / 9f
-                    val size = (65f + 35f * weight) * point.depth
-                    val fade = minOf((age / .1f).coerceIn(0f, 1f), ((DURATION - flight.age) / .15f).coerceIn(0f, 1f))
-                    val x = point.anchor.x - cos(angle) * size * .28f
-                    val y = point.anchor.y + 20f * point.depth - sin(angle) * size * .28f
-                    batch.setColor(1f, 1f, 1f, fade * weight * weight * .55f)
-                    blender.draw(batch, frames[index], frames[(index + 1).coerceAtMost(15)], frame - index) {
-                        batch.draw(frames[index], x - size / 2f, y - size / 2f,
-                            size / 2f, size / 2f, size, size, 1f, 1f, rotation)
-                    }
+                draw(batch, geometry, flight.origin, flight.target, flight.age)
+            }
+        } finally { batch.setPackedColor(saved) }
+    }
+
+    fun pose(origin: Position, target: Position, age: Float, geometry: BoardGeometry): PiecePose =
+        pose(Flight(0, origin, target, null, age), geometry)
+
+    fun draw(batch: SpriteBatch, geometry: BoardGeometry, origin: Position, target: Position, age: Float) {
+        val flight = Flight(0, origin, target, null, age)
+        val saved = batch.packedColor
+        try {
+            // Старые участки рисуем первыми: хвост повторяет дугу и гаснет от головы к концу.
+            for (sample in 8 downTo 0) {
+                val age = flight.age - sample * .025f
+                if (age < 0f) continue
+                val point = pose(flight.copy(age = age), geometry)
+                val earlier = pose(flight.copy(age = (age - .015f).coerceAtLeast(0f)), geometry)
+                val later = pose(flight.copy(age = (age + .015f).coerceAtMost(DURATION)), geometry)
+                val angle = atan2(later.anchor.y - earlier.anchor.y, later.anchor.x - earlier.anchor.x)
+                val rotation = angle * 180f / PI.toFloat() + 45f
+                val frame = age / DURATION * 15f
+                val index = frame.toInt().coerceIn(0, 15)
+                val weight = 1f - sample / 9f
+                val size = (65f + 35f * weight) * point.depth
+                val fade = minOf((age / .1f).coerceIn(0f, 1f), ((DURATION - flight.age) / .15f).coerceIn(0f, 1f))
+                val x = point.anchor.x - cos(angle) * size * .28f
+                val y = point.anchor.y + 20f * point.depth - sin(angle) * size * .28f
+                batch.setColor(1f, 1f, 1f, fade * weight * weight * .55f)
+                blender.draw(batch, frames[index], frames[(index + 1).coerceAtMost(15)], frame - index) {
+                    batch.draw(frames[index], x - size / 2f, y - size / 2f,
+                        size / 2f, size / 2f, size, size, 1f, 1f, rotation)
                 }
             }
         } finally { batch.setPackedColor(saved) }

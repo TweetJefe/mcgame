@@ -6,7 +6,6 @@ import com.badlogic.gdx.graphics.GL20
 import com.badlogic.gdx.graphics.g2d.SpriteBatch
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer
 import com.badlogic.gdx.math.Matrix4
-import game.heroes.HeroRegistry
 import game.heroes.clownganger.ClownView
 import game.heroes.leshy.LeshyMechanic
 import game.heroes.shiva.ShivaMechanic
@@ -35,6 +34,8 @@ import org.mobachess.presentation.animation.ChronomlinForgeEffectFactory
 
 /** Отрисовка читает модель; игровые позиции не зависят от экранных координат спрайтов. */
 class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry) {
+    private val statuses = FigureStatusRenderer(assets)
+    private val portraitRenderer = CircularPortraitRenderer()
     val hudLayout = HudLayout(assets.texture(assets.hudPath).width, assets.texture(assets.hudPath).height)
     private val shapes = ShapeRenderer()
     private val shadows = PieceShadowRenderer()
@@ -58,6 +59,8 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry)
     private val revengeSpirit = StationarySpriteEffectRenderer(assets, AresRevengeEffectFactory.PATH, AresRevengeEffectFactory())
     private val forge = StationarySpriteEffectRenderer(assets, ChronomlinForgeEffectFactory.PATH, ChronomlinForgeEffectFactory())
     private val grapple = ChronomlinGrappleRenderer(assets)
+    private val ebisuHook = EbisuHookRenderer(assets)
+    private val ebisuHookTimeline = org.mobachess.presentation.animation.EbisuHookTimeline()
     private val invisibility = FaunInvisibilityRenderer(assets)
     private val faunClouds = FaunCloudRenderer(assets)
     private val moleminerUltimate = MoleminerUltimateRenderer(assets)
@@ -83,6 +86,10 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry)
 
     fun draw(batch: SpriteBatch, matrix: Matrix4, controller: MatchController, drag: PieceDragState, flashes: CastFlashTimeline) {
         val state = controller.session.snapshot()
+        statuses.update(controller.session,state.pieces().values.filter {
+            it.position() != null && VisibilityRules.pieceVisible(state,it)
+        }.associate { it.id() to org.mobachess.presentation.animation.FigureStatusAnimation.active(
+            it.isStunned,it.isBlinded,state.faun().silenced(it.position())) }, Gdx.graphics.deltaTime)
         leshy.update(controller.session, state, Gdx.graphics.deltaTime)
         lotus.update(controller.session, state, Gdx.graphics.deltaTime)
         ambush.update(controller.session, state, Gdx.graphics.deltaTime)
@@ -98,6 +105,7 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry)
         revengeSpirit.update(controller.session, state, Gdx.graphics.deltaTime)
         forge.update(controller.session, state, Gdx.graphics.deltaTime)
         grapple.update(controller.session, state, Gdx.graphics.deltaTime)
+        ebisuHookTimeline.update(controller.session, state, Gdx.graphics.deltaTime)
         invisibility.update(controller.session, state, Gdx.graphics.deltaTime)
         faunClouds.update(controller.session, state, Gdx.graphics.deltaTime)
         moleminerUltimate.update(controller.session, state, Gdx.graphics.deltaTime)
@@ -131,15 +139,6 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry)
         shapes.end()
         Gdx.gl.glDisable(GL20.GL_BLEND)
         batch.begin()
-        for (rank in 0..7) {
-            val p = geometry.point(-.35f, rank + .5f)
-            assets.small.color = cream
-            assets.small.draw(batch, if (geometry.flipped) "${8-rank}" else "${rank+1}", p.x, p.y)
-        }
-        for (file in 0..7) {
-            val p = geometry.point(file + .48f, -.30f)
-            assets.small.draw(batch, ('a' + if (geometry.flipped) 7-file else file).toString(), p.x, p.y)
-        }
         ambush.drawGround(batch, state, geometry)
         shuffle.draw(batch, geometry)
         pull.draw(batch, geometry)
@@ -186,8 +185,9 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry)
                             model.isPotted -> pot.drawModel(batch, anchor, scale, pose.sizeScale, opacity)
                             state.mechanics().get(ShivaMechanic.KEY).lotuses().containsKey(piece.id()) -> lotus.draw(batch, piece.id(), anchor, scale, pose.sizeScale, opacity)
                             region != null -> {
-                                val h = 104f * scale * pose.sizeScale * assets.boardHeightRatio(model)
-                                val fit = minOf(width / region.regionWidth, h / region.regionHeight)
+                                val size = BoardFigureLayout.fit(region.regionWidth,region.regionHeight,
+                                    scale*pose.sizeScale,assets.boardHeightRatio(model))
+                                val fit = size.height/region.regionHeight
                                 val spriteX = anchor.x - region.regionWidth * fit * assets.spriteAnchorX(region)
                                 if (model.hero() != game.heroes.HeroType.NONE) glows.draw(batch, region, model.color(), spriteX,
                                     anchor.y, region.regionWidth*fit, region.regionHeight*fit, opacity)
@@ -196,12 +196,12 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry)
                                         region.regionWidth * fit, region.regionHeight * fit, 1.25f * scale, opacity)
                                 }
                                 batch.draw(region, spriteX, anchor.y, region.regionWidth*fit, region.regionHeight*fit)
+                                statuses.draw(batch,actual.id(),model.hero().name,spriteX,anchor.y,
+                                    region.regionWidth*fit,region.regionHeight*fit,scale*pose.sizeScale,opacity,
+                                    face = model.type().simpleName != "Egg")
                             }
                             else -> label(batch, piece.type().simpleName, anchor, scale, opacity)
                         }
-                        val status = listOfNotNull(if(piece.isBlinded) "СЛЕП" else null, if(piece.isStunned) "СТАН" else null
-                            ).joinToString(" ")
-                        if(status.isNotEmpty()) label(batch,status,anchor,scale,opacity)
                     }
                     if (previousTransform != null) batch.transformMatrix = previousTransform
                 }
@@ -223,6 +223,7 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry)
         spear.draw(batch,geometry)
         theft.draw(batch,geometry)
         grapple.draw(batch, geometry)
+        ebisuHookTimeline.active.forEach { ebisuHook.draw(batch, geometry, it.plan, it.age) }
         forge.draw(batch, geometry)
         revengeSpirit.draw(batch, geometry)
         invisibility.draw(batch, geometry)
@@ -238,17 +239,15 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry)
         val hud = hudLayout.bounds
         batch.draw(assets.texture(assets.hudPath), hud.x, hud.y, hud.width, hud.height)
         val selected = controller.selected?.let(state::pieceAt)
-        selected?.let { piece -> assets.sprite(transformation.modelFor(piece))?.let { region ->
-            val scale = minOf(120f/region.regionWidth, 142f/region.regionHeight)
-            batch.draw(region, 690f-region.regionWidth*scale/2, 55f, region.regionWidth*scale, region.regionHeight*scale)
-        } }
-        assets.small.color=cream
-        assets.small.draw(batch,"${if(state.active()==FigureColor.WHITE) "БЕЛЫЕ" else "ЧЁРНЫЕ"} • ХОД ${state.turn().number()}",365f,251f)
         selected?.let { piece ->
-            val hero=HeroRegistry.fromRules(state.heroRules()).get(piece.hero())
-            assets.small.draw(batch,"${hero.definition().displayName()} • КД ${piece.cooldown()} • Ульта ${piece.ultimateCharge()}",365f,226f)
+            val region = assets.heroPortrait(piece.hero()) ?: assets.sprite(transformation.modelFor(piece))
+            region?.let { portraitRenderer.draw(batch, it, hudLayout.portrait) }
         }
-        assets.small.draw(batch,"ПРЕДМЕТЫ",846f,62f)
+        assets.small.color=cream
+        assets.small.draw(batch,"${if(state.active()==FigureColor.WHITE) "БЕЛЫЕ" else "ЧЁРНЫЕ"} • ХОД ${state.turn().number()}",hud.x + 55f,251f)
+        selected?.let { piece ->
+            assets.small.draw(batch,"КД ${piece.cooldown()} • Ульта ${piece.ultimateCharge()}",hud.x + 55f,226f)
+        }
         batch.end()
     }
 
@@ -269,5 +268,6 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry)
         shapes.triangle(v[0].x,v[0].y,v[1].x,v[1].y,v[2].x,v[2].y)
         shapes.triangle(v[0].x,v[0].y,v[2].x,v[2].y,v[3].x,v[3].y)
     }
-    fun dispose() { clownBox.dispose(); pull.dispose(); phoenixHatch.dispose(); phoenixEgg.dispose(); phoenixCapture.dispose(); ambush.dispose(); yagaSummon.dispose(); lotus.dispose(); leshy.dispose(); shuffle.dispose(); rebirth.dispose(); pot.dispose(); yarn.dispose(); moleminerMines.dispose(); moleminerUltimate.dispose(); faunClouds.dispose(); invisibility.dispose(); forge.dispose(); revengeSpirit.dispose(); portals.dispose(); laser.dispose(); clipping.dispose(); bountyPoster.dispose(); crowUltimate.dispose(); screenEffect.dispose(); transformation.dispose(); rewindVortices.dispose(); castFlashes.dispose(); glows.dispose(); shadows.dispose(); shapes.dispose() }
+    fun dispose() { statuses.dispose(); clownBox.dispose(); pull.dispose(); phoenixHatch.dispose(); phoenixEgg.dispose(); phoenixCapture.dispose(); ambush.dispose(); yagaSummon.dispose(); lotus.dispose(); leshy.dispose(); shuffle.dispose(); rebirth.dispose(); pot.dispose(); yarn.dispose(); moleminerMines.dispose(); moleminerUltimate.dispose(); faunClouds.dispose(); invisibility.dispose(); forge.dispose(); revengeSpirit.dispose(); portals.dispose(); laser.dispose(); clipping.dispose(); bountyPoster.dispose(); crowUltimate.dispose(); screenEffect.dispose(); transformation.dispose(); rewindVortices.dispose(); castFlashes.dispose(); glows.dispose(); shadows.dispose(); shapes.dispose() }
 }
+
