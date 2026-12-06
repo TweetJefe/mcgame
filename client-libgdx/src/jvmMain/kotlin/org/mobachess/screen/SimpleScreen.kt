@@ -23,6 +23,7 @@ interface ScreenNavigation {
     fun heroes()
     fun localMatch()
     fun settings() {}
+    fun serverAddress() {}
     fun sandbox()
     fun match(session: GameSession)
     val onlineConfigured: Boolean get() = false

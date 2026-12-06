@@ -27,6 +27,7 @@ internal class StartupAuthScreen(
         root.add(status).width(600f).minHeight(90f).row()
         root.add(retry).width(360f).height(48f).padBottom(10f).row()
         root.add(login).width(360f).height(48f).padBottom(10f).row()
+        root.add(button("Изменить сервер", "server-change", navigation::serverAddress)).width(360f).height(48f).padBottom(10f).row()
         root.add(button("Выйти из игры", "auth-exit") { Gdx.app.exit() }).width(360f).height(48f)
         retry.isVisible = false
         login.isVisible = false

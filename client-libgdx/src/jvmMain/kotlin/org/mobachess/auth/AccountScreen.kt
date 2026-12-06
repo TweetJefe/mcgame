@@ -148,6 +148,7 @@ class AccountScreen(
             }
         }
         panel.add(status).minHeight(44f).row()
+        if (next != Form.KEY) action("Изменить сервер", "server-change", navigation::serverAddress)
         if (next != Form.KEY) action(when (next) {
             Form.RECOVER -> "Вернуться ко входу"
             Form.ROTATE -> "Вернуться в профиль"

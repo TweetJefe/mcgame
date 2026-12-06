@@ -20,6 +20,8 @@ import org.mobachess.screen.SettingsScreen
 import org.mobachess.session.GameSession
 import org.mobachess.session.LocalDraftSession
 import org.mobachess.settings.ClientSettings
+import org.mobachess.settings.ServerAddressSettings
+import org.mobachess.screen.ServerAddressScreen
 import org.mobachess.session.account.AccountSession
 import org.mobachess.session.account.PresenceHeartbeat
 import org.mobachess.screen.FriendsFeed
@@ -45,7 +47,9 @@ class MobaChessApp(private val settingsStorage: Preferences? = null) : Game(), S
     private var frames = 0
     private var captured = false
     private var accountUiPrepared = false
-    private val backendUrl = System.getProperty("mobachess.backendUrl")?.trim()?.takeIf(String::isNotEmpty)
+    private val initialBackendUrl = System.getProperty("mobachess.backendUrl")?.trim()?.takeIf(String::isNotEmpty)
+    private var backendUrl: String? = initialBackendUrl
+    private lateinit var serverAddresses: ServerAddressSettings
     private var accountSession: AccountSession? = null
     private var presence: PresenceHeartbeat? = null
     private var friendsFeed: FriendsFeed? = null
@@ -60,21 +64,12 @@ class MobaChessApp(private val settingsStorage: Preferences? = null) : Game(), S
     override val accountNotice: String? get() = accountSession?.state?.storageWarning ?: accountSession?.error
 
     override fun create() {
-        settings = ClientSettings(settingsStorage ?: Gdx.app.getPreferences("mobachess-client"))
+        val preferences = settingsStorage ?: Gdx.app.getPreferences("mobachess-client")
+        settings = ClientSettings(preferences)
+        serverAddresses = ServerAddressSettings(preferences)
         music = BackgroundMusic(settings).also { it.start() }
         brightness = BrightnessRenderer(settings)
-        if (backendUrl != null) {
-            try {
-                val accountSmoke = System.getProperty("mobachess.accountUiSmoke") == "true" ||
-                    System.getProperty("mobachess.onlineUiFlowSmoke") == "true"
-                accountSession = if (accountSmoke) AccountSession(PlatformAccountApi(backendUrl)) else AccountSession(backendUrl)
-                accountSession?.let {
-                    presence = PresenceHeartbeat(it)
-                    friendsFeed = FriendsFeed(it)
-                }
-            }
-            catch (_: Exception) { backendError = "Проверьте backendUrl: требуется HTTPS-адрес платформы, например https://localhost:8443" }
-        }
+        initialBackendUrl?.let(::configureBackend)
         when {
             System.getProperty("mobachess.onlineUiFlowSmoke") == "true" -> {
                 assets = GameAssets()
@@ -104,11 +99,7 @@ class MobaChessApp(private val settingsStorage: Preferences? = null) : Game(), S
                 setScreen(LoadingScreen { ready ->
                     assets = ready
                     val serverUrl = System.getProperty("mobachess.serverUrl")
-                    if (onlineConfigured) {
-                        val account = accountSession
-                        if (account == null) showBackendError()
-                        else navigate { StartupAuthScreen(assets, this, account, ::showAuthentication) }
-                    } else if (serverUrl.isNullOrBlank()) menu()
+                    if (serverUrl.isNullOrBlank()) serverAddress()
                     else navigate { OnlineMatchScreen(assets, this, serverUrl, System.getProperty("mobachess.ticket", "alice-local")) }
                 })
             }
@@ -122,6 +113,47 @@ class MobaChessApp(private val settingsStorage: Preferences? = null) : Game(), S
             previous?.dispose()
         }
     }
+    private fun closeBackend() {
+        friendsFeed?.close()
+        presence?.close()
+        accountSession?.close()
+        friendsFeed = null
+        presence = null
+        accountSession = null
+        backendUrl = null
+        backendError = null
+        pendingResultMatchId = null
+        authEntry = AuthEntry.REGISTER
+    }
+
+    private fun configureBackend(address: String) {
+        closeBackend()
+        backendUrl = address
+        try {
+            val accountSmoke = System.getProperty("mobachess.accountUiSmoke") == "true" ||
+                System.getProperty("mobachess.onlineUiFlowSmoke") == "true"
+            val account = if (accountSmoke) AccountSession(PlatformAccountApi(address)) else AccountSession(address)
+            accountSession = account
+            presence = PresenceHeartbeat(account)
+            friendsFeed = FriendsFeed(account)
+        } catch (_: Exception) {
+            closeBackend()
+            backendError = "Не удалось настроить подключение. Проверьте адрес сервера."
+        }
+    }
+
+    override fun serverAddress() = navigate {
+        ServerAddressScreen(assets, this, backendUrl ?: serverAddresses.address,
+            connect = { selected ->
+                serverAddresses.remember(selected)
+                configureBackend(selected)
+                val account = accountSession
+                if (account == null) showBackendError()
+                else navigate { StartupAuthScreen(assets, this, account, ::showAuthentication) }
+            },
+            offline = { closeBackend(); menu() })
+    }
+
     private fun showAuthentication(entry: AuthEntry) {
         authEntry = entry
         menu()
@@ -205,6 +237,7 @@ class MobaChessApp(private val settingsStorage: Preferences? = null) : Game(), S
         object : org.mobachess.screen.SimpleScreen(assets, this) {
             init {
                 root.add(label(backendError ?: "Адрес платформы не настроен", true)).padBottom(24f).row()
+                root.add(button("Изменить сервер", "server-change", this@MobaChessApp::serverAddress)).width(300f).height(48f).row()
                 root.add(button("Выйти из игры", "back") { Gdx.app.exit() }).width(300f).height(48f)
             }
         }

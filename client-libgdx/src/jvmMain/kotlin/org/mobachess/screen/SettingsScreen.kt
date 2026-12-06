@@ -41,6 +41,8 @@ class SettingsScreen(assets: GameAssets, navigation: ScreenNavigation, private v
         }
         panel.add(label("Звуки эффектов будут добавлены позже.", true).apply { color = muted })
             .colspan(3).left().padBottom(26f).row()
+        panel.add(button("Изменить сервер", "server-change", navigation::serverAddress))
+            .width(360f).height(52f).colspan(3).left().padBottom(16f).row()
         panel.add(button("Назад", "back", navigation::menu)).width(200f).height(52f).colspan(3).left()
         root.add(panel)
     }
