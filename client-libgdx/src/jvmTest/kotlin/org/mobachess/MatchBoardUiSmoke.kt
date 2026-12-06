@@ -145,6 +145,8 @@ class MatchBoardUiSmoke {
             private fun checkFontRestoration() {
                 val batch = SpriteBatch()
                 val font = assets.small
+                val baseScaleX = font.data.scaleX
+                val baseScaleY = font.data.scaleY
                 font.data.setScale(1.2f, .9f)
                 font.color = Color(.2f, .4f, .6f, .8f)
                 batch.setColor(.7f, .6f, .5f, .4f)
@@ -156,7 +158,7 @@ class MatchBoardUiSmoke {
                 assertEquals(.9f, font.data.scaleY, 0f)
                 assertEquals(fontColor, font.color)
                 assertEquals(packed, batch.packedColor, 0f)
-                font.data.setScale(1f); font.color = Color.WHITE
+                font.data.setScale(baseScaleX, baseScaleY); font.color = Color.WHITE
                 batch.dispose()
             }
             private fun snapshot(side: String): String {

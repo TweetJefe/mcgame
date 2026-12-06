@@ -15,6 +15,7 @@ import com.badlogic.gdx.scenes.scene2d.ui.*
 import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener
 import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable
 import com.badlogic.gdx.utils.viewport.FitViewport
+import org.mobachess.assets.setUiFontScale
 import org.mobachess.assets.GameAssets
 import org.mobachess.session.GameSession
 
@@ -88,7 +89,7 @@ abstract class SimpleScreen(protected val assets: GameAssets, protected val navi
     protected fun button(text: String, name: String = text, action: () -> Unit): TextButton = TextButton(text, skin).apply {
         this.name = name
         setProgrammaticChangeEvents(false)
-        label.setFontScale(.84f)
+        label.setUiFontScale(.84f)
         addListener(object : ChangeListener() {
             override fun changed(event: ChangeEvent?, actor: Actor?) { if (!isDisabled) action() }
         })

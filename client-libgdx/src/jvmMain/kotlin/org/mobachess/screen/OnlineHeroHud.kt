@@ -16,6 +16,7 @@ import com.badlogic.gdx.utils.Align
 import com.badlogic.gdx.utils.Scaling
 import game.heroes.HeroType
 import model.FigureColor
+import org.mobachess.assets.setUiFontScale
 import org.mobachess.assets.GameAssets
 import org.mobachess.presentation.animation.EbisuLuckAnimation
 import org.mobachess.presentation.animation.OnlineAbilityTimeline
@@ -32,7 +33,7 @@ internal class OnlineHeroHud(
     val layout = HudLayout(assets.texture(assets.hudPath).width, assets.texture(assets.hudPath).height)
     private val portrait = Portrait()
     private val controls = Group().apply { touchable = Touchable.childrenOnly }
-    private val luckStatus = Label("", skin).apply { name = "online-ebisu-luck-status"; isVisible = false; setAlignment(Align.center); setFontScale(.88f); touchable = Touchable.disabled }
+    private val luckStatus = Label("", skin).apply { name = "online-ebisu-luck-status"; isVisible = false; setAlignment(Align.center); setUiFontScale(.88f); touchable = Touchable.disabled }
     private val resources = Label("", skin, "small").apply { name = "online-hero-resources"; setAlignment(Align.center); touchable = Touchable.disabled }
     private val inventorySize = layout.itemSlot(0).width
     private val inventorySpacing = layout.itemSlot(1).x - layout.itemSlot(0).x - inventorySize
@@ -175,7 +176,7 @@ internal class OnlineHeroHud(
         controls.addActor(button);return button
     }
     private fun labelAt(text: String,rect: Rectangle,id: String,scale: Float) {
-        controls.addActor(Label(text,skin,"small").apply {name=id;setAlignment(Align.center);setWrap(true);setFontScale(scale);setBounds(rect.x,rect.y,rect.width,rect.height);touchable=Touchable.disabled})
+        controls.addActor(Label(text,skin,"small").apply {name=id;setAlignment(Align.center);setWrap(true);setUiFontScale(scale);setBounds(rect.x,rect.y,rect.width,rect.height);touchable=Touchable.disabled})
     }
     private fun tooltip(actor: Actor,text: String) {
         val hint=Label(text,skin,"small").apply {setWrap(true)}

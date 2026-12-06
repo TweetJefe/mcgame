@@ -11,6 +11,7 @@ import game.heroes.HeroType
 import game.moves.Promotion
 import model.FigureColor
 import model.Position
+import org.mobachess.assets.setUiFontScale
 import org.mobachess.assets.GameAssets
 import org.mobachess.presentation.*
 import org.mobachess.session.SandboxSession
@@ -22,8 +23,8 @@ class SandboxPanel(private val session: SandboxSession, private val assets: Game
     private val palette = SandboxPalette(session.snapshot().heroRules())
     private val choices = Table()
     private val abilities = Table()
-    private val status = Label("",skin).apply { setFontScale(.68f); setWrap(true) }
-    private val info = Label("Выберите фигуру справа и нажмите на пустую клетку.",skin).apply { setFontScale(.65f); setWrap(true) }
+    private val status = Label("",skin).apply { setUiFontScale(.68f); setWrap(true) }
+    private val info = Label("Выберите фигуру справа и нажмите на пустую клетку.",skin).apply { setUiFontScale(.65f); setWrap(true) }
     private val mode = TextButton("Выбор / ход",skin)
     private var color = FigureColor.WHITE
     private var group = SandboxGroup.FIGURES
@@ -51,7 +52,7 @@ class SandboxPanel(private val session: SandboxSession, private val assets: Game
         }
         add(colors).padBottom(5f).row()
         mode.name="sandbox-play"
-        mode.label.setFontScale(.72f)
+        mode.label.setUiFontScale(.72f)
         mode.setProgrammaticChangeEvents(false)
         mode.addListener(object:ChangeListener() {
             override fun changed(event:ChangeEvent?,actor:Actor?) { cancelPlacement(); resetSelection() }
@@ -72,7 +73,7 @@ class SandboxPanel(private val session: SandboxSession, private val assets: Game
     }
 
     private fun button(text:String,name:String,action:()->Unit):TextButton = TextButton(text,skin).apply {
-        this.name=name; label.setFontScale(.68f); setProgrammaticChangeEvents(false)
+        this.name=name; label.setUiFontScale(.68f); setProgrammaticChangeEvents(false)
         addListener(object:ChangeListener() { override fun changed(event:ChangeEvent?,actor:Actor?) { action() } })
     }
     private fun rebuildPalette() {
@@ -84,7 +85,7 @@ class SandboxPanel(private val session: SandboxSession, private val assets: Game
             }
             val region=if(piece.hero==HeroType.NONE) assets.regularSprite(piece.body.simpleName.lowercase(),color) else assets.heroSprite(piece.hero)
             if(region!=null) card.add(Image(TextureRegionDrawable(region)).apply { setScaling(Scaling.fit) }).size(37f)
-            card.add(Label(piece.title,skin).apply { setFontScale(.63f); setWrap(true) }).width(183f).left().padLeft(6f)
+            card.add(Label(piece.title,skin).apply { setUiFontScale(.63f); setWrap(true) }).width(183f).left().padLeft(6f)
             card.addListener(object:ChangeListener() {
                 override fun changed(event:ChangeEvent?,actor:Actor?) {
                     tool=piece; resetSelection(); info.setText("${piece.title}: выберите пустую клетку."); rebuildPalette()

@@ -26,6 +26,7 @@ import game.heroes.HeroRegistry
 import game.moves.Promotion
 import model.FigureColor
 import model.Position
+import org.mobachess.assets.setUiFontScale
 import org.mobachess.settings.ClientSettings
 import org.mobachess.assets.GameAssets
 import org.mobachess.presentation.MatchController
@@ -84,8 +85,8 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
             pad(20f); top()
         }
         heading=Label("",skin).apply { setAlignment(Align.center); setWrap(true) }
-        status=Label("",skin).apply { setWrap(true); setFontScale(.80f) }
-        message=Label("",skin).apply { setWrap(true); setFontScale(.75f) }
+        status=Label("",skin).apply { setWrap(true); setUiFontScale(.80f) }
+        message=Label("",skin).apply { setWrap(true); setUiFontScale(.75f) }
         panel.add(Label("MOBA CHESS",skin)).padBottom(20f).row()
         panel.add(heading).width(240f).padBottom(16f).row()
         panel.add(status).width(240f).padBottom(14f).row()
@@ -99,7 +100,7 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
         })).width(240f).height(42f).padBottom(8f).row()
         if(navigation!=null) panel.add(button("Меню",navigation::menu).apply { name = "local-menu" }).width(240f).height(42f).padBottom(14f).row()
         panel.add(Label("Локально • за обе стороны\nEnter — закончить ход\nEsc / ПКМ — отмена\nF — повернуть доску",skin).apply {
-            setFontScale(.62f); setWrap(true)
+            setUiFontScale(.62f); setWrap(true)
         }).width(240f).row()
         stage.addActor(panel)
         }
@@ -107,7 +108,7 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
     }
 
     private fun button(text: String, action: () -> Unit): TextButton = TextButton(text,skin).apply {
-        label.setFontScale(.78f)
+        label.setUiFontScale(.78f)
         addListener(object:ChangeListener() { override fun changed(event: ChangeEvent?, actor: Actor?) { drag.cancel(); action() } })
     }
 
@@ -177,7 +178,7 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
         val selected=controller.selected?.let(state::pieceAt)
         selected?.let { piece ->
             val name=HeroRegistry.fromRules(state.heroRules()).get(piece.hero()).definition().displayName()
-            controls.add(Label(name,skin).apply { setWrap(true);setFontScale(.84f) }).width(240f).padBottom(10f).row()
+            controls.add(Label(name,skin).apply { setWrap(true);setUiFontScale(.84f) }).width(240f).padBottom(10f).row()
         }
         if(controller.promotion!=null) {
             controls.add(Label("Превращение",skin)).row()

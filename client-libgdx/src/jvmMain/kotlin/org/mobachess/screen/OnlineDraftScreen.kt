@@ -12,6 +12,7 @@ import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable
 import com.badlogic.gdx.utils.Scaling
 import game.heroes.HeroType
 import model.FigureColor
+import org.mobachess.assets.setUiFontScale
 import org.mobachess.assets.GameAssets
 import org.mobachess.match.state.ClientDraftState
 import org.mobachess.match.state.OnlineDraftActionKind
@@ -147,7 +148,7 @@ class OnlineDraftScreen(assets: GameAssets, navigation: ScreenNavigation, val se
         state.order.forEachIndexed { index, step ->
             val action = state.actions.firstOrNull { it.index == index }
             order.add(label("${index + 1} ${if (step.side == OnlineSide.WHITE) "Б" else "Ч"} ${kindName(step.kind)}${if (action?.automatic == true) " • авто" else ""}", true).apply {
-                setFontScale(.75f)
+                setUiFontScale(.75f)
                 color = when { index < state.step -> muted; index == state.step -> gold; else -> Color.valueOf("57636D") }
             }).expandX().pad(3f)
             if (index == 7) order.row()

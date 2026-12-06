@@ -8,6 +8,7 @@ import com.badlogic.gdx.scenes.scene2d.Touchable
 import com.badlogic.gdx.scenes.scene2d.ui.*
 import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener
 import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable
+import org.mobachess.assets.setUiFontScale
 import org.mobachess.assets.GameAssets
 import org.mobachess.assets.SkillIconCatalog
 import org.mobachess.presentation.AbilityChoice
@@ -52,7 +53,7 @@ class SkillHud(private val assets: GameAssets, private val skin: Skin, private v
             val button: Button = if (region != null) {
                 ImageButton(HudIconStyles.skill(region,assets.pixel,!displayed.passive))
                     .apply { imageCell.size(rect.width-3f,rect.height-3f) }
-            } else TextButton(if (index == 0) "СКИЛЛ" else "УЛЬТА", skin).apply { label.setFontScale(.52f) }
+            } else TextButton(if (index == 0) "СКИЛЛ" else "УЛЬТА", skin).apply { label.setUiFontScale(.52f) }
             button.name = "hud-skill-$index"
             button.setBounds(rect.x, rect.y, rect.width, rect.height)
             button.setProgrammaticChangeEvents(false)

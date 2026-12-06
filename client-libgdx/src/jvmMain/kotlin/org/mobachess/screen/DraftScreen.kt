@@ -11,6 +11,7 @@ import game.heroes.HeroType
 import model.Field
 import model.FigureColor
 import model.Position
+import org.mobachess.assets.setUiFontScale
 import org.mobachess.assets.GameAssets
 import org.mobachess.presentation.HeroCatalog
 import org.mobachess.session.DraftSession
@@ -44,7 +45,7 @@ class DraftScreen(assets: GameAssets, navigation: ScreenNavigation, private val 
     init {
         val header = Table()
         header.add(button("В меню", "back", navigation::menu)).width(130f).height(44f)
-        header.add(title.apply { color = gold; setFontScale(1.15f) }).expandX()
+        header.add(title.apply { color = gold; setUiFontScale(1.15f) }).expandX()
         header.add(label("ЛОКАЛЬНО • ОБЕ СТОРОНЫ", true).apply { color = muted })
         root.add(header).growX().padBottom(12f).row()
         root.add(clocks).left().padBottom(12f).row()
@@ -91,7 +92,7 @@ class DraftScreen(assets: GameAssets, navigation: ScreenNavigation, private val 
         order.clearChildren()
         MatchDraft.order().forEachIndexed { index, step ->
             order.add(label("${if (step.side() == FigureColor.WHITE) 1 else 2} ${if (step.kind() == MatchDraft.Kind.BAN) "БАН" else "ПИК"}", true).apply {
-                setFontScale(.82f)
+                setUiFontScale(.82f)
                 color = when { index < s.step() -> muted; index == s.step() -> gold; else -> Color.valueOf("57636D") }
             }).expandX().pad(5f)
         }
