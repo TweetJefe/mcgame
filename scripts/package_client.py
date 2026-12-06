@@ -154,7 +154,7 @@ def package(stage, output, target, java_home, run_smoke=False, version="1.0.0", 
                     if path.is_file():
                         archive.write(path, path.relative_to(image.parent))
     (output / (archive_path.name + ".sha256")).write_text(f"{sha256(archive_path)}  {archive_path.name}\n", encoding="utf-8")
-    print(f"Готово: {archive_path.name}")
+    print(f"Created: {archive_path.name}")
     return archive_path
 
 
