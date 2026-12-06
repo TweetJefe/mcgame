@@ -84,10 +84,10 @@ class OnlineDraftUiSmoke {
                     finally { pixmap.dispose() }
                 }
                 emit("Authenticated", "{}", null)
-                emit("MatchFound", """{"side":"WHITE","rules_scope":"draft-v1","phase":"SELECTION"}""")
+                emit("MatchFound", """{"side":"WHITE","rules_scope":"draft-v1","phase":"SELECTION","player_names":{"WHITE":"PlayerOne","BLACK":"ТестовыйСоперник"}}""")
                 emit("DraftPresence", """{"player_side":"WHITE","connected":true,"reconnect_remaining_ms":null}""")
                 emit("DraftPresence", """{"player_side":"BLACK","connected":true,"reconnect_remaining_ms":null}""")
-                val selectionPayload = """{"phase":"SELECTION","step":0,"viewer_side":"WHITE","expected":{"side":"WHITE","kind":"BAN"},
+                val selectionPayload = """{"player_names":{"WHITE":"PlayerOne","BLACK":"ТестовыйСоперник"},"phase":"SELECTION","step":0,"viewer_side":"WHITE","expected":{"side":"WHITE","kind":"BAN"},
                   "catalog":[{"id":"ZEUS","display_name":"Зевс","role":"ROOK"}],"quotas":{"ROOK":1},"order":[{"side":"WHITE","kind":"BAN"}],
                   "bans":[],"rosters":{"WHITE":[],"BLACK":[]},"available_heroes":["ZEUS"],"assignments":[],"placement_targets":{},
                   "clocks":{"action_ms":0,"reserve_ms":{"WHITE":29000,"BLACK":60000},"preparation_ms":15000},"actions":[]}"""
@@ -96,6 +96,38 @@ class OnlineDraftUiSmoke {
                 assertTrue(all(ui.stage.root).filterIsInstance<Label>().any { it.text.contains("Запас • Белые") })
                 click(ui.stage.root.findActor<Actor>("online-hero-ZEUS")); draw()
                 assertFalse(ui.stage.root.findActor<Button>("online-confirm").isDisabled)
+                assertTrue(ui.stage.root.findActor<Label>("draft-art-opponent-name").text.contains("ТестовыйСоперник"))
+                val beforeHelp = sent.size
+                val beforeHelpState = active.draftState
+                click(ui.stage.root.findActor<Button>("draft-hero-help"))
+                repeat(30) { draw() }
+                val help = all(ui.stage.root).filterIsInstance<Dialog>().single()
+                assertEquals("hero-details-dialog", help.name)
+                assertNotNull(help.findActor<Actor>("hero-details-scroll"))
+                assertTrue(all(help).filterIsInstance<Label>().any { it.text.contains("Цепная молния") })
+                assertEquals(beforeHelp, sent.size)
+                assertSame(beforeHelpState, active.draftState)
+                screenshot("hero-details")
+                click(button("Закрыть")); repeat(30) { draw() }
+                assertFalse(all(ui.stage.root).any { it.name == "hero-details-dialog" })
+                assertSame(beforeHelpState, active.draftState)
+                assertEquals(beforeHelp, sent.size)
+                screenshot("opponent-name")
+                val guideSkin = com.badlogic.gdx.scenes.scene2d.ui.Skin().apply {
+                    add("default", button("Покинуть драфт").style)
+                    add("default", all(ui.stage.root).filterIsInstance<Label>().first().style)
+                    add("small", all(ui.stage.root).filterIsInstance<Label>().first().style)
+                }
+                val itemHelp = org.mobachess.screen.ItemDetailsDialog(assets, guideSkin).show(ui.stage)
+                repeat(30) { draw() }
+                assertTrue(all(itemHelp).filterIsInstance<Label>().any { it.text.contains("Mannequin") })
+                assertTrue(all(itemHelp).filterIsInstance<Label>().any { it.text.contains("Ginseng's Blessing") })
+                screenshot("item-details")
+                itemHelp.findActor<com.badlogic.gdx.scenes.scene2d.ui.ScrollPane>("item-details-scroll").scrollY = 10000f
+                repeat(30) { draw() }
+                screenshot("item-details-bottom")
+                click(button("Закрыть")); repeat(30) { draw() }
+                guideSkin.dispose()
                 emit("DraftPresence", """{"player_side":"BLACK","connected":false,"reconnect_remaining_ms":45000}""")
                 draw()
                 assertTrue(active.draftPaused)
@@ -146,10 +178,18 @@ class OnlineDraftUiSmoke {
                 draw()
                 assertFalse(active.draftResignPending)
                 assertTrue(all(ui.stage.root).filterIsInstance<Label>().any { it.text.contains("MATCH_NOT_STARTED") })
+                emit("DraftSnapshot", selectionPayload.trim().dropLast(1) + ",\"resign_counts_as_loss\":true}", 9)
+                draw()
                 click(button("Покинуть драфт")); draw()
-                click(button("Отменить драфт")); draw()
+                assertTrue(all(ui.stage.root).filterIsInstance<Label>().any { it.text.contains("вам будет засчитано поражение") })
+                assertEquals(1, sent.count { JsonReader().parse(it).getString("type") == "Resign" })
+                screenshot("penalty-exit-confirmation")
+                click(button("Остаться")); draw()
+                assertEquals(1, sent.count { JsonReader().parse(it).getString("type") == "Resign" })
+                click(button("Покинуть драфт")); draw()
+                click(button("Выйти с поражением")); draw()
                 assertEquals(2, sent.count { JsonReader().parse(it).getString("type") == "Resign" })
-                emit("MatchCancelled", """{"reason":"DRAFT_RESIGNED","player_side":"WHITE"}""", 9)
+                emit("MatchCancelled", """{"reason":"DRAFT_RESIGNED_PENALTY","player_side":"WHITE"}""", 10)
                 draw()
                 assertEquals(OnlineMatchPhase.CANCELLED, active.matchPhase)
                 assertFalse(all(ui.stage.root).any { it is Dialog })

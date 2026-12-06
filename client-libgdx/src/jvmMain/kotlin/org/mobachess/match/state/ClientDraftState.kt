@@ -18,10 +18,11 @@ class ClientDraftState private constructor(
     val expected: OnlineDraftExpected?, val catalog: List<OnlineDraftHero>, val quotas: Map<String, Int>,
     val order: List<OnlineDraftExpected>, val bans: List<String>, val rosters: Map<OnlineSide, List<String>>,
     val availableHeroes: List<String>, val assignments: List<OnlineDraftAssignment>,
-    val placementTargets: Map<String, List<OnlineSquare>>, val clocks: OnlineDraftClocks, val actions: List<OnlineDraftAction>
+    val placementTargets: Map<String, List<OnlineSquare>>, val clocks: OnlineDraftClocks, val actions: List<OnlineDraftAction>,
+    val resignCountsAsLoss: Boolean
 ) {
     internal fun withClocks(clocks: OnlineDraftClocks) = ClientDraftState(matchId, version, phase, step, viewerSide,
-        expected, catalog, quotas, order, bans, rosters, availableHeroes, assignments, placementTargets, clocks, actions)
+        expected, catalog, quotas, order, bans, rosters, availableHeroes, assignments, placementTargets, clocks, actions, resignCountsAsLoss)
     companion object {
         fun decode(matchId: String, version: Long, payload: JsonValue): ClientDraftState {
             fun side(value: String) = OnlineSide.valueOf(value)
@@ -38,7 +39,8 @@ class ClientDraftState private constructor(
                 copyOf(payload.get("assignments").map { OnlineDraftAssignment(it.getString("hero_id"), side(it.getString("side")), square(it.get("square"))) }),
                 java.util.Map.copyOf(payload.get("placement_targets").associate { it.name to copyOf(it.map(::square)) }),
                 OnlineDraftClocks(clock.getLong("action_ms"), java.util.Map.copyOf(clock.get("reserve_ms").associate { side(it.name) to it.asLong() }), clock.getLong("preparation_ms")),
-                copyOf(payload.get("actions").map { OnlineDraftAction(it.getInt("index"), side(it.getString("side")), OnlineDraftActionKind.valueOf(it.getString("kind")), it.getString("hero_id"), it.getBoolean("automatic"), it.getLong("elapsed_ms")) }))
+                copyOf(payload.get("actions").map { OnlineDraftAction(it.getInt("index"), side(it.getString("side")), OnlineDraftActionKind.valueOf(it.getString("kind")), it.getString("hero_id"), it.getBoolean("automatic"), it.getLong("elapsed_ms")) }),
+                payload.getBoolean("resign_counts_as_loss", false))
         }
     }
 }

@@ -29,6 +29,13 @@ class OnlineDraftScreen(assets: GameAssets, navigation: ScreenNavigation, val se
                         connect: Boolean = true, private val invitation: MatchInvite? = null) : SimpleScreen(assets, navigation) {
     private val title = label("Поиск соперника…").apply { color = gold }
     private val clocks = label("", true)
+    private val opponentLabel = label("", true).apply { name = "draft-opponent-name" }
+    private val heroDetails = HeroDetailsDialog(assets, skin)
+    private var heroDialog: Dialog? = null
+    private fun showHeroDetails(id: String) {
+        heroDialog?.remove()
+        heroDialog = heroDetails.show(stage, id)
+    }
     private val status = label("", true).apply { setWrap(true) }
     private val rosters = label("", true).apply { setWrap(true) }
     private val order = Table()
@@ -50,7 +57,7 @@ class OnlineDraftScreen(assets: GameAssets, navigation: ScreenNavigation, val se
             if (accepted) submitted(state.version)
         }
     }, ::back, heroPrefix = "online-hero-", confirmName = "online-confirm",
-        reconnect = { selection.rejected(); session.connect(); signature = "" }, backLabel = "Покинуть драфт")
+        reconnect = { selection.rejected(); session.connect(); signature = "" }, backLabel = "Покинуть драфт", showHelp = ::showHeroDetails)
     private val boardStyle = Button.ButtonStyle().apply {
         up = background("FFFFFF"); over = background("E5D8B8"); down = background("C7A65A"); disabled = up
     }
@@ -63,6 +70,7 @@ class OnlineDraftScreen(assets: GameAssets, navigation: ScreenNavigation, val se
         header.add(title).expandX()
         header.add(button("Переподключиться", "online-reconnect") { selection.rejected(); session.connect(); signature = "" }).width(250f).height(44f)
         root.add(header).growX().padBottom(8f).row()
+        root.add(opponentLabel).left().padBottom(6f).row()
         root.add(clocks).left().padBottom(6f).row()
         root.add(order).growX().padBottom(6f).row()
         root.add(rosters).growX().height(68f).padBottom(4f).row()
@@ -76,6 +84,7 @@ class OnlineDraftScreen(assets: GameAssets, navigation: ScreenNavigation, val se
 
     override fun update(delta: Float) {
         if (session.matchPhase == OnlineMatchPhase.CANCELLED) {
+            heroDialog?.remove(); heroDialog = null
             exitDialog?.remove(); exitDialog = null
             artView.isVisible = false; root.isVisible = true
             if (signature != "cancelled") {
@@ -87,6 +96,7 @@ class OnlineDraftScreen(assets: GameAssets, navigation: ScreenNavigation, val se
         }
         if (session.matchPhase == OnlineMatchPhase.MATCH) {
             if (!transferred) {
+                heroDialog?.remove(); heroDialog = null
                 transferred = true
                 navigation.onlineMatch(session)
             }
@@ -115,6 +125,9 @@ class OnlineDraftScreen(assets: GameAssets, navigation: ScreenNavigation, val se
             }
             return
         }
+        val opponentText = session.opponentName?.let { "Соперник: $it" } ?: "Соперник: —"
+        opponentLabel.setText(opponentText)
+        artView.players(opponentText)
         selectionNotice(state).takeIf { it.isNotBlank() }?.let(status::setText)
         val choosing = state.phase == OnlineDraftPhase.SELECTION
         root.isVisible = !choosing
@@ -245,6 +258,7 @@ class OnlineDraftScreen(assets: GameAssets, navigation: ScreenNavigation, val se
     }
 
     override fun back() {
+        heroDialog?.takeIf { it.stage != null }?.let { it.hide(); heroDialog = null; return }
         if (session.matchPhase != OnlineMatchPhase.DRAFT) { navigation.menu(); return }
         if (session.draftResignPending || exitDialog != null) return
         val dialog = object : Dialog("Покинуть драфт", skin) {
@@ -259,10 +273,13 @@ class OnlineDraftScreen(assets: GameAssets, navigation: ScreenNavigation, val se
         dialog.name = "draft-exit-confirmation"
         dialog.pad(24f); dialog.padTop(48f)
         dialog.buttonTable.defaults().pad(12f).minWidth(170f).minHeight(48f)
-        val explanation = if (session.connected) "Отменить драфт без поражения? Дождитесь подтверждения сервера."
+        val penalty = session.draftState?.resignCountsAsLoss == true
+        val explanation = if (session.connected && penalty)
+            "Вы уже покидали предыдущий драфт. При повторном выходе вам будет засчитано поражение, а сопернику — победа. Покинуть драфт?"
+            else if (session.connected) "Отменить драфт без поражения? Следующий выход до завершения партии будет засчитан как поражение. Дождитесь подтверждения сервера."
             else "Связь потеряна. Выйти в меню? Если вы не вернётесь вовремя, сервер отменит драфт без поражения."
         dialog.contentTable.add(label(explanation).apply { setWrap(true) }).width(850f).pad(24f)
-        dialog.button("Остаться", false); dialog.button(if (session.connected) "Отменить драфт" else "В меню", true)
+        dialog.button("Остаться", false); dialog.button(if (session.connected && penalty) "Выйти с поражением" else if (session.connected) "Отменить драфт" else "В меню", true)
         exitDialog = dialog
         dialog.show(stage, null)
         dialog.setPosition((stage.width - dialog.width) / 2, (stage.height - dialog.height) / 2)

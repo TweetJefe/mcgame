@@ -54,6 +54,7 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
     private val statusLabel = label("Подключение…", true)
     private val turnLabel = label("")
     private val clocksLabel = label("")
+    private val opponentLabel = label("", true).apply { name = "online-opponent-name"; setWrap(true) }
     private val kingThreat = KingThreatView(assets)
     private val goldBalance = GoldBalanceView(assets)
     private val abilityPanel = com.badlogic.gdx.scenes.scene2d.ui.Table()
@@ -101,7 +102,9 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
     private val menuButton = button("Меню", "online-menu", ::openPauseMenu)
     private val pauseMenu = Table().apply { isVisible = false }
     private val heroHud = OnlineHeroHud(assets, skin, session, ::background)
-    private val endTurn = MatchEndTurnButton(assets) { session.endTurn() }
+    private val endTurn = MatchEndTurnButton(assets) {
+        if (canEndTurn()) { drag.cancel(); session.endTurn() }
+    }
     private val resign = button("Сдаться", "online-resign") { session.resign() }
     init {
         abilityRenderer.visibility = session.sightPulses::pieceAlpha
@@ -134,6 +137,7 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         }
         header.add().expandX()
         val clocks = Table()
+        clocks.add(opponentLabel).width(310f).padBottom(8f).row()
         clocks.add(turnLabel).row()
         clocks.add(clocksLabel).padTop(6f)
         val clockOverlay = Table().apply {
@@ -200,7 +204,14 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
     override fun show() {
         super.show()
         if (threeHeroesSmokeEnabled) { Gdx.input.inputProcessor = null; return }
-        Gdx.input.inputProcessor = OnlineMatchInput(session, object : InputAdapter() {
+        Gdx.input.inputProcessor = OnlineMatchInput(session, EndTurnShortcut(
+            blocked = {
+                pauseMenu.isVisible || shop.isVisible || sandboxEditor?.isVisible == true ||
+                    sandboxEditor?.placementHint != null ||
+                    stage.keyboardFocus is com.badlogic.gdx.scenes.scene2d.ui.TextField ||
+                    stage.actors.any { it is com.badlogic.gdx.scenes.scene2d.ui.Window && it.isVisible && it.isModal }
+            }, action = { endTurn.activate() }
+        ), object : InputAdapter() {
             override fun keyDown(keycode: Int): Boolean {
                 if (!pauseMenu.isVisible) return false
                 if (keycode == Input.Keys.ESCAPE) back()
@@ -312,6 +323,8 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         val matchStatus = if (state?.outcome?.finished == true && state.outcome.reason == "CHECKMATE")
             "Матч завершён: мат" else session.status
         statusLabel.setText(listOfNotNull(sandboxEditor?.placementHint, matchStatus, if(session.sandbox) null else completion).joinToString("\n"))
+        opponentLabel.isVisible = !session.sandbox
+        opponentLabel.setText(session.opponentName?.let { "Соперник: $it" } ?: "Соперник: —")
         geometry.flipped = !session.sandbox && state?.viewerSide == OnlineSide.BLACK
         turnLabel.setText(state?.let {
             if (it.outcome.finished) "Матч завершён" else "Ход ${it.turnNumber} • " + if (it.activeSide == it.viewerSide) "Ваш ход" else "Ход соперника"
@@ -319,9 +332,15 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         fun time(ns: Long): String { val seconds = ns.coerceAtLeast(0) / 1_000_000_000; return "%d:%02d".format(seconds / 60, seconds % 60) }
         clocksLabel.isVisible = !session.sandbox
         clocksLabel.setText(state?.let { "Белые ${time(it.clock.whiteNs)} • Чёрные ${time(it.clock.blackNs)}" } ?: "")
-        endTurn.isDisabled = !session.connected || state == null || state.outcome.finished || state.activeSide != state.viewerSide
+        endTurn.isDisabled = !canEndTurn()
         resign.isDisabled = !session.connected || state == null || state.outcome.finished
     }
+    private fun canEndTurn(): Boolean {
+        val state = session.state ?: return false
+        return session.connected && session.matchPhase == org.mobachess.session.online.OnlineMatchPhase.MATCH &&
+            !state.outcome.finished && state.activeSide == state.viewerSide
+    }
+
     /** Только запуск с явным smoke-свойством: автоматизированный ввод использует серверные Targets. */
     private fun updateSmoke(delta: Float) {
         smokeElapsed += delta

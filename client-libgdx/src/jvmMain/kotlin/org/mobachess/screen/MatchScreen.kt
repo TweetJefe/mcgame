@@ -91,7 +91,7 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
         panel.add(Label("MOBA CHESS",skin)).padBottom(20f).row()
         panel.add(heading).width(240f).padBottom(16f).row()
         panel.add(status).width(240f).padBottom(14f).row()
-        panel.add(button("Закончить ход",{controller.endTurn()})).width(240f).height(52f).padBottom(14f).row()
+        panel.add(button("Конец хода",{controller.endTurn()})).width(240f).height(52f).padBottom(14f).row()
         panel.add(controls).width(240f).padBottom(16f).row()
         panel.add(message).width(240f).minHeight(76f).padBottom(14f).row()
         panel.add(button("Повернуть доску",{geometry.flipped=!geometry.flipped})).width(240f).height(42f).padBottom(8f).row()

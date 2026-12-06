@@ -43,6 +43,18 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
             this.onMatchFound = onMatchFound
         }
     private var onMatchFound: (() -> Unit)? = null
+    var playerNames: Map<OnlineSide, String> = emptyMap(); private set
+    val opponentName: String? get() {
+        val viewer = state?.viewerSide ?: draftState?.viewerSide ?: matchStart?.side ?: return null
+        return playerNames[OnlineSide.entries.first { it != viewer }]
+    }
+    private fun readPlayerNames(payload: com.badlogic.gdx.utils.JsonValue) {
+        payload.get("player_names")?.let { names ->
+            playerNames = java.util.Map.copyOf(OnlineSide.entries.mapNotNull { side ->
+                names.getString(side.name, null)?.takeIf { it.isNotBlank() }?.let { side to it }
+            }.toMap())
+        }
+    }
     var sandboxState: org.mobachess.match.state.ClientSandboxState? = null; private set
     var state: ClientGameState? = null; private set
     var draftState: ClientDraftState? = null; private set
@@ -144,7 +156,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
             }
             "MatchFound" -> {
                 val id = requireNotNull(message.matchId)
-                if (id != matchId) { presence.clear(); draftSnapshotReady = false; draftError = null; draftResignPending = false; draftResignRequest = null; state = null; draftState = null; matchStart = null; storageStatus = null; completionStatus = null; pendingBuy = null; purchaseError = null; clearSelection(); visuals.reset(); movements.reset(); bountyCoins.reset(); goldIncome.reset(); sightPulses.reset() }
+                if (id != matchId) { playerNames = emptyMap(); presence.clear(); draftSnapshotReady = false; draftError = null; draftResignPending = false; draftResignRequest = null; state = null; draftState = null; matchStart = null; storageStatus = null; completionStatus = null; pendingBuy = null; purchaseError = null; clearSelection(); visuals.reset(); movements.reset(); bountyCoins.reset(); goldIncome.reset(); sightPulses.reset() }
                 matchId = id
                 onMatchFound?.let { complete ->
                     onMatchFound = null
@@ -168,7 +180,11 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
                 matchPhase = OnlineMatchPhase.CANCELLED
                 draftResignPending = false; draftResignRequest = null; clearSelection()
                 retryTask?.close(); retryTask = null
-                status = if (draftCancellation!!.reason == "RECONNECT_TIMEOUT")
+                status = if (draftCancellation!!.reason == "DRAFT_RESIGNED_PENALTY") {
+                    if (draftCancellation!!.playerSide == draftState?.viewerSide)
+                        "Повторный выход из драфта. Вам засчитано поражение."
+                    else "Соперник повторно покинул драфт. Вам засчитана победа."
+                } else if (draftCancellation!!.reason == "RECONNECT_TIMEOUT")
                     "Драфт отменён: игрок не вернулся вовремя. Поражение не засчитывается."
                 else "Драфт отменён: игрок покинул драфт. Поражение не засчитывается."
             }
@@ -177,7 +193,10 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
                 if ((matchId != null && id != matchId) || matchPhase == OnlineMatchPhase.MATCH) return
                 matchId = id
                 val incoming = ClientDraftState.decode(id, requireNotNull(message.version), message.payload)
-                if (incoming.version >= (draftState?.version ?: -1L)) draftSnapshotReady = true
+                if (incoming.version >= (draftState?.version ?: -1L)) {
+                    draftSnapshotReady = true
+                    readPlayerNames(message.payload)
+                }
                 if (incoming.version > (draftState?.version ?: -1L)) draftError = null
                 draftState = ClientDraftReducer.apply(draftState, incoming)
                 matchPhase = OnlineMatchPhase.DRAFT
@@ -201,6 +220,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
                 val incoming = ClientGameState.decode(id, requireNotNull(message.version), message.payload)
                 val oldVersion = state?.version
                 if (oldVersion == null || incoming.version >= oldVersion) {
+                    readPlayerNames(message.payload)
                     message.payload.getString("result_storage", null)?.let { storage(it, message.payload.getString("delivery_state", null)) }
                 }
                 val previous = state

@@ -1,34 +1,35 @@
 package org.mobachess.presentation
 
-import com.badlogic.gdx.Gdx
 import game.heroes.HeroType
-import java.util.Locale
+import org.mobachess.presentation.help.HelpContext
+import org.mobachess.presentation.help.HeroAbilityHelp
 
 data class HeroGuideEntry(val name: String, val paragraphs: List<String>)
 
-/** Тексты поставляются из единственного документа docs/heroes_abilities.txt при сборке. */
+/** Меню и матч используют одну справку с явным игровым контекстом. */
 class HeroGuide {
-    private val entries: Map<String, HeroGuideEntry> by lazy {
-        val result = linkedMapOf<String, HeroGuideEntry>()
-        var title: String? = null
-        var paragraphs = mutableListOf<String>()
-        fun commit() {
-            title?.let { result[key(it)] = HeroGuideEntry(it, paragraphs.toList()) }
+    fun entry(hero: HeroType, context: HelpContext = HelpContext.ONLINE): HeroGuideEntry =
+        entry(hero.name, context)
+
+    fun entry(heroId: String, context: HelpContext = HelpContext.ONLINE): HeroGuideEntry {
+        val guide = HeroAbilityHelp.guide(heroId)
+            ?: return HeroGuideEntry(heroId, listOf("Описание пока не добавлено."))
+        val paragraphs = mutableListOf("О герое — ${guide.overview}")
+        guide.entries.filter { context.id in it.contexts }.forEach { ability ->
+            val category = when {
+                ability.passive && ability.slot == 1 -> "Пассивный ультимейт"
+                ability.passive -> "Пассивная способность"
+                ability.slot == 1 -> "Ультимейт"
+                else -> "Навык"
+            }
+            val detail = buildString {
+                append(ability.description)
+                ability.details.forEach { append("\n\n").append(it) }
+                if (ability.cost.isNotBlank()) append("\n\nСтоимость: ").append(ability.cost)
+                if (ability.cooldown.isNotBlank()) append("\n\nПерезарядка: ").append(ability.cooldown)
+            }
+            paragraphs.add("$category: ${ability.title} — $detail")
         }
-        Gdx.files.internal("guides/heroes_abilities.txt").readString("UTF-8").lineSequence().forEach { raw ->
-            val line = raw.trim()
-            if (line.endsWith(":") && line.contains(" (")) {
-                commit()
-                title = line.substringBefore(" (")
-                paragraphs = mutableListOf()
-            } else if (title != null && line.isNotBlank()) paragraphs.add(line)
-        }
-        commit()
-        result.toMap()
+        return HeroGuideEntry(guide.heroName, paragraphs.toList())
     }
-
-    fun entry(hero: HeroType): HeroGuideEntry = entries[key(hero.name)]
-        ?: HeroGuideEntry(hero.name, listOf("Описание пока не добавлено."))
-
-    private fun key(value: String): String = value.lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }
 }

@@ -9,6 +9,28 @@ import org.mobachess.presentation.help.HelpContext
 import org.mobachess.presentation.help.HeroAbilityHelp
 
 class HeroAbilityHelpTest {
+    @Test fun heroesMenuResolvesEveryDraftIdentityWithoutDisplayNameMatching() {
+        val catalog = org.mobachess.presentation.HeroCatalog()
+        val menuGuide = org.mobachess.presentation.HeroGuide()
+        catalog.draft.heroes().forEach { hero ->
+            val entry = menuGuide.entry(hero)
+            val canonical = requireNotNull(HeroAbilityHelp.guide(hero.name))
+            assertEquals(canonical.heroName, entry.name)
+            assertTrue("Missing overview for $hero", entry.paragraphs.any { canonical.overview in it })
+            canonical.entries.filter { "online" in it.contexts }.forEach { ability ->
+                assertTrue("Missing ability $hero / ${ability.title}",
+                    entry.paragraphs.any { ability.description in it })
+            }
+        }
+    }
+
+    @Test fun heroesMenuUsesOnlineEbisuGuideAndDoesNotPresentLocalSwallow() {
+        val entry = org.mobachess.presentation.HeroGuide().entry(HeroType.PUDGE)
+        assertEquals("Эбису", entry.name)
+        assertTrue(entry.paragraphs.any { "Испытать удачу" in it })
+        assertFalse(entry.paragraphs.any { "Проглотить" in it })
+    }
+
     @Test fun everyCharacterAndFormHasGuide() {
         HeroAbilityHelp.expectedHeroes.forEach { id ->
             val guide = requireNotNull(HeroAbilityHelp.guide(id)) { "Missing hero guide: $id" }

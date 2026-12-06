@@ -23,8 +23,11 @@ data class DraftArtAction(val index: Int, val heroId: String, val banned: Boolea
 class DraftArtView(private val assets: GameAssets, private val skin: Skin,
                    private val select: (String) -> Unit, confirm: () -> Unit, back: () -> Unit,
                    private val heroPrefix: String = "hero-", confirmName: String = "confirm",
-                   reconnect: (() -> Unit)? = null, backLabel: String = "Меню") : Group(), Disposable {
+                   reconnect: (() -> Unit)? = null, backLabel: String = "Меню",
+                   private val showHelp: ((String) -> Unit)? = null) : Group(), Disposable {
     private val portraits = Group()
+    private val playerNames = Label("", skin, "small")
+    private var helpHeroId: String? = null
     private val title = Label("", skin, "small")
     private val timer = Label("", skin)
     private val reserves = Label("", skin, "small")
@@ -67,6 +70,16 @@ class DraftArtView(private val assets: GameAssets, private val skin: Skin,
             val r = DraftArtLayout.rect(x, y, w, h)
             actor.setBounds(r.x, r.y, r.width, r.height); addActor(actor)
         }
+        place(playerNames.apply { name = "draft-art-opponent-name"; setWrap(true) }, 1110f, 52f, 440f, 55f)
+        showHelp?.let { help ->
+            val info = TextButton("О герое (ПКМ)", skin).apply {
+                name = "draft-hero-help"; label.setUiFontScale(.72f)
+                addListener(object : ChangeListener() {
+                    override fun changed(event: ChangeEvent?, actor: Actor?) { helpHeroId?.let(help) }
+                })
+            }
+            place(info, 1085f, 842f, 215f, 40f)
+        }
         place(title, 205f, 55f, 320f, 35f)
         place(timer.apply { setAlignment(Align.center); setUiFontScale(1.7f) }, 555f, 48f, 120f, 60f)
         place(reserves, 735f, 55f, 345f, 50f)
@@ -99,10 +112,13 @@ class DraftArtView(private val assets: GameAssets, private val skin: Skin,
         title.setText(heading); timer.setText(remaining); reserves.setText(reserve)
     }
 
+    fun players(text: String) { playerNames.setText(text) }
+
     fun notice(note: String) { description.setText(note.ifBlank { descriptionFallback }) }
 
     fun refresh(heroes: List<DraftArtHero>, actions: List<DraftArtAction>, selected: String?,
                 step: Int, ban: Boolean, enabled: Boolean, note: String = "") {
+        helpHeroId = selected ?: heroes.firstOrNull()?.id
         portraits.clearChildren()
         DraftArtLayout.roles.forEachIndexed { row, role ->
             val members = heroes.filter { it.role == role }
@@ -122,7 +138,12 @@ class DraftArtView(private val assets: GameAssets, private val skin: Skin,
                             }
                         })
                     }
-                    portrait.addListener(Tooltip(Label(hero.title, skin, "small")))
+                    showHelp?.let { help ->
+                        portrait.addListener(object : ClickListener(com.badlogic.gdx.Input.Buttons.RIGHT) {
+                            override fun clicked(event: InputEvent?, x: Float, y: Float) { help(hero.id) }
+                        })
+                    }
+                    portrait.addListener(Tooltip(Label(hero.title + if (showHelp != null) "\nПКМ — описание героя" else "", skin, "small")))
                     portraits.addActor(portrait)
                 }
             }
