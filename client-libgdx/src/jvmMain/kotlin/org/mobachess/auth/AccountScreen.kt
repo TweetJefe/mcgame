@@ -1,5 +1,6 @@
 package org.mobachess.auth
 
+import org.mobachess.assets.setUiFontScale
 import org.mobachess.screen.SimpleScreen
 import org.mobachess.screen.ScreenNavigation
 
@@ -100,7 +101,7 @@ class AccountScreen(
             Form.ROTATE -> "Новый ключ восстановления"
             Form.KEY -> "Сохраните ключ восстановления"
         }
-        panel.add(label(heading).apply { color = gold; setFontScale(1.25f) }).padBottom(10f).row()
+        panel.add(label(heading).apply { color = gold; setUiFontScale(1.25f) }).padBottom(10f).row()
         when (next) {
             Form.LOGIN, Form.REGISTER -> {
                 if (next == Form.REGISTER) note("Для имени подойдут 3–32 латинские буквы, цифры и знак _. Длина пароля — от 12 до 128 символов.")

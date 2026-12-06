@@ -77,8 +77,8 @@ class GameAssets(loadImmediately: Boolean = true) : Disposable {
         if (loadImmediately) manager.finishLoading()
         val generator = FreeTypeFontGenerator(Gdx.files.internal("fonts/NotoSans-Regular.ttf"))
         val chars = FreeTypeFontGenerator.DEFAULT_CHARS + (0x400..0x45f).map(Int::toChar).joinToString("") + "→•—∞"
-        font = generator.generateFont(FreeTypeFontGenerator.FreeTypeFontParameter().apply { size = 22; characters = chars })
-        small = generator.generateFont(FreeTypeFontGenerator.FreeTypeFontParameter().apply { size = 15; characters = chars })
+        font = UiFonts.generate(generator, 22, chars)
+        small = UiFonts.generate(generator, 15, chars)
         generator.dispose()
         val pixmap = Pixmap(1, 1, Pixmap.Format.RGBA8888)
         pixmap.setColor(Color.WHITE); pixmap.fill(); pixel = Texture(pixmap); pixmap.dispose()

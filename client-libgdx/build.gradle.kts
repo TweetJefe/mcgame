@@ -205,3 +205,14 @@ tasks.register<Sync>("stagePlaytest") {
     from(tasks.named("jvmJar"))
     from(configurations["jvmRuntimeClasspath"])
 }
+
+// Проверка шрифтов требует OpenGL и явно запускается отдельно от обычных JVM-тестов.
+tasks.register<JavaExec>("fontUiSmoke") {
+    group = "verification"
+    description = "Скрытая проверка шрифтов на 900p, 1440p и 4K с кадрами до/после"
+    dependsOn("jvmTestClasses")
+    mainClass.set("org.mobachess.FontUiSmoke")
+    classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
+        kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
+    workingDir(projectDir)
+}

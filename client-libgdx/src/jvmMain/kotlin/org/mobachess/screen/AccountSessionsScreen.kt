@@ -3,6 +3,7 @@ package org.mobachess.screen
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.scenes.scene2d.ui.Label
 import com.badlogic.gdx.scenes.scene2d.ui.Table
+import org.mobachess.assets.setUiFontScale
 import org.mobachess.assets.GameAssets
 import org.mobachess.session.account.AccountSession
 import org.mobachess.transport.platform.AccountDeviceSession
@@ -53,7 +54,7 @@ class AccountSessionsScreen(
         confirming = false
         root.clearChildren()
         val header = Table()
-        header.add(label("Активные сессии").apply { color = gold; setFontScale(1.25f) }).left().expandX()
+        header.add(label("Активные сессии").apply { color = gold; setUiFontScale(1.25f) }).left().expandX()
         header.add(button("В профиль", "back", ::back)).width(190f).height(48f)
         root.add(header).growX().row()
         root.add(label("Время на этом устройстве (${zone.id})", true).apply { color = muted })

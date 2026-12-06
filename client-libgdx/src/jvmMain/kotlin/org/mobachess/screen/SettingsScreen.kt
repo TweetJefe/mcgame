@@ -4,6 +4,7 @@ import com.badlogic.gdx.scenes.scene2d.Actor
 import com.badlogic.gdx.scenes.scene2d.ui.Slider
 import com.badlogic.gdx.scenes.scene2d.ui.Table
 import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener
+import org.mobachess.assets.setUiFontScale
 import org.mobachess.assets.GameAssets
 import org.mobachess.settings.ClientSetting
 import org.mobachess.settings.ClientSettings
@@ -15,7 +16,7 @@ class SettingsScreen(assets: GameAssets, navigation: ScreenNavigation, private v
             background = this@SettingsScreen.background("202930")
             pad(36f)
         }
-        panel.add(label("Настройки").apply { color = gold; setFontScale(1.5f) }).colspan(3).left().padBottom(32f).row()
+        panel.add(label("Настройки").apply { color = gold; setUiFontScale(1.5f) }).colspan(3).left().padBottom(32f).row()
         val names = linkedMapOf(ClientSetting.MASTER to "Общая громкость", ClientSetting.EFFECTS to "Звуковые эффекты",
             ClientSetting.MUSIC to "Музыка", ClientSetting.BRIGHTNESS to "Яркость")
         names.forEach { (setting, title) ->

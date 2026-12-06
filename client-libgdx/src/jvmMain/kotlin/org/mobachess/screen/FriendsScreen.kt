@@ -5,6 +5,7 @@ import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.scenes.scene2d.ui.Table
 import com.badlogic.gdx.scenes.scene2d.ui.TextButton
 import com.badlogic.gdx.scenes.scene2d.ui.TextField
+import org.mobachess.assets.setUiFontScale
 import org.mobachess.assets.GameAssets
 import org.mobachess.session.account.AccountSession
 import org.mobachess.transport.platform.FriendRequest
@@ -60,7 +61,7 @@ class FriendsScreen(
         }
         installTextFieldStyle()
         val header = Table()
-        header.add(label("Друзья").apply { color = gold; setFontScale(1.3f) }).left().expandX()
+        header.add(label("Друзья").apply { color = gold; setUiFontScale(1.3f) }).left().expandX()
         header.add(button(if (fromProfile) "В профиль" else "В меню", "back", ::back)).width(180f).height(46f)
         root.add(header).growX().padBottom(18f).row()
 

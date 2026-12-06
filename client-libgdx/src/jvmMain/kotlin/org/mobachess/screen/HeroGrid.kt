@@ -7,6 +7,7 @@ import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener
 import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable
 import com.badlogic.gdx.utils.Scaling
 import game.heroes.HeroType
+import org.mobachess.assets.setUiFontScale
 import org.mobachess.assets.GameAssets
 import org.mobachess.presentation.HeroCatalog
 
@@ -36,10 +37,10 @@ class HeroGrid(assets: GameAssets, catalog: HeroCatalog, skin: Skin,
                 }).width(128f).height(84f).row()
                 else card.add(Label("?", skin)).height(84f).row()
                 card.add(Label(catalog.name(hero), skin, "small").apply {
-                    setFontScale(.94f)
+                    setUiFontScale(.94f)
                     if (!view.enabled) color = Color.valueOf("737C83")
                 }).padTop(4f).row()
-                card.add(Label(view.caption.ifBlank { " " }, skin, "small").apply { setFontScale(.78f) })
+                card.add(Label(view.caption.ifBlank { " " }, skin, "small").apply { setUiFontScale(.78f) })
                     .padTop(3f).row()
                 card.addListener(object : ChangeListener() {
                     override fun changed(event: ChangeEvent?, actor: Actor?) { if (!card.isDisabled) choose(hero) }

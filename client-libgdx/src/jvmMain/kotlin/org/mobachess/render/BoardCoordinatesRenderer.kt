@@ -17,7 +17,7 @@ class BoardCoordinatesRenderer(private val assets: GameAssets) {
         val scaleY = font.data.scaleY
         val batchColor = batch.packedColor
         try {
-            font.data.setScale(.85f)
+            font.data.setScale(scaleX * .85f, scaleY * .85f)
             batch.setColor(1f, 1f, 1f, 1f)
             BoardCoordinatesLayout.labels(geometry).forEach { label ->
                 glyphs.setText(font, label.text)

@@ -12,6 +12,7 @@ import com.badlogic.gdx.scenes.scene2d.InputEvent
 import com.badlogic.gdx.utils.Disposable
 import com.badlogic.gdx.utils.Align
 import game.heroes.HeroType
+import org.mobachess.assets.setUiFontScale
 import org.mobachess.assets.GameAssets
 
 data class DraftArtHero(val id: String, val title: String, val role: String,
@@ -56,7 +57,7 @@ class DraftArtView(private val assets: GameAssets, private val skin: Skin,
         listOf("ПЕШКИ", "СЛОНЫ", "КОНИ", "ЛАДЬИ").forEachIndexed { index, text ->
             val r = DraftArtLayout.rect(54f, 210f + index * 154f, 85f, 30f)
             addActor(Label(text, skin, "small").apply {
-                setFontScale(1f); setAlignment(Align.center)
+                setUiFontScale(1f); setAlignment(Align.center)
                 color = Color.valueOf("493225")
                 setBounds(r.x, r.y, r.width, r.height)
             })
@@ -67,13 +68,13 @@ class DraftArtView(private val assets: GameAssets, private val skin: Skin,
             actor.setBounds(r.x, r.y, r.width, r.height); addActor(actor)
         }
         place(title, 205f, 55f, 320f, 35f)
-        place(timer.apply { setAlignment(Align.center); setFontScale(1.7f) }, 555f, 48f, 120f, 60f)
+        place(timer.apply { setAlignment(Align.center); setUiFontScale(1.7f) }, 555f, 48f, 120f, 60f)
         place(reserves, 735f, 55f, 345f, 50f)
         place(description.apply { setWrap(true) }, 380f, 812f, if (reconnect == null) 685f else 405f, 75f)
         place(confirmButton, 90f, 817f, 255f, 72f)
         reconnect?.let { action ->
             val retry = TextButton("Переподключиться", skin).apply {
-                name = "online-reconnect"; label.setFontScale(.72f)
+                name = "online-reconnect"; label.setUiFontScale(.72f)
                 addListener(object : ChangeListener() {
                     override fun changed(event: ChangeEvent?, actor: Actor?) { action() }
                 })
@@ -86,7 +87,7 @@ class DraftArtView(private val assets: GameAssets, private val skin: Skin,
         confirmButton.addListener(object : ChangeListener() {
             override fun changed(event: ChangeEvent?, actor: Actor?) { if (!confirmButton.isDisabled) confirm() }
         })
-        val menu = TextButton(backLabel, skin).apply { name = "draft-exit"; if (backLabel != "Меню") label.setFontScale(.72f) }
+        val menu = TextButton(backLabel, skin).apply { name = "draft-exit"; if (backLabel != "Меню") label.setUiFontScale(.72f) }
         menu.addListener(object : ChangeListener() {
             override fun changed(event: ChangeEvent?, actor: Actor?) { back() }
         })

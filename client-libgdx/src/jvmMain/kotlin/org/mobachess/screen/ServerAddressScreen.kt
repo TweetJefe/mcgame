@@ -2,6 +2,7 @@ package org.mobachess.screen
 
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.scenes.scene2d.ui.TextField
+import org.mobachess.assets.setUiFontScale
 import org.mobachess.assets.GameAssets
 import org.mobachess.settings.normalizeServerAddress
 
@@ -25,7 +26,7 @@ class ServerAddressScreen(
             setOnlyFontChars(false)
             setTextFieldListener { _, character -> if (character == '\n' || character == '\r') submit() }
         }
-        root.add(label("Адрес сервера").apply { color = gold; setFontScale(1.3f) }).padBottom(24f).row()
+        root.add(label("Адрес сервера").apply { color = gold; setUiFontScale(1.3f) }).padBottom(24f).row()
         root.add(label("Вставьте адрес, который прислал организатор. Он сохранится для следующего запуска.", true)
             .apply { setWrap(true) }).width(760f).padBottom(20f).row()
         root.add(address).width(760f).height(54f).padBottom(12f).row()

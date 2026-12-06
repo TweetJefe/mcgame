@@ -9,6 +9,7 @@ import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable
 import com.badlogic.gdx.utils.Scaling
 import game.heroes.HeroType
 import model.FigureColor
+import org.mobachess.assets.setUiFontScale
 import org.mobachess.assets.GameAssets
 import org.mobachess.match.state.OnlineSide
 import org.mobachess.match.state.OnlineSquare
@@ -18,8 +19,8 @@ import org.mobachess.session.online.OnlineGameSession
 /** Модальное меню инструментов. Расстановка и сброс исполняются только сервером. */
 class OnlineSandboxPanel(private val session: OnlineGameSession, private val assets: GameAssets, private val skin: Skin) : Table() {
     private val choices=Table().top()
-    private val status=Label("",skin).apply { setFontScale(.75f); setWrap(true) }
-    private val hint=Label("Выберите фигуру, затем свободную клетку на доске.",skin).apply { setFontScale(.75f); setWrap(true) }
+    private val status=Label("",skin).apply { setUiFontScale(.75f); setWrap(true) }
+    private val hint=Label("Выберите фигуру, затем свободную клетку на доске.",skin).apply { setUiFontScale(.75f); setWrap(true) }
     private var side=OnlineSide.WHITE
     private var group="FIGURES"
     private var catalog: List<SandboxCatalogEntry> = emptyList()
@@ -61,7 +62,7 @@ class OnlineSandboxPanel(private val session: OnlineGameSession, private val ass
         add(panel)
     }
     private fun button(title: String,id: String,action: () -> Unit)=TextButton(title,skin).apply {
-        name=id; label.setFontScale(.75f); setProgrammaticChangeEvents(false)
+        name=id; label.setUiFontScale(.75f); setProgrammaticChangeEvents(false)
         addListener(object:ChangeListener() { override fun changed(event: ChangeEvent?,actor: Actor?) { if(session.connected) action() } })
     }
     fun open() { session.clearSelection(); refresh(); isVisible=true; toFront() }
@@ -89,7 +90,7 @@ class OnlineSandboxPanel(private val session: OnlineGameSession, private val ass
             val region=hero?.let(assets::heroSprite) ?: assets.regularSprite(entry.body.lowercase(),color)
             if(region!=null) card.add(Image(region).apply { setScaling(Scaling.fit); touchable=Touchable.disabled }).size(54f)
             val title=if(entry.heroId==null) mapOf("PAWN" to "Пешка","KNIGHT" to "Конь","BISHOP" to "Слон","ROOK" to "Ладья","QUEEN" to "Ферзь","KING" to "Король")[entry.body] ?: entry.title else entry.title
-            card.add(Label(title,skin).apply { setFontScale(.78f); setWrap(true) }).width(210f).left().padLeft(8f)
+            card.add(Label(title,skin).apply { setUiFontScale(.78f); setWrap(true) }).width(210f).left().padLeft(8f)
             card.addListener(object:ChangeListener() { override fun changed(event: ChangeEvent?,actor: Actor?) {
                 if(!session.connected) return
                 tool=entry; session.clearSelection(); hint.setText("$title: выберите свободную клетку. ПКМ отменяет инструмент."); isVisible=false

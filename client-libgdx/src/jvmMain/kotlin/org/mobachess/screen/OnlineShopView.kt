@@ -14,6 +14,7 @@ import com.badlogic.gdx.utils.Align
 import com.badlogic.gdx.utils.Scaling
 import game.heroes.HeroType
 import model.FigureColor
+import org.mobachess.assets.setUiFontScale
 import org.mobachess.assets.GameAssets
 import org.mobachess.match.state.OnlineItemCatalogEntry
 import org.mobachess.match.state.OnlinePiece
@@ -59,7 +60,7 @@ internal class OnlineShopView(
 
         val frame = Table().apply { background = surface("232D34"); pad(24f) }
         val header = Table()
-        header.add(label("Магазин").apply { setFontScale(1.4f) }).left().expandX()
+        header.add(label("Магазин").apply { setUiFontScale(1.4f) }).left().expandX()
         header.add(wallet).padRight(24f)
         header.add(button("Закрыть", "online-shop-close", dismiss)).size(128f, 42f)
         frame.add(header).growX().row()
@@ -191,7 +192,7 @@ internal class OnlineShopView(
     }
 
     private fun label(text: String, small: Boolean = false) = Label(text, skin).apply {
-        if (small) setFontScale(.82f)
+        if (small) setUiFontScale(.82f)
     }
 
     private fun description(id: String, stock: Int): String = when (id) {

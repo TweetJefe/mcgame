@@ -12,6 +12,7 @@ import com.badlogic.gdx.scenes.scene2d.ui.Table
 import com.badlogic.gdx.scenes.scene2d.ui.Tooltip
 import com.badlogic.gdx.scenes.scene2d.ui.TooltipManager
 import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable
+import org.mobachess.assets.setUiFontScale
 import org.mobachess.assets.GameAssets
 import org.mobachess.presentation.help.AbilityHelp
 import org.mobachess.presentation.help.HeroGuide
@@ -73,7 +74,7 @@ class AbilityHelpTooltip(private val assets: GameAssets, private val skin: Skin)
     private fun line(panel: Table, text: String, gold: Boolean = false, muted: Boolean = false, scale: Float = 1f) {
         val style = skin.optional("small", Label.LabelStyle::class.java) ?: Label.LabelStyle(assets.small, Color.WHITE)
         val label = Label(text, style).apply {
-            setWrap(true); setFontScale(scale)
+            setWrap(true); setUiFontScale(scale)
             color = Color.valueOf(if (gold) "E5C88B" else if (muted) "BCC7CF" else "F0ECE4")
         }
         panel.add(label).width(448f).left().padBottom(8f).row()
