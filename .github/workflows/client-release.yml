@@ -10,6 +10,11 @@ on:
         required: true
         type: string
 
+# Windows runner использует cp1252 для перенаправленного stdout без UTF-8 mode.
+env:
+  PYTHONUTF8: '1'
+  PYTHONIOENCODING: utf-8
+
 permissions:
   contents: read
 
