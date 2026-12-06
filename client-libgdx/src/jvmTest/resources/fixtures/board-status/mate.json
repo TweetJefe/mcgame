@@ -1,0 +1,263 @@
+{
+  "phase": "FINISHED",
+  "viewer_side": "WHITE",
+  "active_side": "WHITE",
+  "turn_number": 2,
+  "move_used": false,
+  "checked_sides": [
+    "WHITE"
+  ],
+  "ability_used": false,
+  "pieces": [
+    {
+      "id": 1,
+      "side": "WHITE",
+      "body": "KING",
+      "position": {
+        "row": 0,
+        "column": 0
+      },
+      "hero_id": null,
+      "hero_name": null,
+      "resources_visible": true,
+      "cooldown": 0,
+      "ultimate_charge": 0,
+      "stored_piece_id": null,
+      "blind_turns": 0,
+      "stunned_through_turn": 0,
+      "stunned": false,
+      "starting_color": null,
+      "potted": false,
+      "boxed": false,
+      "boxed_through_turn": 0,
+      "is_illusion": false,
+      "move_available": true,
+      "invisible": false,
+      "revealed_by_sight": false,
+      "silenced": false,
+      "magic_immune": false,
+      "entangled": false,
+      "tree": false,
+      "protected": false,
+      "abilities": []
+    },
+    {
+      "id": 2,
+      "side": "BLACK",
+      "body": "KING",
+      "position": {
+        "row": 2,
+        "column": 2
+      },
+      "hero_id": null,
+      "hero_name": null,
+      "resources_visible": false,
+      "cooldown": 0,
+      "ultimate_charge": 0,
+      "stored_piece_id": null,
+      "blind_turns": 0,
+      "stunned_through_turn": 0,
+      "stunned": false,
+      "starting_color": null,
+      "potted": false,
+      "boxed": false,
+      "boxed_through_turn": 0,
+      "is_illusion": false,
+      "move_available": false,
+      "invisible": false,
+      "revealed_by_sight": false,
+      "silenced": false,
+      "magic_immune": false,
+      "entangled": false,
+      "tree": false,
+      "protected": false,
+      "abilities": []
+    },
+    {
+      "id": 3,
+      "side": "BLACK",
+      "body": "QUEEN",
+      "position": {
+        "row": 1,
+        "column": 1
+      },
+      "hero_id": null,
+      "hero_name": null,
+      "resources_visible": false,
+      "cooldown": 0,
+      "ultimate_charge": 0,
+      "stored_piece_id": null,
+      "blind_turns": 0,
+      "stunned_through_turn": 0,
+      "stunned": false,
+      "starting_color": null,
+      "potted": false,
+      "boxed": false,
+      "boxed_through_turn": 0,
+      "is_illusion": false,
+      "move_available": false,
+      "invisible": false,
+      "revealed_by_sight": false,
+      "silenced": false,
+      "magic_immune": false,
+      "entangled": false,
+      "tree": false,
+      "protected": false,
+      "abilities": []
+    }
+  ],
+  "events": [
+    {
+      "id": 1,
+      "kind": "MOVE",
+      "turn_number": 1,
+      "actor_id": 3,
+      "target_id": null,
+      "from_position": {
+        "row": 2,
+        "column": 1
+      },
+      "to_position": {
+        "row": 1,
+        "column": 1
+      },
+      "ability_id": null,
+      "borrowed": false,
+      "copied_ability_id": null,
+      "cause": null,
+      "canonical_kind": "MOVE",
+      "effect_type": null,
+      "effect_attributes": {}
+    },
+    {
+      "id": 2,
+      "kind": "END_TURN",
+      "turn_number": 1,
+      "actor_id": null,
+      "target_id": null,
+      "from_position": null,
+      "to_position": null,
+      "ability_id": null,
+      "borrowed": false,
+      "copied_ability_id": null,
+      "cause": null,
+      "canonical_kind": "END_TURN",
+      "effect_type": null,
+      "effect_attributes": {}
+    }
+  ],
+  "economy": {
+    "white_halves": 0,
+    "black_halves": 0,
+    "enabled": true,
+    "marks": [],
+    "history": []
+  },
+  "lightning": {
+    "charges": [],
+    "pulses": []
+  },
+  "terrain": {
+    "clouds": [],
+    "mud": [],
+    "mines": [],
+    "blasts": []
+  },
+  "life": {
+    "vines": [],
+    "trees": [],
+    "yagas": [],
+    "eggs": []
+  },
+  "final": {
+    "borrowed_slots": [],
+    "boxes": [],
+    "illusions": [],
+    "temporary_forms": [],
+    "lotuses": [],
+    "births": [],
+    "pending_skip": null
+  },
+  "clock": {
+    "white_ns": 600000000000,
+    "black_ns": 600000000000,
+    "running_side": null
+  },
+  "outcome": {
+    "finished": true,
+    "winner": "BLACK",
+    "reason": "CHECKMATE"
+  },
+  "items": {
+    "catalog": [
+      {
+        "item_id": "WITHERED_BRANCH",
+        "name": "Withered Branch",
+        "price": 1,
+        "targeted": true
+      },
+      {
+        "item_id": "GINSENGS_ROOT",
+        "name": "Ginseng's Root",
+        "price": 7,
+        "targeted": false
+      },
+      {
+        "item_id": "PIRATES_SIGHT",
+        "name": "Pirate's Sight",
+        "price": 2,
+        "targeted": true
+      },
+      {
+        "item_id": "LOST_TELESCOPE",
+        "name": "Lost Telescope",
+        "price": 5,
+        "targeted": false
+      },
+      {
+        "item_id": "KINGS_IMMUNITY",
+        "name": "King's Immunity",
+        "price": 9,
+        "targeted": false
+      },
+      {
+        "item_id": "POCKET_WARRIOR",
+        "name": "Pocket Warrior",
+        "price": 3,
+        "targeted": true
+      }
+    ],
+    "branch_stock": 3,
+    "purchase_used": false,
+    "item_use_used": false,
+    "inventories": [
+      {
+        "piece_id": 1,
+        "slots": [
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "piece_id": 2,
+        "slots": [
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "piece_id": 3,
+        "slots": [
+          null,
+          null,
+          null
+        ]
+      }
+    ],
+    "branches": [],
+    "sights": [],
+    "effects": []
+  }
+}

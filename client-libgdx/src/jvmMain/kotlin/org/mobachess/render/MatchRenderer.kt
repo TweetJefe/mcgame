@@ -38,6 +38,7 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry,
                     private val settings: ClientSettings? = null) {
     private val pieceTypeBadges = PieceTypeBadgeRenderer(assets)
     private val coordinates = BoardCoordinatesRenderer(assets)
+    private val kingHighlight = BoardCellHighlightRenderer(assets)
     private val statuses = FigureStatusRenderer(assets)
     private val portraitRenderer = CircularPortraitRenderer()
     val hudLayout = HudLayout(assets.texture(assets.hudPath).width, assets.texture(assets.hudPath).height)
@@ -81,6 +82,9 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry,
         org.mobachess.presentation.animation.ClownBoxEffectFactory())
     private val phoenixCapture = PhoenixCaptureRenderer(assets)
     private val ambush = BolotnikAmbushRenderer(assets)
+    private val mud = BolotnikMudRenderer(assets)
+    var threatNotice: org.mobachess.presentation.KingThreatNotice? = null
+        private set
     private val lotus = ShivaLotusRenderer(assets)
     private val leshy = LeshyEffectRenderer(assets)
     private val pull = SupernovaPullRenderer(assets)
@@ -90,6 +94,7 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry,
 
     fun draw(batch: SpriteBatch, matrix: Matrix4, controller: MatchController, drag: PieceDragState, flashes: CastFlashTimeline) {
         val state = controller.session.snapshot()
+        threatNotice = org.mobachess.presentation.KingThreatPresentation.local(state)
         statuses.update(controller.session,state.pieces().values.filter {
             it.position() != null && VisibilityRules.pieceVisible(state,it)
         }.associate { it.id() to org.mobachess.presentation.animation.FigureStatusAnimation.active(
@@ -139,12 +144,18 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry,
         shapes.begin(ShapeRenderer.ShapeType.Filled)
         controller.highlights.forEach { cell(it, Color(.35f, .95f, .64f, .30f)) }
         controller.selected?.let { cell(it, Color(1f, .72f, .18f, .30f)) }
-        state.terrain().cells().filterValues { it.kind() != game.terrain.MudCell.Kind.AMBUSH }.keys.forEach { cell(it, Color(.12f, .28f, .08f, .60f)) }
+
         
         shapes.end()
         Gdx.gl.glDisable(GL20.GL_BLEND)
         batch.begin()
         ambush.drawGround(batch, state, geometry)
+        state.terrain().cells().filterValues { it.kind() == game.terrain.MudCell.Kind.MUD }.keys.forEach {
+            mud.draw(batch, geometry, it)
+        }
+        threatNotice?.squares?.forEach {
+            kingHighlight.draw(batch, geometry, it, Color(1f, .12f, .10f, .48f))
+        }
         shuffle.draw(batch, geometry)
         pull.draw(batch, geometry)
         leshy.drawVines(batch, geometry)

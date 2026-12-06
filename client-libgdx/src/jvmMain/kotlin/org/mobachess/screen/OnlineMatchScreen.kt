@@ -54,6 +54,7 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
     private val statusLabel = label("Подключение…", true)
     private val turnLabel = label("")
     private val clocksLabel = label("")
+    private val kingThreat = KingThreatView(assets)
     private val goldBalance = GoldBalanceView(assets)
     private val abilityPanel = com.badlogic.gdx.scenes.scene2d.ui.Table()
     private var panelKey = ""
@@ -187,6 +188,7 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         stage.addActor(clockOverlay)
         stage.addActor(walletOverlay)
         stage.addActor(endTurnOverlay)
+        stage.addActor(kingThreat)
         stage.addActor(shop)
         sandboxEditor?.let(stage::addActor)
         stage.addActor(menuButton.apply {
@@ -276,6 +278,7 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         session.bountyCoins.update(delta,session.movements,session.visuals,session.state)
         terrainRenderer.update(delta)
         val state = session.state
+        kingThreat.refresh(org.mobachess.presentation.KingThreatPresentation.online(state))
         shop.refresh()
         sandboxEditor?.refresh()
         val focusedId = (shop.pieceId ?: session.selectedPiece)?.takeIf { session.sightPulses.pieceAlpha(it) > 0f }
@@ -306,10 +309,12 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         if (ebisuSmokeEnabled) updateEbisuSmoke(delta)
         if (smokeEnabled) updateSmoke(delta)
         val completion = if (state?.outcome?.finished == true && session.storageStatus == null) "Результат ожидает подтверждения платформой" else session.storageStatus
-        statusLabel.setText(listOfNotNull(sandboxEditor?.placementHint, session.status, if(session.sandbox) null else completion).joinToString("\n"))
+        val matchStatus = if (state?.outcome?.finished == true && state.outcome.reason == "CHECKMATE")
+            "Матч завершён: мат" else session.status
+        statusLabel.setText(listOfNotNull(sandboxEditor?.placementHint, matchStatus, if(session.sandbox) null else completion).joinToString("\n"))
         geometry.flipped = !session.sandbox && state?.viewerSide == OnlineSide.BLACK
         turnLabel.setText(state?.let {
-            "Ход ${it.turnNumber} • " + if (it.activeSide == it.viewerSide) "Ваш ход" else "Ход соперника"
+            if (it.outcome.finished) "Матч завершён" else "Ход ${it.turnNumber} • " + if (it.activeSide == it.viewerSide) "Ваш ход" else "Ход соперника"
         } ?: "Ожидание матча")
         fun time(ns: Long): String { val seconds = ns.coerceAtLeast(0) / 1_000_000_000; return "%d:%02d".format(seconds / 60, seconds % 60) }
         clocksLabel.isVisible = !session.sandbox
@@ -655,6 +660,9 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
             cellHighlights.draw(batch,geometry,Position(it.position.row,it.position.column),selectedHighlight)
         }
         session.state?.let { lifeRenderer.ground(batch, geometry, it, session.visuals); terrainRenderer.ground(batch, geometry, it, session.visuals); sightPulseRenderer.draw(batch, geometry, it, session.sightPulses); terrainRenderer.mines(batch, geometry, it, session.sightPulses::mineAlpha) }
+        org.mobachess.presentation.KingThreatPresentation.online(session.state)?.squares?.forEach {
+            cellHighlights.draw(batch, geometry, it, Color(1f, .12f, .10f, .48f))
+        }
         session.state?.let { castFlashes.draw(batch,it,session.visuals,geometry,session.sightPulses::pieceAlpha) }
         session.state?.let { boardItemsRenderer.draw(batch, geometry, it, opacity = session.sightPulses::sightAlpha) }
         bountyCoinRenderer.draw(batch,geometry,session.bountyCoins)

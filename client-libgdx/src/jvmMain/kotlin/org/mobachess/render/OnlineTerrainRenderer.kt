@@ -23,6 +23,7 @@ import kotlin.math.sin
 class OnlineTerrainRenderer(private val assets: GameAssets) {
     private val sheets = mutableMapOf<String, List<TextureRegion>>()
     private val blender = SpriteFrameBlender()
+    private val mudRenderer = BolotnikMudRenderer(assets)
     private val faun = FaunCloudRenderer(assets)
     private val moleminer = MoleminerUltimateRenderer(assets)
     private val vertices = FloatArray(20)
@@ -74,17 +75,7 @@ class OnlineTerrainRenderer(private val assets: GameAssets) {
                 val frame = cast?.let { ((it.age / it.duration) * 15).toInt().coerceIn(0, 15) } ?: 15
                 project(batch, geometry, mud.square, frames(BolotnikAmbushFactory.PATH)[frame], 1f)
             } else {
-                val region = TextureRegion(assets.pixel)
-                batch.setColor(.12f, .28f, .08f, .60f)
-                val corners = geometry.corners(position(mud.square))
-                val color = batch.color.toFloatBits()
-                intArrayOf(0, 3, 2, 1).forEachIndexed { index, corner ->
-                    val p = corners[corner]; val offset = index * 5
-                    vertices[offset] = p.x; vertices[offset + 1] = p.y; vertices[offset + 2] = color
-                    vertices[offset + 3] = if (index < 2) region.u else region.u2
-                    vertices[offset + 4] = if (index == 0 || index == 3) region.v2 else region.v
-                }
-                batch.draw(region.texture, vertices, 0, vertices.size)
+                mudRenderer.draw(batch, geometry, position(mud.square))
             }
         }
         batch.color = Color.WHITE

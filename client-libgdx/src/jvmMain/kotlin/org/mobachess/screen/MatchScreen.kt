@@ -54,6 +54,7 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
     internal val stage=Stage(viewport)
     private val skin=Skin()
     private val controls=Table()
+    private val kingThreat = KingThreatView(assets)
     private lateinit var heading: Label
     private lateinit var status: Label
     private lateinit var message: Label
@@ -105,6 +106,7 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
         stage.addActor(panel)
         }
         stage.addActor(skillHud)
+        stage.addActor(kingThreat)
     }
 
     private fun button(text: String, action: () -> Unit): TextButton = TextButton(text,skin).apply {
@@ -202,6 +204,7 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
         drag.update(delta,draggedPiece?.position()?.let(geometry::anchor))
         flashes.update(controller.session,controller.session.snapshot(),delta)
         renderer.draw(batch,viewport.camera.combined,controller,drag,flashes)
+        kingThreat.refresh(renderer.threatNotice)
         stage.act(delta.coerceAtMost(.1f)); stage.draw()
         renderer.drawOverlay(batch, viewport.camera.combined, viewport.worldWidth, viewport.worldHeight)
         frames++

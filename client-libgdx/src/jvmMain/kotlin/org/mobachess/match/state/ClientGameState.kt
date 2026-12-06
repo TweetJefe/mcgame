@@ -52,9 +52,9 @@ class ClientGameState private constructor(
     val matchId: String, val version: Long, val phase: String, val viewerSide: OnlineSide,
     val activeSide: OnlineSide, val turnNumber: Int, val moveUsed: Boolean,
     val pieces: List<OnlinePiece>, val clock: OnlineClock, val outcome: OnlineOutcome,
-    val abilityUsed: Boolean, val economy: OnlineEconomy, val events: List<OnlineEvent>, val lightning: OnlineLightning, val terrain: OnlineTerrain, val life: OnlineLife, val final: OnlineFinal, val items: OnlineItems
+    val abilityUsed: Boolean, val economy: OnlineEconomy, val events: List<OnlineEvent>, val lightning: OnlineLightning, val terrain: OnlineTerrain, val life: OnlineLife, val final: OnlineFinal, val items: OnlineItems, val checkedSides: Set<OnlineSide>
 ) {
-    internal fun withClock(clock: OnlineClock) = ClientGameState(matchId, version, phase, viewerSide, activeSide, turnNumber, moveUsed, pieces, clock, outcome, abilityUsed, economy, events, lightning, terrain, life, final, items)
+    internal fun withClock(clock: OnlineClock) = ClientGameState(matchId, version, phase, viewerSide, activeSide, turnNumber, moveUsed, pieces, clock, outcome, abilityUsed, economy, events, lightning, terrain, life, final, items, checkedSides)
     companion object {
         fun decode(matchId: String, version: Long, payload: JsonValue): ClientGameState {
             fun side(value: String?) = value?.let(OnlineSide::valueOf)
@@ -93,7 +93,8 @@ class ClientGameState private constructor(
                     copyOf(payload.get("lightning")?.get("charges")?.map { OnlineLightningCharge(it.getInt("caster_id"),
                         it.getInt("target_id"), it.getInt("count"), it.getLong("expires_after_turn")) } ?: emptyList()),
                     copyOf(payload.get("lightning")?.get("pulses")?.map { OnlineLightningPulse(it.getInt("caster_id"),
-                        it.getInt("target_id"), it.getLong("turn"), requireNotNull(square(it.get("square"))), it.getString("kind")) } ?: emptyList())), decodeTerrain(payload.get("terrain")), decodeLife(payload.get("life")), decodeFinal(payload.get("final")), OnlineItems.decode(payload.get("items")))
+                        it.getInt("target_id"), it.getLong("turn"), requireNotNull(square(it.get("square"))), it.getString("kind")) } ?: emptyList())), decodeTerrain(payload.get("terrain")), decodeLife(payload.get("life")), decodeFinal(payload.get("final")), OnlineItems.decode(payload.get("items")),
+                    java.util.Set.copyOf(payload.get("checked_sides")?.map { OnlineSide.valueOf(it.asString()) } ?: emptyList()))
         }
         private fun decodeFinal(value: JsonValue?): OnlineFinal {
             fun square(v: JsonValue) = OnlineSquare(v.getInt("row"), v.getInt("column"))
