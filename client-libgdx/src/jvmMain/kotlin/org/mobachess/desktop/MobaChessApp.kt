@@ -244,13 +244,29 @@ class MobaChessApp(private val settingsStorage: Preferences? = null) : Game(), S
     override fun heroes() = navigate { HeroesScreen(assets, this, catalog) }
     override fun settings() = navigate { SettingsScreen(assets, this, settings) }
     override fun sandbox() = navigate {
-        val configured=System.getProperty("mobachess.sandboxUrl")?.takeIf { it.isNotBlank() }
-            ?: System.getProperty("mobachess.serverUrl")?.takeIf { it.isNotBlank() }
-            ?: "wss://localhost:8765/ws"
-        val endpoint=java.net.URI(configured).resolve("/ws/sandbox").toString()
-        val session=OnlineGameSession(endpoint,System.getProperty("mobachess.ticket","alice-local"),
-            dispatch={ action -> Gdx.app.postRunnable(action) },sandbox=true)
-        OnlineMatchScreen(assets,this,session,settings).also { session.connect() }
+        if (onlineConfigured) {
+            val account = accountSession
+            when {
+                account == null -> backendErrorScreen()
+                account.identity == null || account.pendingRecoveryKey != null ->
+                    AccountScreen(assets, this, account, requiredSignIn = true)
+                else -> {
+                    val session = OnlineGameSession(
+                        dispatch = { action -> Gdx.app.postRunnable(action) },
+                        ticketSupplier = account::sandboxTicket, sandbox = true)
+                    OnlineMatchScreen(assets, this, session, settings).also { session.connect() }
+                }
+            }
+        } else {
+            // Только отдельный локальный/диагностический запуск без выбранного backend.
+            val configured = System.getProperty("mobachess.sandboxUrl")?.takeIf { it.isNotBlank() }
+                ?: System.getProperty("mobachess.serverUrl")?.takeIf { it.isNotBlank() }
+                ?: "wss://localhost:8765/ws"
+            val endpoint = java.net.URI(configured).resolve("/ws/sandbox").toString()
+            val session = OnlineGameSession(endpoint, System.getProperty("mobachess.ticket", "alice-local"),
+                dispatch = { action -> Gdx.app.postRunnable(action) }, sandbox = true)
+            OnlineMatchScreen(assets, this, session, settings).also { session.connect() }
+        }
     }
     override fun localMatch() = navigate {
         val session = flow?.let { LocalDraftSession(it.clock) } ?: LocalDraftSession()

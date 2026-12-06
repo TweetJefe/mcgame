@@ -266,4 +266,57 @@ class PlatformAccountTest {
             assertFalse(admission.join().toString().contains("opaque-secret"))
         }
     }
+    @Test fun sandboxTicketUsesSelectedPlatformUserBearerAndReturnedSecureEndpoint() {
+        val wire = Wire()
+        PlatformAccountApi("https://selected.example.test", wire) { now }.use { api ->
+            val admission = api.sandboxTicket("user-access")
+            val request = wire.calls.single()
+            assertEquals("selected.example.test", request.uri.host)
+            assertEquals("POST", request.method)
+            assertEquals("/v1/game-access/sandbox/ticket", request.uri.path)
+            assertEquals("user-access", request.bearer)
+            assertEquals("{}", request.body)
+            wire.reply(0, body="""{"ticket":"sandbox-opaque","expires_at":"2026-12-02T12:00:45Z","server_url":"wss://public-game.test/ws/sandbox","player_id":"player"}""")
+            assertEquals("wss://public-game.test/ws/sandbox", admission.join().serverUrl)
+            assertFalse(admission.join().toString().contains("sandbox-opaque"))
+        }
+        val unsafe = Wire()
+        PlatformAccountApi("https://selected.example.test", unsafe) { now }.use { api ->
+            val admission = api.sandboxTicket("user-access")
+            unsafe.reply(0, body="""{"ticket":"sandbox-opaque","expires_at":"later","server_url":"ws://game.test/ws/sandbox","player_id":"player"}""")
+            assertTrue(admission.isCompletedExceptionally)
+        }
+    }
+
+    @Test fun sandboxTicketRefreshesExpiredAuthorizationAndNormalTicketRemainsMoba() {
+        val wire = Wire()
+        account(wire).use { account ->
+            account.login("alice", "password12345"); wire.reply(0, body=token())
+            val sandbox = account.sandboxTicket()
+            assertEquals("access-one", wire.calls[1].bearer)
+            assertEquals("/v1/game-access/sandbox/ticket", wire.calls[1].uri.path)
+            wire.reply(1, 401)
+            assertEquals("/v1/auth/refresh", wire.calls[2].uri.path)
+            wire.reply(2, body=token("access-two", "refresh-two"))
+            assertEquals("access-two", wire.calls[3].bearer)
+            assertEquals("/v1/game-access/sandbox/ticket", wire.calls[3].uri.path)
+            wire.reply(3, body="""{"ticket":"sandbox-new","expires_at":"later","server_url":"wss://chosen.test/ws/sandbox","player_id":"player"}""")
+            assertEquals("wss://chosen.test/ws/sandbox", sandbox.join().serverUrl)
+            assertNotNull(account.identity)
+            val normal = account.ticket()
+            assertEquals("/v1/game-access/ticket", wire.calls[4].uri.path)
+            assertEquals("access-two", wire.calls[4].bearer)
+            wire.reply(4, body="""{"ticket":"moba-new","expires_at":"later","server_url":"wss://chosen.test/ws","player_id":"player"}""")
+            assertEquals("wss://chosen.test/ws", normal.join().serverUrl)
+        }
+    }
+
+    @Test fun sandboxTicketRequiresAccountAndDoesNotInventLocalCredentials() {
+        val wire = Wire()
+        account(wire).use { account ->
+            assertEquals(401, (failed(account.sandboxTicket()) as PlatformFailure).status)
+            assertTrue(wire.calls.isEmpty())
+        }
+    }
+
 }

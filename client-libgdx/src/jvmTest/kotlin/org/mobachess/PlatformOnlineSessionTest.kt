@@ -114,4 +114,44 @@ class PlatformOnlineSessionTest {
             assertEquals(OnlineCompletionStatus.BACKEND_CONFIRMED, session.completionStatus)
         }
     }
+    @Test fun authorizedSandboxRequestsFreshAdmissionForEveryReconnectAndNeverJoinsMobaQueue() {
+        val retry = Retry()
+        val tickets = mutableListOf<CompletableFuture<GameAdmission>>()
+        val wires = mutableListOf<Wire>()
+        OnlineGameSession("", "", { it() }, retry,
+            createTransport = { message, error -> Wire(message, error).also(wires::add) },
+            ticketSupplier = { CompletableFuture<GameAdmission>().also(tickets::add) }, sandbox=true).use { session ->
+            session.connect()
+            assertEquals(1, tickets.size); assertTrue(wires.isEmpty())
+            tickets[0].complete(GameAdmission("sandbox-1", "later", "wss://chosen-1.test/ws/sandbox", "player"))
+            assertEquals("wss://chosen-1.test/ws/sandbox", wires[0].endpoint)
+            assertEquals("sandbox-1", JsonReader().parse(wires[0].sent.single()).get("payload").getString("ticket"))
+            wires[0].emit("Authenticated", "{}")
+            assertEquals("SandboxJoin", JsonReader().parse(wires[0].sent.last()).getString("type"))
+            wires[0].emit("MatchFound", """{"phase":"MATCH"}""", "sandbox-room")
+            wires[0].failure("Connection closed (1006)")
+            retry.pending!!.invoke()
+            assertEquals(2, tickets.size); assertEquals(1, wires.size)
+            tickets[1].complete(GameAdmission("sandbox-2", "later", "wss://chosen-2.test/ws/sandbox", "player"))
+            assertEquals("wss://chosen-2.test/ws/sandbox", wires[1].endpoint)
+            wires[1].emit("Authenticated", "{}")
+            val join = JsonReader().parse(wires[1].sent.last())
+            assertEquals("SandboxJoin", join.getString("type"))
+            assertNull(join.get("match_id"))
+            assertTrue(wires.flatMap { it.sent }.none { JsonReader().parse(it).getString("type") in setOf("QueueJoin", "QueueLeave", "ResumeMatch") })
+        }
+    }
+
+    @Test fun sandboxSupplierConstructorKeepsSandboxModeAndAuthorizationFailureNeverFallsBack() {
+        val ticket = CompletableFuture<GameAdmission>()
+        OnlineGameSession(dispatch={ it() }, ticketSupplier={ ticket }, sandbox=true).use { session ->
+            assertTrue(session.sandbox)
+            session.connect()
+            ticket.completeExceptionally(org.mobachess.transport.platform.PlatformFailure(403, "Доступ к песочнице отклонён"))
+            assertFalse(session.connected)
+            assertEquals("Доступ к песочнице отклонён", session.status)
+            assertNull(session.currentMatchId)
+        }
+    }
+
 }

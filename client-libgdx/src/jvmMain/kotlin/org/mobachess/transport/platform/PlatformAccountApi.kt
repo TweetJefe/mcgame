@@ -179,6 +179,7 @@ class PlatformAccountApi(val backendUrl: String, private val transport: Platform
     private fun socialChange(method: String, path: String, access: String, fields: Map<String, String>? = null) =
         request(method, "v1/social/$path", access, fields?.let(::encode)).thenApply { Unit }
 
+    fun sandboxTicket(access: String): CompletableFuture<GameAdmission> = gameTicket(access, "v1/game-access/sandbox/ticket")
     fun ticket(access: String): CompletableFuture<GameAdmission> = gameTicket(access, "v1/game-access/ticket")
     fun inviteTicket(access: String, id: String): CompletableFuture<GameAdmission> =
         gameTicket(access, "v1/game-access/invites/${UUID.fromString(id)}/ticket")

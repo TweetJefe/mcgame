@@ -35,8 +35,8 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
     private val ticketSupplier: (() -> CompletableFuture<GameAdmission>)? = null,
     private val resumeTicketSupplier: (() -> CompletableFuture<GameAdmission>)? = null,
     val sandbox: Boolean = false) : AutoCloseable {
-    constructor(dispatch: (() -> Unit) -> Unit, ticketSupplier: () -> CompletableFuture<GameAdmission>) :
-        this("", "", dispatch, ticketSupplier = ticketSupplier)
+    constructor(dispatch: (() -> Unit) -> Unit, ticketSupplier: () -> CompletableFuture<GameAdmission>, sandbox: Boolean = false) :
+        this("", "", dispatch, ticketSupplier = ticketSupplier, sandbox = sandbox)
     constructor(dispatch: (() -> Unit) -> Unit, ticketSupplier: () -> CompletableFuture<GameAdmission>,
                 resumeTicketSupplier: () -> CompletableFuture<GameAdmission>, onMatchFound: (() -> Unit)? = null) :
         this("", "", dispatch, ticketSupplier = ticketSupplier, resumeTicketSupplier = resumeTicketSupplier) {

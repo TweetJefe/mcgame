@@ -246,6 +246,7 @@ class AccountSession(
     fun loadStats(): CompletableFuture<AccountStats> = protected(api::stats) { old, value -> old.copy(stats = value) }
     fun loadHistory(limit: Int = 20, offset: Int = 0): CompletableFuture<List<AccountMatch>> =
         protected({ api.history(it, limit, offset) }) { old, value -> old.copy(matches = value) }
+    fun sandboxTicket(): CompletableFuture<GameAdmission> = protected(api::sandboxTicket) { old, _ -> old }
     fun ticket(): CompletableFuture<GameAdmission> = protected(api::ticket) { old, _ -> old }
 
     fun social(): CompletableFuture<SocialSnapshot> = socialRequest(api::social)
