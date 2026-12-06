@@ -84,12 +84,12 @@ jobs:
         if: runner.os == 'macOS'
         shell: bash
         run: bash ./gradlew --no-daemon :client-libgdx:stagePlaytest
-      - name: Package native app with Java and check launcher
+      - name: Package native app and verify Java, JNI and resources
         shell: bash
         env:
           BUILD_TARGET: ${{ matrix.target }}
           APP_VERSION: ${{ needs.resolve.outputs.app_version }}
-        run: python scripts/package_client.py --target "$BUILD_TARGET" --app-version "$APP_VERSION" --java-home "$JAVA_HOME" --smoke
+        run: python scripts/package_client.py --target "$BUILD_TARGET" --app-version "$APP_VERSION" --java-home "$JAVA_HOME" --runtime-smoke
       - name: Retain release archives
         uses: actions/upload-artifact@v7
         with:
