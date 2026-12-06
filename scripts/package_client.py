@@ -96,7 +96,28 @@ def smoke(image, target, report_dir):
         raise ValueError("Packaged launcher не создал контрольный кадр экрана аккаунта")
 
 
-def package(stage, output, target, java_home, run_smoke=False, version="1.0.0"):
+def runtime_smoke(image, target, report_dir):
+    """Проверка launcher/JVM/JNI/ресурсов без зависимости от OpenGL на hosted runner."""
+    _, launcher = image_paths(image, target)
+    report_dir.mkdir(parents=True, exist_ok=True)
+    report = report_dir / "packaged-runtime.txt"
+    report.unlink(missing_ok=True)
+    env = os.environ.copy()
+    env["JAVA_TOOL_OPTIONS"] = ('-Dmobachess.packagedRuntimeSmoke=true '
+                                f'-Dmobachess.runtimeSmokeReport="{report.as_posix()}"')
+    options = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
+    log_path = report_dir / "packaged-runtime.log"
+    try:
+        with log_path.open("w", encoding="utf-8") as log:
+            subprocess.run([str(launcher)], env=env, cwd=report_dir, stdout=log, stderr=subprocess.STDOUT,
+                           check=True, timeout=60, **options)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+        raise RuntimeError(f"Runtime smoke failed ({type(error).__name__}); см. {log_path}") from error
+    if not report.is_file() or report.read_text(encoding="utf-8").strip() != "PACKAGED_RUNTIME_SMOKE_PASSED":
+        raise ValueError(f"Launcher не подтвердил проверку Java/JNI/ресурсов; см. {log_path}")
+
+
+def package(stage, output, target, java_home, run_smoke=False, version="1.0.0", run_runtime_smoke=False):
     version = app_version(version)
     stage, output, java_home = stage.resolve(), output.resolve(), java_home.resolve()
     if host_target() != TARGETS[target]:
@@ -120,6 +141,8 @@ def package(stage, output, target, java_home, run_smoke=False, version="1.0.0"):
         subprocess.run(command, check=True)
         image = destination / (APP + (".app" if target.startswith("macos") else ""))
         verify_image(image, stage, target)
+        if run_runtime_smoke:
+            runtime_smoke(image, target, output.parent / (target + "-smoke"))
         if run_smoke:
             smoke(image, target, output.parent / (target + "-smoke"))
         if target.startswith("macos"):
@@ -142,12 +165,14 @@ def main():
     parser.add_argument("--target", choices=TARGETS, required=True)
     parser.add_argument("--java-home", type=Path, default=os.environ.get("JAVA_HOME"))
     parser.add_argument("--app-version", default="1.0.0", help="Числовая версия или semver release tag")
-    parser.add_argument("--smoke", action="store_true", help="Запустить настоящий скрытый экран аккаунта из packaged launcher")
+    checks = parser.add_mutually_exclusive_group()
+    checks.add_argument("--smoke", action="store_true", help="Графический запуск; требуется рабочий OpenGL")
+    checks.add_argument("--runtime-smoke", action="store_true", help="Проверить packaged Java/JNI/ресурсы без графического окна")
     args = parser.parse_args()
     if args.java_home is None:
         parser.error("Задайте JAVA_HOME или --java-home с JDK 21")
     package(args.project / "client-libgdx/build/playtest/lib", args.output or args.project / "build/client-release",
-            args.target, args.java_home, args.smoke, args.app_version)
+            args.target, args.java_home, args.smoke, args.app_version, args.runtime_smoke)
 
 
 if __name__ == "__main__":
