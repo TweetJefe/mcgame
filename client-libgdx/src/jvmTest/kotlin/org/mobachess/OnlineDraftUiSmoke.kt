@@ -12,7 +12,8 @@ import com.badlogic.gdx.scenes.scene2d.Group
 import com.badlogic.gdx.scenes.scene2d.ui.Dialog
 import com.badlogic.gdx.scenes.scene2d.ui.Label
 import com.badlogic.gdx.scenes.scene2d.ui.TextButton
-import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener
+import com.badlogic.gdx.math.Vector2
+import com.badlogic.gdx.scenes.scene2d.ui.Button
 import com.badlogic.gdx.utils.JsonReader
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
@@ -64,13 +65,19 @@ class OnlineDraftUiSmoke {
                 val ui = OnlineDraftScreen(assets, navigation, active)
                 screen = ui
                 ui.resize(1600, 900); ui.show()
-                fun emit(type: String, payload: String, version: Long? = 8) {
-                    incoming!!(GameProtocol.decode("""{"protocol_version":1,"type":"$type","match_id":"draft","state_version":$version,"payload":$payload}"""))
+                fun emit(type: String, payload: String, version: Long? = 8, request: String? = null) {
+                    incoming!!(GameProtocol.decode("""{"protocol_version":1,"type":"$type","request_id":${request?.let { "\"$it\"" } ?: "null"},"match_id":"draft","state_version":$version,"payload":$payload}"""))
                 }
                 fun draw() { ui.render(1f / 60) }
                 fun all(actor: Actor): List<Actor> = listOf(actor) + if (actor is Group) actor.children.flatMap(::all) else emptyList()
                 fun button(text: String): TextButton = all(ui.stage.root).filterIsInstance<TextButton>().first { it.text.toString() == text && generateSequence<Actor>(it) { actor -> actor.parent }.all { actor -> actor.isVisible } }
-                fun click(actor: Actor) { actor.fire(ChangeListener.ChangeEvent()) }
+                fun click(actor: Actor) {
+                    val position = actor.localToStageCoordinates(Vector2(actor.width / 2, actor.height / 2))
+                    actor.stage.stageToScreenCoordinates(position)
+                    val input = Gdx.input.inputProcessor
+                    input.touchDown(position.x.toInt(), position.y.toInt(), 0, Input.Buttons.LEFT)
+                    input.touchUp(position.x.toInt(), position.y.toInt(), 0, Input.Buttons.LEFT)
+                }
                 fun screenshot(name: String) {
                     val pixmap = Pixmap.createFromFrameBuffer(0, 0, 1600, 900)
                     try { PixmapIO.writePNG(Gdx.files.absolute(System.getProperty("mobachess.draftUiCapture") + "/$name.png"), pixmap, -1, true) }
@@ -78,15 +85,46 @@ class OnlineDraftUiSmoke {
                 }
                 emit("Authenticated", "{}", null)
                 emit("MatchFound", """{"side":"WHITE","rules_scope":"draft-v1","phase":"SELECTION"}""")
-                emit("DraftSnapshot", """{"phase":"SELECTION","step":0,"viewer_side":"WHITE","expected":{"side":"WHITE","kind":"BAN"},
+                emit("DraftPresence", """{"player_side":"WHITE","connected":true,"reconnect_remaining_ms":null}""")
+                emit("DraftPresence", """{"player_side":"BLACK","connected":true,"reconnect_remaining_ms":null}""")
+                val selectionPayload = """{"phase":"SELECTION","step":0,"viewer_side":"WHITE","expected":{"side":"WHITE","kind":"BAN"},
                   "catalog":[{"id":"ZEUS","display_name":"Зевс","role":"ROOK"}],"quotas":{"ROOK":1},"order":[{"side":"WHITE","kind":"BAN"}],
                   "bans":[],"rosters":{"WHITE":[],"BLACK":[]},"available_heroes":["ZEUS"],"assignments":[],"placement_targets":{},
-                  "clocks":{"action_ms":0,"reserve_ms":{"WHITE":29000,"BLACK":60000},"preparation_ms":15000},"actions":[]}""")
-                emit("DraftPresence", """{"player_side":"BLACK","connected":false,"reconnect_remaining_ms":29999}""")
+                  "clocks":{"action_ms":0,"reserve_ms":{"WHITE":29000,"BLACK":60000},"preparation_ms":15000},"actions":[]}"""
+                emit("DraftSnapshot", selectionPayload)
                 draw()
                 assertTrue(all(ui.stage.root).filterIsInstance<Label>().any { it.text.contains("Запас • Белые") })
-                assertTrue(all(ui.stage.root).filterIsInstance<Label>().any { it.text.contains("30 с") && it.text.contains("Соперник отключился") })
-                screenshot("reserve-presence")
+                click(ui.stage.root.findActor<Actor>("online-hero-ZEUS")); draw()
+                assertFalse(ui.stage.root.findActor<Button>("online-confirm").isDisabled)
+                emit("DraftPresence", """{"player_side":"BLACK","connected":false,"reconnect_remaining_ms":45000}""")
+                draw()
+                assertTrue(active.draftPaused)
+                assertTrue(ui.stage.root.findActor<Button>("online-confirm").isDisabled)
+                val countBeforePausedClick = sent.size
+                click(ui.stage.root.findActor<Button>("online-confirm")); draw()
+                assertEquals(countBeforePausedClick, sent.size)
+                val frozen = active.draftState
+                val portrait = ui.stage.root.findActor<Actor>("online-hero-ZEUS")
+                emit("DraftPresence", """{"player_side":"BLACK","connected":false,"reconnect_remaining_ms":44000}""")
+                draw()
+                assertSame(portrait, ui.stage.root.findActor<Actor>("online-hero-ZEUS"))
+                assertSame(frozen, active.draftState)
+                assertEquals(29000L, active.draftState!!.clocks.reserveMs[org.mobachess.match.state.OnlineSide.WHITE])
+                assertTrue(all(ui.stage.root).filterIsInstance<Label>().any { it.text.contains("44 с") && it.text.contains("Часы остановлены") })
+                screenshot("paused-presence")
+                emit("DraftPresence", """{"player_side":"BLACK","connected":true,"reconnect_remaining_ms":null}""")
+                draw()
+                assertFalse(active.draftPaused)
+                assertFalse(ui.stage.root.findActor<Button>("online-confirm").isDisabled)
+                assertSame(frozen, active.draftState)
+                // Серверный отказ гонки виден даже после clock-only snapshot.
+                emit("CommandResult", """{"accepted":false,"code":"DRAFT_PAUSED"}""")
+                emit("DraftSnapshot", selectionPayload)
+                draw()
+                assertTrue(all(ui.stage.root).filterIsInstance<Label>().any { it.text.contains("Отклонено: DRAFT_PAUSED") })
+                screenshot("draft-rejection")
+                emit("DraftPresence", """{"player_side":"BLACK","connected":false,"reconnect_remaining_ms":44000}""")
+                draw()
                 // Кнопка художественного экрана открывает реальное модальное окно.
                 click(button("Покинуть драфт")); draw()
                 val confirmation = all(ui.stage.root).filterIsInstance<Dialog>().single()
@@ -102,6 +140,15 @@ class OnlineDraftUiSmoke {
                 assertEquals(1, sent.count { JsonReader().parse(it).getString("type") == "Resign" })
                 assertEquals(0, menus)
                 assertTrue(active.draftResignPending)
+                // Отказ старого сервера не исчезает молча; можно повторить явный выход.
+                val request = JsonReader().parse(sent.last()).getString("request_id")
+                emit("Error", """{"code":"MATCH_NOT_STARTED"}""", request=request)
+                draw()
+                assertFalse(active.draftResignPending)
+                assertTrue(all(ui.stage.root).filterIsInstance<Label>().any { it.text.contains("MATCH_NOT_STARTED") })
+                click(button("Покинуть драфт")); draw()
+                click(button("Отменить драфт")); draw()
+                assertEquals(2, sent.count { JsonReader().parse(it).getString("type") == "Resign" })
                 emit("MatchCancelled", """{"reason":"DRAFT_RESIGNED","player_side":"WHITE"}""", 9)
                 draw()
                 assertEquals(OnlineMatchPhase.CANCELLED, active.matchPhase)
@@ -119,13 +166,33 @@ class OnlineDraftUiSmoke {
                 disconnectedUi.resize(1600, 900); disconnectedUi.show()
                 emit("Authenticated", "{}", null)
                 emit("MatchFound", """{"side":"WHITE","rules_scope":"draft-v1","phase":"SELECTION"}""")
+                emit("DraftPresence", """{"player_side":"WHITE","connected":true,"reconnect_remaining_ms":null}""")
+                emit("DraftPresence", """{"player_side":"BLACK","connected":false,"reconnect_remaining_ms":45000}""")
+                emit("DraftSnapshot", """{"phase":"PREPARATION","step":16,"viewer_side":"WHITE","expected":null,
+                  "catalog":[{"id":"ZEUS","display_name":"Зевс","role":"ROOK"}],"quotas":{"ROOK":1},"order":[],
+                  "bans":[],"rosters":{"WHITE":["ZEUS"],"BLACK":[]},"available_heroes":[],
+                  "assignments":[{"hero_id":"ZEUS","side":"WHITE","square":{"row":0,"column":0}}],"placement_targets":{"ZEUS":[{"row":0,"column":7}]},
+                  "clocks":{"action_ms":0,"reserve_ms":{"WHITE":29000,"BLACK":60000},"preparation_ms":15000},"actions":[]}""")
+                disconnectedUi.render(1f / 60)
+                assertTrue(disconnectedUi.stage.root.findActor<Button>("online-placement-ZEUS").isDisabled)
+                assertTrue(disconnectedUi.stage.root.findActor<Button>("online-clear-placement").isDisabled)
+                emit("DraftPresence", """{"player_side":"BLACK","connected":true,"reconnect_remaining_ms":null}""")
+                disconnectedUi.render(1f / 60)
+                val placement = disconnectedUi.stage.root.findActor<Button>("online-placement-ZEUS")
+                assertFalse(placement.isDisabled)
+                click(placement); disconnectedUi.render(1f / 60)
+                assertFalse(disconnectedUi.stage.root.findActor<Button>("online-cell-0-7").isDisabled)
+                emit("DraftPresence", """{"player_side":"BLACK","connected":false,"reconnect_remaining_ms":44000}""")
+                disconnectedUi.render(1f / 60)
+                assertTrue(disconnectedUi.stage.root.findActor<Button>("online-cell-0-7").isDisabled)
                 disconnect!!("Connection closed (1006)")
                 disconnectedUi.render(1f / 60)
+                assertTrue(all(disconnectedUi.stage.root).filterIsInstance<Label>().any { it.text.contains("Пауза: восстанавливаем соединение") })
                 Gdx.input.inputProcessor.keyDown(Input.Keys.ESCAPE)
                 val exit = all(disconnectedUi.stage.root).filterIsInstance<TextButton>().first { it.text.toString() == "В меню" }
                 click(exit)
                 assertEquals(2, menus)
-                assertEquals(1, sent.count { JsonReader().parse(it).getString("type") == "Resign" })
+                assertEquals(2, sent.count { JsonReader().parse(it).getString("type") == "Resign" })
             }
             override fun dispose() { screen?.dispose(); session?.close(); assets.dispose() }
         }, Lwjgl3ApplicationConfiguration().apply {

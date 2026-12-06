@@ -44,11 +44,16 @@ class OnlineDraftTest {
             incoming(GameProtocol.decode("""{"protocol_version":1,"type":"$type","request_id":${request?.let { "\"$it\"" }?:"null"},"match_id":${match?.let { "\"$it\"" }?:"null"},"state_version":${version?:"null"},"payload":$payload}"""))
         }
     }
-    private class Harness:AutoCloseable {
+    private class Harness(initialPresence: Boolean = true):AutoCloseable {
         val transports=mutableListOf<Fake>()
         val session=OnlineGameSession("wss://unused","ticket",{it()},createTransport={message,error->Fake(message,error).also(transports::add)})
         val wire get()=transports.last()
-        init { session.connect(); wire.emit("Authenticated",match=null); wire.emit("MatchFound",payload="""{"side":"WHITE","rules_scope":"draft-v1","phase":"SELECTION"}""") }
+        fun online(side: String = "WHITE") { wire.emit("DraftPresence", payload="""{"player_side":"$side","connected":true,"reconnect_remaining_ms":null}""") }
+        init {
+            session.connect(); wire.emit("Authenticated",match=null)
+            wire.emit("MatchFound",payload="""{"side":"WHITE","rules_scope":"draft-v1","phase":"SELECTION"}""")
+            if (initialPresence) { online(); online("BLACK") }
+        }
         override fun close()=session.close()
     }
     @Test fun sessionNeverAutopicksAndUsesDraftRevisionAndServerAvailabilityForExplicitCommands() {
@@ -157,19 +162,106 @@ class OnlineDraftTest {
         }
     }
 
-    @Test fun presenceDoesNotChangeRevisionOrBlockManualChoiceDuringReserve() {
+    @Test fun presencePausesWithoutChangingRevisionAndResumeAllowsChoiceDuringReserve() {
         Harness().use { h ->
             h.wire.emit("DraftSnapshot", 8, payload(clock=0))
             val before = h.session.draftState
-            h.wire.emit("DraftPresence", 8, """{"player_side":"BLACK","connected":false,"reconnect_remaining_ms":29999}""")
+            h.wire.emit("DraftPresence", 8, """{"player_side":"BLACK","connected":false,"reconnect_remaining_ms":45000}""")
             assertSame(before, h.session.draftState)
-            assertEquals(29999L, h.session.draftPresence[OnlineSide.BLACK]!!.reconnectRemainingMs)
-            assertTrue(h.session.banHero("ZEUS"))
+            assertEquals(45000L, h.session.draftPresence[OnlineSide.BLACK]!!.reconnectRemainingMs)
+            assertTrue(h.session.draftPaused)
+            assertFalse(h.session.banHero("ZEUS"))
             h.wire.emit("DraftPresence", 8, """{"player_side":"BLACK","connected":true,"reconnect_remaining_ms":null}""", match="other")
             assertFalse(h.session.draftPresence[OnlineSide.BLACK]!!.connected)
             h.wire.emit("DraftPresence", 8, """{"player_side":"BLACK","connected":true,"reconnect_remaining_ms":null}""")
             assertTrue(h.session.draftPresence[OnlineSide.BLACK]!!.connected)
             assertNull(h.session.draftPresence[OnlineSide.BLACK]!!.reconnectRemainingMs)
+            assertFalse(h.session.draftPaused)
+            assertTrue(h.session.banHero("ZEUS"))
+        }
+    }
+
+    @Test fun missingPresenceAndOwnReconnectStayPausedUntilBothSidesAreConfirmed() {
+        Harness(initialPresence = false).use { h ->
+            h.wire.emit("DraftSnapshot", 8, payload())
+            assertTrue(h.session.draftPaused)
+            assertFalse(h.session.canDraftChoose("ZEUS"))
+            h.online(); assertTrue(h.session.draftPaused)
+            h.online("BLACK"); assertFalse(h.session.draftPaused)
+            assertTrue(h.session.canDraftChoose("ZEUS"))
+            h.wire.failure("Connection closed (1006)")
+            assertTrue(h.session.draftPaused)
+            h.session.connect(); h.wire.emit("Authenticated", match=null)
+            h.wire.emit("DraftSnapshot", 8, payload())
+            assertTrue(h.session.draftPresence.isEmpty())
+            assertTrue(h.session.draftPaused)
+            assertFalse(h.session.canDraftChoose("ZEUS"))
+            h.online("BLACK"); assertTrue(h.session.draftPaused)
+            h.online(); assertFalse(h.session.draftPaused)
+            assertTrue(h.session.canDraftChoose("ZEUS"))
+        }
+    }
+
+    @Test fun allDraftCommandsAreBlockedWhilePausedButResignRemainsAvailable() {
+        for (kind in listOf("BAN", "PICK")) Harness().use { h ->
+            h.wire.emit("DraftSnapshot", 8, payload().replace("\"kind\":\"BAN\"", "\"kind\":\"$kind\""))
+            assertTrue(h.session.canDraftChoose("ZEUS"))
+            h.wire.emit("DraftPresence", 8, """{"player_side":"BLACK","connected":false,"reconnect_remaining_ms":45000}""")
+            val sent = h.wire.sent.size
+            assertFalse(h.session.canDraftChoose("ZEUS"))
+            assertFalse(h.session.banHero("ZEUS")); assertFalse(h.session.pickHero("ZEUS"))
+            assertEquals(sent, h.wire.sent.size)
+            assertTrue(h.session.resign())
+        }
+        Harness().use { h ->
+            h.wire.emit("DraftSnapshot", 9, payload("PREPARATION"))
+            h.wire.emit("DraftPresence", 9, """{"player_side":"WHITE","connected":false,"reconnect_remaining_ms":45000}""")
+            assertFalse(h.session.placeHero("ZEUS", OnlineSquare(0, 7)))
+            assertFalse(h.session.clearHeroPlacement("ZEUS"))
+            h.online()
+            assertTrue(h.session.placeHero("ZEUS", OnlineSquare(0, 7)))
+            assertTrue(h.session.clearHeroPlacement("ZEUS"))
+        }
+    }
+
+    @Test fun draftErrorsSurviveClockOnlyTicksAndMatchingGenericErrorReleasesResignPending() {
+        Harness().use { h ->
+            h.wire.emit("DraftSnapshot", 8, payload())
+            h.wire.emit("CommandResult", 8, """{"accepted":false,"code":"DRAFT_PAUSED"}""")
+            assertEquals("Отклонено: DRAFT_PAUSED", h.session.draftError)
+            h.wire.emit("DraftSnapshot", 8, payload(clock=19000))
+            assertEquals("Отклонено: DRAFT_PAUSED", h.session.draftError)
+            assertTrue(h.session.resign())
+            assertNull(h.session.draftError)
+            val request = JsonReader().parse(h.wire.sent.last()).getString("request_id")
+            h.wire.emit("Error", 8, """{"code":"UNRELATED"}""", request="unrelated")
+            assertTrue(h.session.draftResignPending)
+            h.wire.emit("Error", 8, """{"code":"MATCH_NOT_STARTED"}""", request=request)
+            assertFalse(h.session.draftResignPending)
+            assertEquals("Ошибка игрового сервера: MATCH_NOT_STARTED", h.session.draftError)
+            h.wire.emit("DraftSnapshot", 8, payload())
+            assertNotNull(h.session.draftError)
+            assertTrue(h.session.resign())
+            h.wire.emit("Error", 8, """{"code":"DRAFT_PAUSED"}""")
+            assertFalse(h.session.draftResignPending)
+            h.wire.emit("DraftSnapshot", 9, payload())
+            assertNull(h.session.draftError)
+        }
+    }
+
+    @Test fun freshPresenceAfterReconnectDoesNotUnlockRetainedDraftBeforeFreshSnapshot() {
+        Harness().use { h ->
+            h.wire.emit("DraftSnapshot", 8, payload())
+            assertFalse(h.session.draftPaused)
+            h.session.connect(); h.wire.emit("Authenticated", match=null)
+            h.online(); h.online("BLACK")
+            assertTrue(h.session.draftPaused)
+            assertFalse(h.session.canDraftChoose("ZEUS"))
+            h.wire.emit("DraftSnapshot", 7, payload())
+            assertTrue(h.session.draftPaused)
+            h.wire.emit("DraftSnapshot", 8, payload())
+            assertFalse(h.session.draftPaused)
+            assertTrue(h.session.canDraftChoose("ZEUS"))
         }
     }
 

@@ -1,4 +1,4 @@
-﻿package org.mobachess.screen
+package org.mobachess.screen
 
 import org.mobachess.match.state.OnlineDraftClocks
 import org.mobachess.match.state.OnlineSide
@@ -10,7 +10,7 @@ data class OnlineDraftClockPresentation(val label: String, val seconds: Long?) {
     companion object {
         fun from(clocks: OnlineDraftClocks, activeSide: OnlineSide?): OnlineDraftClockPresentation {
             if (clocks.actionMs > 0) return OnlineDraftClockPresentation("На действие", seconds(clocks.actionMs))
-            val reserve = clocks.reserveMs[activeSide] ?: 0L
+            val reserve = activeSide?.let { clocks.reserveMs[it] } ?: 0L
             if (reserve > 0) return OnlineDraftClockPresentation("Запас", seconds(reserve))
             return OnlineDraftClockPresentation("Ожидаем автоматического выбора", null)
         }

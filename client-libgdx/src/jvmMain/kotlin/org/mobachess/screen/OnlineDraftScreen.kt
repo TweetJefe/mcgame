@@ -66,7 +66,7 @@ class OnlineDraftScreen(assets: GameAssets, navigation: ScreenNavigation, val se
         root.add(order).growX().padBottom(6f).row()
         root.add(rosters).growX().height(68f).padBottom(4f).row()
         root.add(content).grow().row()
-        root.add(status).growX().height(32f).row()
+        root.add(status).growX().height(64f).row()
         root.add(footer).growX().height(48f)
         stage.addActor(artView)
         artView.isVisible = false
@@ -114,20 +114,19 @@ class OnlineDraftScreen(assets: GameAssets, navigation: ScreenNavigation, val se
             }
             return
         }
-        val presenceNotice = presenceNotice(state)
-        if (presenceNotice.isNotBlank()) status.setText(presenceNotice)
+        selectionNotice(state).takeIf { it.isNotBlank() }?.let(status::setText)
         val choosing = state.phase == OnlineDraftPhase.SELECTION
         root.isVisible = !choosing
         artView.isVisible = choosing
         val choiceClock = OnlineDraftClockPresentation.from(state.clocks, state.expected?.side)
         if (choosing) artView.clocks(
-            if (choiceClock.waitingForAutomaticChoice) choiceClock.label else "${if (choiceClock.label == "Запас") "Запас • " else ""}${sideName(state.expected?.side)} • ${kindName(state.expected?.kind)} • ${state.step + 1}/16",
+            if (session.draftPaused) "Драфт приостановлен" else if (choiceClock.waitingForAutomaticChoice) choiceClock.label else "${if (choiceClock.label == "Запас") "Запас • " else ""}${sideName(state.expected?.side)} • ${kindName(state.expected?.kind)} • ${state.step + 1}/16",
             choiceClock.seconds?.toString() ?: "—",
             "Запас белых: ${seconds(state.clocks.reserveMs[OnlineSide.WHITE] ?: 0)} с\nЗапас чёрных: ${seconds(state.clocks.reserveMs[OnlineSide.BLACK] ?: 0)} с")
         selection.accept(state)
         if (selection.pending) {
             pendingAge += delta
-            if (!session.connected || (session.status != submittedStatus && session.status.startsWith("Отклонено")) || pendingAge > 8f) selection.rejected()
+            if (!session.connected || session.draftError != null || (session.status != submittedStatus && session.status.startsWith("Отклонено")) || pendingAge > 8f) selection.rejected()
         }
         val own = sideName(state.viewerSide)
         title.setText(when (state.phase) {
@@ -141,7 +140,7 @@ class OnlineDraftScreen(assets: GameAssets, navigation: ScreenNavigation, val se
         rosters.setText(OnlineSide.entries.joinToString("\n") { side -> "${sideName(side)}: ${state.rosters[side].orEmpty().joinToString(", ") { heroName(state, it) }.ifBlank { "—" }}" } +
             "\nБаны: ${state.bans.joinToString(", ") { heroName(state, it) }.ifBlank { "—" }}")
         if (choosing) artView.notice(selectionNotice(state))
-        val key = "${state.version}:${state.phase}:${selection.heroId}:${selection.pending}:${session.connected}:${session.draftResignPending}"
+        val key = "${state.version}:${state.phase}:${selection.heroId}:${selection.pending}:${session.connected}:${session.draftResignPending}:${session.draftPaused}"
         if (signature == key) return
         signature = key
         order.clearChildren()
@@ -168,7 +167,7 @@ class OnlineDraftScreen(assets: GameAssets, navigation: ScreenNavigation, val se
         val mine = state.expected?.side == state.viewerSide
         artView.refresh(heroes, state.actions.map { DraftArtAction(it.index, it.heroId, it.kind == OnlineDraftActionKind.BAN) },
             selection.heroId, state.step, state.expected?.kind == OnlineDraftActionKind.BAN,
-            session.connected && mine && !selection.pending && !session.draftResignPending,
+            session.connected && !session.draftPaused && mine && !selection.pending && !session.draftResignPending,
             selectionNotice(state))
     }
 
@@ -186,7 +185,7 @@ class OnlineDraftScreen(assets: GameAssets, navigation: ScreenNavigation, val se
                     ?: regularSprite(row, column)
                 val cell = Button(boardStyle).apply {
                     name = "online-cell-$row-$column"
-                    isDisabled = !session.connected || session.draftResignPending || square !in targets
+                    isDisabled = !session.connected || session.draftPaused || session.draftResignPending || square !in targets
                     setProgrammaticChangeEvents(false)
                     color = when { square in targets -> Color(.5f, .9f, .55f, 1f); (row + column) % 2 == 0 -> Color(.46f, .52f, .57f, 1f); else -> Color(.85f, .82f, .72f, 1f) }
                 }
@@ -210,30 +209,38 @@ class OnlineDraftScreen(assets: GameAssets, navigation: ScreenNavigation, val se
             val square = state.assignments.firstOrNull { it.heroId == hero && it.side == state.viewerSide }?.square
             panel.add(button("${heroName(state, hero)} — ${square?.let { "${'a' + it.column}${it.row + 1}" } ?: "не расставлен"}", "online-placement-$hero") {
                 selection.select(hero); signature = ""
-            }.apply { isDisabled = selection.pending || session.draftResignPending || !session.connected; isChecked = selection.heroId == hero }).width(540f).height(46f).padBottom(7f).left().row()
+            }.apply { isDisabled = selection.pending || session.draftPaused || session.draftResignPending || !session.connected; isChecked = selection.heroId == hero }).width(540f).height(46f).padBottom(7f).left().row()
         }
         panel.add(button("Убрать выбранного героя", "online-clear-placement") {
             selection.heroId?.let { if (session.clearHeroPlacement(it)) submitted(state.version) }
-        }.apply { isDisabled = selection.pending || session.draftResignPending || !session.connected || state.assignments.none { it.heroId == selection.heroId && it.side == state.viewerSide } }).width(540f).height(44f).padTop(10f).row()
+        }.apply { isDisabled = selection.pending || session.draftPaused || session.draftResignPending || !session.connected || state.assignments.none { it.heroId == selection.heroId && it.side == state.viewerSide } }).width(540f).height(44f).padTop(10f).row()
         panel.add(label("Выберите своего героя и подсвеченную клетку.\nОставшихся героев сервер расставит по окончании времени.", true).apply { setWrap(true); color = muted }).width(540f).left().padTop(15f)
         content.add(panel).top().left()
         footer.add(label("Выберите своего героя и доступную клетку", true)).expandX().left()
     }
 
-    private fun selectionNotice(state: ClientDraftState): String = when {
-        !session.connected -> session.status
-        session.draftResignPending -> "Отменяем драфт…"
-        selection.pending -> "Сохраняем выбор…"
-        else -> listOf(presenceNotice(state), if (state.expected?.side != state.viewerSide) "Выбирает соперник" else "")
-            .filter { it.isNotBlank() }.joinToString("\n")
-    }
+    private fun selectionNotice(state: ClientDraftState): String = listOfNotNull(
+        session.draftError,
+        when {
+            session.draftResignPending -> "Отменяем драфт…"
+            selection.pending -> "Сохраняем выбор…"
+            else -> null
+        },
+        presenceNotice(state).takeIf { it.isNotBlank() },
+        if (!session.draftPaused && state.expected?.side != state.viewerSide) "Выбирает соперник" else null
+    ).joinToString("\n")
 
     private fun presenceNotice(state: ClientDraftState): String {
+        if (!session.draftPaused) return ""
         val opponent = OnlineSide.entries.first { it != state.viewerSide }
-        val presence = session.draftPresence[opponent] ?: return ""
-        if (presence.connected) return ""
-        val remaining = presence.reconnectRemainingMs?.let { " ${seconds(it)} с" } ?: ""
-        return "Соперник отключился. Ждём возвращения:$remaining. Часы драфта продолжаются."
+        val presence = session.draftPresence[opponent]
+        val reason = when {
+            !session.connected -> "восстанавливаем соединение"
+            presence?.connected == false -> "соперник отключился" +
+                (presence.reconnectRemainingMs?.let { " • ${seconds(it)} с" } ?: "")
+            else -> "проверяем подключения"
+        }
+        return "Пауза: $reason.\nЧасы остановлены, выбор недоступен."
     }
 
     override fun back() {

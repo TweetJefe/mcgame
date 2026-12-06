@@ -1,4 +1,4 @@
-﻿package org.mobachess
+package org.mobachess
 
 import org.junit.Assert.*
 import org.junit.Test
@@ -30,6 +30,7 @@ class OnlineDraftClockPresentationTest {
         assertTrue(OnlineDraftClockPresentation.from(clock(-1, white = -1), OnlineSide.WHITE).waitingForAutomaticChoice)
     }
     @Test fun missingExpectedSideDoesNotUseAnArbitraryReserve() {
-        assertTrue(OnlineDraftClockPresentation.from(clock(0), null).waitingForAutomaticChoice)
+        val clocks = clock(0).copy(reserveMs = java.util.Map.copyOf(clock(0).reserveMs))
+        assertTrue(OnlineDraftClockPresentation.from(clocks, null).waitingForAutomaticChoice)
     }
 }

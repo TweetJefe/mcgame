@@ -7,6 +7,7 @@ import org.mobachess.match.state.OnlineDraftActionKind
 import org.mobachess.transport.game.DraftCommands
 import org.mobachess.match.state.ClientGameState
 import org.mobachess.match.state.ClientStateReducer
+import org.mobachess.match.state.OnlineSide
 import org.mobachess.match.state.OnlineSquare
 import org.mobachess.transport.game.ItemCommands
 import org.mobachess.transport.game.GameProtocol
@@ -48,6 +49,10 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
     var matchPhase = OnlineMatchPhase.WAITING; private set
     private val presence = mutableMapOf<org.mobachess.match.state.OnlineSide, OnlineDraftPresence>()
     val draftPresence: Map<org.mobachess.match.state.OnlineSide, OnlineDraftPresence> get() = java.util.Map.copyOf(presence)
+    private var draftSnapshotReady = false
+    val draftPaused: Boolean get() = matchPhase == OnlineMatchPhase.DRAFT &&
+        (!connected || !draftSnapshotReady || OnlineSide.entries.any { presence[it]?.connected != true })
+    var draftError: String? = null; private set
     var draftCancellation: OnlineDraftCancellation? = null; private set
     var draftResignPending = false; private set
     private var draftResignRequest: String? = null
@@ -88,6 +93,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
     private fun connectAttempt() {
         if (disposed || draftCancellation != null) return
         retryTask?.close(); retryTask = null
+        presence.clear(); draftSnapshotReady = false; draftError = null
         moveRequest = null; moveReceipt = null
         val attempt = ++generation
         transport?.close(); visuals.reset(); movements.reset(); bountyCoins.reset(); goldIncome.reset(); sightPulses.reset(); connected = false; pendingBuy = null; clearSelection(); status = "Подключение…"
@@ -138,7 +144,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
             }
             "MatchFound" -> {
                 val id = requireNotNull(message.matchId)
-                if (id != matchId) { presence.clear(); draftResignPending = false; draftResignRequest = null; state = null; draftState = null; matchStart = null; storageStatus = null; completionStatus = null; pendingBuy = null; purchaseError = null; clearSelection(); visuals.reset(); movements.reset(); bountyCoins.reset(); goldIncome.reset(); sightPulses.reset() }
+                if (id != matchId) { presence.clear(); draftSnapshotReady = false; draftError = null; draftResignPending = false; draftResignRequest = null; state = null; draftState = null; matchStart = null; storageStatus = null; completionStatus = null; pendingBuy = null; purchaseError = null; clearSelection(); visuals.reset(); movements.reset(); bountyCoins.reset(); goldIncome.reset(); sightPulses.reset() }
                 matchId = id
                 onMatchFound?.let { complete ->
                     onMatchFound = null
@@ -170,7 +176,10 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
                 val id = requireNotNull(message.matchId)
                 if ((matchId != null && id != matchId) || matchPhase == OnlineMatchPhase.MATCH) return
                 matchId = id
-                draftState = ClientDraftReducer.apply(draftState, ClientDraftState.decode(id, requireNotNull(message.version), message.payload))
+                val incoming = ClientDraftState.decode(id, requireNotNull(message.version), message.payload)
+                if (incoming.version >= (draftState?.version ?: -1L)) draftSnapshotReady = true
+                if (incoming.version > (draftState?.version ?: -1L)) draftError = null
+                draftState = ClientDraftReducer.apply(draftState, incoming)
                 matchPhase = OnlineMatchPhase.DRAFT
                 clearSelection()
                 status = "Драфт: ${draftState!!.phase} • шаг ${draftState!!.step}"
@@ -242,6 +251,9 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
             }
             "CommandResult" -> {
                 val accepted = message.payload.getBoolean("accepted")
+                if (matchPhase == OnlineMatchPhase.DRAFT && message.matchId == matchId) {
+                    draftError = if (accepted) null else "Отклонено: ${message.payload.getString("code", "COMMAND_REJECTED")}"
+                }
                 if (message.requestId == draftResignRequest && !accepted) {
                     draftResignPending = false; draftResignRequest = null
                 }
@@ -267,7 +279,15 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
                 retryTask?.close(); retryTask = null; connected = false; pendingBuy = null; clearSelection()
                 status = "ProtocolError: ${message.payload.getString("code", "UNKNOWN")}"; transport?.close()
             }
-            "Error" -> { status = "Ошибка игрового сервера: ${message.payload.getString("code", "UNKNOWN")}" }
+            "Error" -> {
+                status = "Ошибка игрового сервера: ${message.payload.getString("code", "UNKNOWN")}"
+                if (matchPhase == OnlineMatchPhase.DRAFT && (message.matchId == null || message.matchId == matchId)) {
+                    draftError = status
+                    if (message.requestId == null || message.requestId == draftResignRequest) {
+                        draftResignPending = false; draftResignRequest = null
+                    }
+                }
+            }
         }
     }
     private fun storage(value: String, delivery: String? = null) {
@@ -302,27 +322,30 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
     fun pickHero(heroId: String): Boolean = selectDraftHero("DraftPick", OnlineDraftActionKind.PICK, heroId)
     fun canDraftChoose(heroId: String): Boolean {
         val draft = draftState ?: return false
-        return connected && !draftResignPending && matchPhase == OnlineMatchPhase.DRAFT && draft.phase == OnlineDraftPhase.SELECTION &&
+        return connected && !draftPaused && !draftResignPending && matchPhase == OnlineMatchPhase.DRAFT && draft.phase == OnlineDraftPhase.SELECTION &&
             draft.expected?.side == draft.viewerSide && heroId in draft.availableHeroes
     }
     private fun selectDraftHero(type: String, kind: OnlineDraftActionKind, heroId: String): Boolean {
         val draft = draftState ?: return false
-        if (!connected || draftResignPending || matchPhase != OnlineMatchPhase.DRAFT || draft.phase != OnlineDraftPhase.SELECTION ||
+        if (!connected || draftPaused || draftResignPending || matchPhase != OnlineMatchPhase.DRAFT || draft.phase != OnlineDraftPhase.SELECTION ||
             draft.expected?.side != draft.viewerSide || draft.expected?.kind != kind || heroId !in draft.availableHeroes) return false
+        draftError = null
         send(type, DraftCommands.hero(heroId), expectedVersion = draft.version)
         return true
     }
     fun placeHero(heroId: String, square: OnlineSquare): Boolean {
         val draft = draftState ?: return false
-        if (!connected || draftResignPending || matchPhase != OnlineMatchPhase.DRAFT || draft.phase != OnlineDraftPhase.PREPARATION ||
+        if (!connected || draftPaused || draftResignPending || matchPhase != OnlineMatchPhase.DRAFT || draft.phase != OnlineDraftPhase.PREPARATION ||
             heroId !in draft.rosters[draft.viewerSide].orEmpty() || square !in draft.placementTargets[heroId].orEmpty()) return false
+        draftError = null
         send("PlaceHero", DraftCommands.placement(heroId, square), expectedVersion = draft.version)
         return true
     }
     fun clearHeroPlacement(heroId: String): Boolean {
         val draft = draftState ?: return false
-        if (!connected || draftResignPending || matchPhase != OnlineMatchPhase.DRAFT || draft.phase != OnlineDraftPhase.PREPARATION ||
+        if (!connected || draftPaused || draftResignPending || matchPhase != OnlineMatchPhase.DRAFT || draft.phase != OnlineDraftPhase.PREPARATION ||
             draft.assignments.none { it.heroId == heroId && it.side == draft.viewerSide }) return false
+        draftError = null
         send("ClearHeroPlacement", DraftCommands.hero(heroId), expectedVersion = draft.version)
         return true
     }
@@ -487,7 +510,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
             val draft = draftState ?: return false
             if (draftResignPending) return false
             val request = UUID.randomUUID().toString()
-            draftResignPending = true; draftResignRequest = request
+            draftError = null; draftResignPending = true; draftResignRequest = request
             send("Resign", requestId = request, expectedVersion = draft.version)
             return true
         }
