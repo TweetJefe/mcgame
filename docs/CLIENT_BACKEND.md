@@ -2,21 +2,42 @@
 
 ## Запуск
 
-Рабочий клиент — `client-libgdx` на Kotlin/JVM 21. Настроенный адрес платформы
-включает вход, регистрацию, профиль, историю, статистику и поиск соперника:
+Рабочий клиент — `client-libgdx` на Kotlin/JVM 21. Для Windows и macOS
+используется одна версия исходников; править файлы после `git pull` не требуется.
+Команды выполняются из корня `mcgame`.
+
+Windows (PowerShell):
 
 ```powershell
-.\gradlew.bat :client-libgdx:run -PbackendUrl=https://localhost:8443 -PtrustStore=C:\path\to\truststore.p12
+.\gradlew.bat :client-libgdx:run
 ```
 
-`backendUrl` передаётся как `mobachess.backendUrl`. `trustStore` задаёт стандартные
-свойства JSSE; используется существующий пароль `changeit`. Для локального compose
-используется HTTPS `https://localhost:8443`. Платформа возвращает WSS-адрес в игровом
-допуске: клиент не строит его из адреса HTTP самостоятельно. Проверка TLS остаётся
-включённой. Токены и пароль не передаются через Gradle-параметры.
+macOS (Терминал, Intel или Apple Silicon):
 
-Без `backendUrl` кнопка «Играть» открывает существующий локальный драфт. Локальная
-партия и песочница доступны также при настроенной платформе. Существующий
+```bash
+bash ./gradlew :client-libgdx:run
+```
+
+Gradle автоматически добавляет `-XstartOnFirstThread` на macOS: GLFW требует
+первого потока процесса. На Windows этот параметр не передаётся. Настройка
+применяется также к задачам графических smoke-проверок. Запуск из IDE через
+Gradle использует те же настройки; прямой Java-запуск `DesktopLauncherKt` обходит их.
+Нативные библиотеки LWJGL для Windows, Intel Mac и Apple Silicon входят в зависимости.
+
+На стартовом экране вставьте HTTPS-адрес организатора. Для публичного адреса
+Cloudflare Tunnel не задавайте `trustStore`: используется стандартное доверие Java.
+`backendUrl` можно передать как начальный адрес для разработки; значение передаётся
+в приложение через `mobachess.backendUrl`.
+
+Для локального compose с собственной CA нужен отдельный truststore, например:
+
+```powershell
+.\gradlew.bat :client-libgdx:run -PbackendUrl=https://localhost:8443 "-PtrustStore=C:\path\to\truststore.p12"
+```
+
+`trustStore` задаёт стандартные свойства JSSE; используется пароль `changeit`.
+Проверка TLS остаётся включённой. Токены и пароль аккаунта не передаются через Gradle.
+Платформа возвращает WSS-адрес в игровом допуске: клиент не строит его из адреса HTTP.
 `-PserverUrl=... -Pticket=...` остаётся отдельным диагностическим путём совместимости
 с игровыми smoke-сценариями.
 
