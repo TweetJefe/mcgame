@@ -67,6 +67,27 @@ class ReleaseToolTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "dependency.jar"):
                 package.verify_image(image, stage, "windows-x64")
 
+    def test_completed_windows_package_can_report_success_on_cp1252_console(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            stage, output, java = root / "stage", root / "output", root / "jdk"
+            stage.mkdir(); java.mkdir()
+            (java / "release").write_text('JAVA_VERSION="21.0.13"')
+            with zipfile.ZipFile(stage / "main.jar", "w") as archive:
+                archive.writestr(package.MAIN_ENTRY, b"fixture")
+            def create_image(command, **kwargs):
+                image = Path(command[command.index("--dest") + 1]) / "MobaChess"
+                image.mkdir()
+                (image / "MobaChess.exe").write_bytes(b"launcher fixture")
+            console = io.BytesIO()
+            stream = io.TextIOWrapper(console, encoding="cp1252", errors="strict")
+            with patch.object(package, "host_target", return_value=package.TARGETS["windows-x64"]), patch.object(package, "verify_image"), patch.object(package.subprocess, "run", side_effect=create_image), contextlib.redirect_stdout(stream):
+                path = package.package(stage, output, "windows-x64", java)
+            stream.flush()
+            self.assertIn(b"Created: MobaChess-windows-x64.zip", console.getvalue())
+            self.assertTrue(path.is_file())
+            self.assertEqual(f"{package.sha256(path)}  {path.name}", (output / (path.name + ".sha256")).read_text().strip())
+
     def test_runtime_smoke_requires_fresh_report_from_packaged_launcher(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
