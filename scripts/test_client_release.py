@@ -67,6 +67,31 @@ class ReleaseToolTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "dependency.jar"):
                 package.verify_image(image, stage, "windows-x64")
 
+    def test_runtime_smoke_requires_fresh_report_from_packaged_launcher(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            reports = root / "reports with spaces"
+            reports.mkdir()
+            report = reports / "packaged-runtime.txt"
+            report.write_text("PACKAGED_RUNTIME_SMOKE_PASSED\n")
+            with patch.object(package.subprocess, "run") as run:
+                with self.assertRaisesRegex(ValueError, "Launcher"):
+                    package.runtime_smoke(root / "MobaChess.app", "macos-arm64", reports)
+                self.assertFalse(report.exists(), "Предыдущий отчёт не должен скрывать сбой нового запуска")
+                self.assertEqual(root / "MobaChess.app/Contents/MacOS/MobaChess", Path(run.call_args.args[0][0]))
+                self.assertIn("-Dmobachess.packagedRuntimeSmoke=true", run.call_args.kwargs["env"]["JAVA_TOOL_OPTIONS"])
+                self.assertNotIn("accountUiSmoke", run.call_args.kwargs["env"]["JAVA_TOOL_OPTIONS"])
+            def passed(*args, **kwargs):
+                report.write_text("PACKAGED_RUNTIME_SMOKE_PASSED\n")
+            with patch.object(package.subprocess, "run", side_effect=passed):
+                package.runtime_smoke(root / "MobaChess", "windows-x64", reports)
+
+    def test_runtime_smoke_reports_timeout_as_failure(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with patch.object(package.subprocess, "run", side_effect=package.subprocess.TimeoutExpired("launcher", 60)):
+                with self.assertRaisesRegex(RuntimeError, "TimeoutExpired"):
+                    package.runtime_smoke(Path(temp) / "MobaChess", "windows-x64", Path(temp) / "reports")
+
     def test_webhook_validation_rejects_non_discord_or_missing_secret(self):
         publish.validate_webhook("https://discord.com/api/webhooks/123/abc-token")
         for value in ("", "https://example.com/api/webhooks/123/secret", "http://discord.com/api/webhooks/123/token",

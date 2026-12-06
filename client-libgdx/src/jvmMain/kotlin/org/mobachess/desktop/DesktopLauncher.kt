@@ -4,6 +4,10 @@ import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration
 
 fun main() {
+    if (System.getProperty("mobachess.packagedRuntimeSmoke") == "true") {
+        PackagedRuntimeSmoke.run()
+        return
+    }
     val config=Lwjgl3ApplicationConfiguration().apply {
         setTitle("Moba Chess")
         setWindowedMode(1440,810)
