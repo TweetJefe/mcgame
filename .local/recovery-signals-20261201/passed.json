@@ -1,0 +1,1 @@
+{"protocol_version":1,"type":"RecoveryPassed","request_id":"e49374b9-3b1f-421f-b1e5-a35ea64193c6","match_id":"9b96fca9-8202-4185-9a05-47639764b660","payload":{"state_version":36,"turn_number":15,"saved_request_id":"cb70bc40-ec99-453b-b4c4-0ff40fc9464e","downtime_ms":3726,"fresh_session_discovery":true,"alice_side":"WHITE","bob_side":"BLACK"}}

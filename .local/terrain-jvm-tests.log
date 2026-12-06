@@ -1,0 +1,23 @@
+Reusing configuration cache.
+> Task :client-libgdx:jvmTestProcessResources NO-SOURCE
+> Task :engine:processResources NO-SOURCE
+> Task :client-libgdx:kmpPartiallyResolvedDependenciesChecker
+> Task :client-libgdx:processJvmTestResources SKIPPED
+> Task :client-libgdx:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :engine:compileJava UP-TO-DATE
+> Task :engine:classes UP-TO-DATE
+> Task :client-libgdx:jvmProcessResources UP-TO-DATE
+> Task :client-libgdx:processJvmMainResources SKIPPED
+> Task :engine:jar UP-TO-DATE
+> Task :client-libgdx:compileKotlinJvm UP-TO-DATE
+> Task :client-libgdx:compileJvmMainJava NO-SOURCE
+> Task :client-libgdx:jvmMainClasses UP-TO-DATE
+> Task :client-libgdx:jvmJar
+> Task :client-libgdx:compileTestKotlinJvm
+> Task :client-libgdx:compileJvmTestJava NO-SOURCE
+> Task :client-libgdx:jvmTestClasses
+> Task :client-libgdx:jvmTest
+
+BUILD SUCCESSFUL in 7s
+8 actionable tasks: 4 executed, 4 up-to-date
+Configuration cache entry reused.

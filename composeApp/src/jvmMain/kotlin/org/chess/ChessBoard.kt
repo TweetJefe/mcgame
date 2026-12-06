@@ -1,13 +1,23 @@
 package org.chess
 
+import game.visibility.VisibilityRules
+
+
+import game.moves.MovementRejection
+import game.moves.TurnRejection
 import game.core.Game
 import game.economy.GoldRules
 import game.terrain.MudCell
 import game.heroes.faun.FaunView
 import game.heroes.clownganger.ClownView
 import game.heroes.AbilityRequest
-import game.heroes.Ability
-import game.heroes.HeroType
+import game.heroes.Abilities
+import game.draft.DraftCatalog
+import org.chess.heroes.HeroPresentationRegistry
+import org.chess.heroes.HeroPresentations
+import org.chess.heroes.HeroViewContext
+import org.chess.heroes.HeroPanelControls
+import org.chess.heroes.HeroPanel
 import game.moves.AvailableMoves
 import game.moves.MoveResult
 import game.moves.Promotion
@@ -41,12 +51,12 @@ fun CoordinateText(text: String) {
 @Composable
 fun ChessBoard(game: Game, scenario: TrainingScenario? = null, onRestart: () -> Unit = {},
                onSave: (() -> Unit)? = null, onLoad: (() -> Unit)? = null, fileMessage: String? = null,
-               onNewGame: () -> Unit = {}) {
+               onNewGame: () -> Unit = {}, presentations: HeroPresentationRegistry = HeroPresentations.standard) {
     var snapshot by remember(game) { mutableStateOf(game.snapshot) }
     var selectedId by remember(game) { mutableStateOf<Long?>(null) }
-    var selectedAbility by remember(game) { mutableStateOf<Ability?>(null) }
+    var selectedAbility by remember(game) { mutableStateOf<Abilities?>(null) }
     var selectedBorrowed by remember(game) { mutableStateOf(false) }
-    var displacementTargetId by remember(game) { mutableStateOf<Long?>(null) }
+    var selectedTarget by remember(game) { mutableStateOf<Position?>(null) }
     var moveError by remember(game) { mutableStateOf<String?>(null) }
     var pendingPromotion by remember(game) { mutableStateOf<Pair<Position, Position>?>(null) }
     var showDraft by remember(game) { mutableStateOf(false) }
@@ -58,20 +68,25 @@ fun ChessBoard(game: Game, scenario: TrainingScenario? = null, onRestart: () -> 
     val selected = selectedId?.let { snapshot.pieces()[it] }?.takeIf {
         it.status() == PieceState.Status.BOARD && !it.isPotted && it.color() == snapshot.active()
     }
+    val catalogHeroes = remember(game) { DraftCatalog.current(game.heroRules.definitions()).heroes() }
+    val heroes = remember(game) { game.heroRegistry }
+    remember(game, presentations) { presentations.validate(heroes, game.heroRules.definitions()) }
+    val selectedPresentation = selected?.let { presentations[it.hero()] }
+    val heroContext = selected?.let { HeroViewContext(snapshot, it, selectedAbility, heroes) }
     val selectedPos = selected?.position()
     val legal = remember(snapshot.version(), selectedId, selectedAbility) {
         if (selectedPos != null && selectedAbility == null) if (FaunView.hasHiddenEnemy(snapshot)) FaunView.moves(snapshot,selectedPos) else game.getLegalMoves(selectedPos)
         else AvailableMoves(emptyList(), emptyList())
     }
-    val displaced = displacementTargetId?.let { snapshot.pieces()[it] }?.takeIf { it.position() != null }
-    val abilityTargets = remember(snapshot.version(), selectedId, selectedAbility, selectedBorrowed, displacementTargetId) {
+    val requiresDestination = selectedAbility?.targeting()?.requiresDestination() == true
+    val abilityTargets = remember(snapshot.version(), selectedId, selectedAbility, selectedBorrowed, selectedTarget) {
         if (selectedPos != null && selectedAbility != null) {
-            if (selectedAbility == Ability.DISPLACE && displaced != null) game.getDisplacementDestinations(selectedPos, displaced.position(), selectedBorrowed)
+            if (requiresDestination && selectedTarget != null) game.getAbilityDestinations(selectedPos, selectedAbility, selectedTarget, selectedBorrowed)
             else game.getAbilityTargets(selectedPos, selectedAbility, selectedBorrowed)
         } else emptyList()
     }
 
-    fun clearSelection() { selectedId = null; selectedAbility = null; selectedBorrowed = false; displacementTargetId = null }
+    fun clearSelection() { selectedId = null; selectedAbility = null; selectedBorrowed = false; selectedTarget = null }
     fun updateView(result: MoveResult) {
         moveError = if (result.isSuccess) null else result.message
         snapshot = game.snapshot
@@ -79,7 +94,7 @@ fun ChessBoard(game: Game, scenario: TrainingScenario? = null, onRestart: () -> 
     fun submitMove(from: Position, to: Position, promotion: Promotion? = null) {
         val result = if (claimWithMove) game.claimDraw(currentPlayer, from, to, promotion)
             else game.moveFigure(currentPlayer, from, to, promotion)
-        if (result == MoveResult.PROMOTION_REQUIRED) pendingPromotion = from to to
+        if (result == MovementRejection.PROMOTION_REQUIRED) pendingPromotion = from to to
         else {
             pendingPromotion = null
             claimWithMove = false
@@ -88,10 +103,18 @@ fun ChessBoard(game: Game, scenario: TrainingScenario? = null, onRestart: () -> 
         }
         updateView(result)
     }
-    fun chooseAbility(ability: Ability, borrowed: Boolean = false) {
+    fun chooseAbility(ability: Abilities, borrowed: Boolean = false) {
+        if (!ability.targeting().requiresTarget()) {
+            val request = AbilityRequest(selectedPos, ability, null, null, borrowed)
+            if (!borrowed && selectedPresentation?.retainSelection(ability) == true) {
+                selectedAbility = null; selectedBorrowed = false; selectedTarget = null
+            } else clearSelection()
+            updateView(game.useAbility(currentPlayer, request))
+            return
+        }
         val same = selectedAbility == ability && selectedBorrowed == borrowed
         selectedAbility = if (same) null else ability
-        selectedBorrowed = borrowed; displacementTargetId = null
+        selectedBorrowed = borrowed; selectedTarget = null
         moveError = if (selectedAbility != null && game.getAbilityTargets(selectedPos, ability, borrowed).isEmpty())
             "Нет допустимых целей. Выберите другую фигуру или завершите ход." else null
     }
@@ -145,32 +168,19 @@ fun ChessBoard(game: Game, scenario: TrainingScenario? = null, onRestart: () -> 
                             val isCapture = legal.canAttack.contains(square)
                             val isAbilityTarget = abilityTargets.contains(square)
                             CellView(column, row, figure, square == selectedPos, isMove, isCapture,
-                                heroLabel = when (piece?.hero()) {
-                                    HeroType.PUDGE_ROOK -> if (piece.storedPieceId() != null) "П●" else "П"
-                                    HeroType.LUMESHARD_BISHOP -> "L"
-                                    HeroType.BOUNTY_CROW_PAWN -> "C"
-                                    HeroType.KIKIMORA_BISHOP -> "Ки"
-                                    HeroType.CHRONOMLIN_PAWN -> "Ch"
-                                    HeroType.ZEUS_ROOK -> "Z"
-                                    HeroType.MOLEMINER_PAWN -> "M"
-                                    HeroType.CLOWNGANGER_KNIGHT -> "Кл"
-                                    HeroType.ILLUSION -> "Коп"
-                                    HeroType.FAUN_KNIGHT -> "F"
-                                    HeroType.ARES_BISHOP -> if (piece.ultimateCharge() >= snapshot.heroRules().ares().revengeCaptures()) "A●" else "A"
-                                    HeroType.GINSENG_BISHOP -> if (piece.storedPieceId() != null) "G●" else "G"
-                                    HeroType.IZBA_ROOK -> "И"
-                                        HeroType.BABA_YAGA_PAWN -> "Я"
-                                        HeroType.BOLOTNIK_KNIGHT -> "Б"
-                                    else -> null
+                                heroLabel = piece?.let { presentations[it.hero()].boardBadge(HeroViewContext(snapshot, it, null, heroes)) },
+                                heroDecoration = {
+                                    piece?.let { presentations[it.hero()].CellDecoration(HeroViewContext(snapshot, it, null, heroes)) }
+                                    presentations.BoardDecorations(org.chess.heroes.BoardEffectContext(snapshot, square, if (visible) actualPiece else null, heroes))
                                 },
                                 lightningLabel = if (visible && actualPiece != null) snapshot.lightning().charges().entries
                                     .filter { it.key.targetId() == actualPiece.id() }.sortedBy { it.key.casterId() }
-                                    .joinToString(" ") { (if (snapshot.pieces()[it.key.casterId()]?.hero() == HeroType.ZEUS_ROOK) "Z" else "G") + it.value.count() }.ifEmpty { null } else null,
+                                    .joinToString(" ") { (snapshot.pieces()[it.key.casterId()]?.let { caster -> presentations[caster.hero()].badge } ?: "") + it.value.count() }.ifEmpty { null } else null,
                                 isPotted = actualPiece?.isPotted == true,
                                 isBlinded = piece?.isBlinded == true,
                                 isStunned = piece?.isStunned == true,
                                 isBoxed = piece?.isBoxed == true,
-                                isMine = snapshot.mines().cells()[square]?.let { snapshot.pieces()[it.ownerId()]?.color() == snapshot.active() } == true,
+                                isMine = VisibilityRules.mineVisible(snapshot, square),
                                 isInvisible = piece?.let { snapshot.faun().invisible().containsKey(it.id()) } == true,
                                 isCloud = snapshot.faun().silenced(square),
                                 isMud = snapshot.terrain().cells().containsKey(square),
@@ -180,14 +190,14 @@ fun ChessBoard(game: Game, scenario: TrainingScenario? = null, onRestart: () -> 
                                 onClick = {
                                     if (outcome.isFinished || pendingPromotion != null) return@CellView
                                     if (selectedAbility != null && isAbilityTarget && selectedPos != null) {
-                                        if (selectedAbility == Ability.DISPLACE && displaced == null) {
-                                            displacementTargetId = piece?.id(); moveError = null
+                                        if (requiresDestination && selectedTarget == null) {
+                                            selectedTarget = square; moveError = null
                                         } else {
                                             val request = AbilityRequest(selectedPos, selectedAbility,
-                                                if (selectedAbility == Ability.DISPLACE) displaced!!.position() else square,
-                                                if (selectedAbility == Ability.DISPLACE) square else null, selectedBorrowed)
+                                                if (requiresDestination) selectedTarget else square,
+                                                if (requiresDestination) square else null, selectedBorrowed)
                                             val result = game.useAbility(currentPlayer, request)
-                                            selectedAbility = null; selectedBorrowed = false; displacementTargetId = null
+                                            selectedAbility = null; selectedBorrowed = false; selectedTarget = null
                                             updateView(result)
                                         }
                                     } else if (selectedAbility == null && selectedPos != null && (isMove || isCapture)) {
@@ -196,7 +206,7 @@ fun ChessBoard(game: Game, scenario: TrainingScenario? = null, onRestart: () -> 
                                     else if (selectedAbility == null && selectedPos != null && !own && FaunView.hasHiddenEnemy(snapshot)) {
                                         submitMove(selectedPos,square) // Blind capture attempts use the real board.
                                     } else if (own) {
-                                        selectedId = piece?.id(); selectedAbility = null; selectedBorrowed = false; displacementTargetId = null; moveError = null
+                                        selectedId = piece?.id(); selectedAbility = null; selectedBorrowed = false; selectedTarget = null; moveError = null
                                     } else clearSelection()
                                 })
                         }
@@ -264,44 +274,10 @@ fun ChessBoard(game: Game, scenario: TrainingScenario? = null, onRestart: () -> 
                 }
                 if (moba && selected != null) {
                     Spacer(Modifier.height(8.dp))
-                    Text(if (selected.hero() == HeroType.NONE) selected.type().simpleName else selected.hero().getName(),
-                        fontWeight = FontWeight.Bold)
+                    Text(selectedPresentation!!.title(heroContext!!), fontWeight = FontWeight.Bold)
                     if (selected.isBlinded) Text("Ослепление: ${selected.blindTurns()} ход владельца. Взятия недоступны.", fontSize = 12.sp, color = Color(0xFFC65D00))
-                    if (selected.hero() == HeroType.BABA_YAGA_PAWN) {
-                        val origin = snapshot.summons().records()[selected.id()]!!
-                        val remaining = if (origin.bornTurn() == snapshot.turn().number() && selected.color() == snapshot.active())
-                            snapshot.heroRules().izba().lifetimeTurns().toLong()
-                            else ((origin.transformsAfterTurn() - snapshot.turn().number()) / 2 + 1).coerceAtLeast(1)
-                        Text("Станет Избой: осталось завершить своих ходов — $remaining", fontSize = 13.sp)
-                    }
-                    if (selected.hero() != HeroType.NONE && selected.hero() != HeroType.BABA_YAGA_PAWN && selected.hero() != HeroType.IZBA_ROOK && selected.hero() != HeroType.GINSENG_BISHOP && selected.hero() != HeroType.FAUN_KNIGHT && selected.hero() != HeroType.ARES_BISHOP && selected.hero() != HeroType.CLOWNGANGER_KNIGHT && selected.hero() != HeroType.ILLUSION && selected.hero() != HeroType.MOLEMINER_PAWN && selected.hero() != HeroType.ZEUS_ROOK && selected.hero() != HeroType.CHRONOMLIN_PAWN && selected.hero() != HeroType.KIKIMORA_BISHOP) {
-                        val pudge = selected.hero() == HeroType.PUDGE_ROOK
-                        val lume = selected.hero() == HeroType.LUMESHARD_BISHOP
-                        val crow = selected.hero() == HeroType.BOUNTY_CROW_PAWN
-                        val skill = if (pudge) Ability.HOOK else if (lume) Ability.LASER else if (crow) Ability.BOUNTY else Ability.MUD
-                        val ult = if (pudge) Ability.SWALLOW else if (lume) Ability.TELEPORT else if (crow) Ability.STEAL else Ability.AMBUSH
-                        val skillName = if (pudge) "Хук" else if (lume) "Лазер" else if (crow) "Награда" else "Грязь"
-                        val ultName = if (pudge) "Проглотить" else if (lume) "Телепорт" else if (crow) "Украсть" else "Засада"
-                        val skillReady = game.getAbilityAvailability(selectedPos, skill)
-                        val ultReady = game.getAbilityAvailability(selectedPos, ult)
-                        val threshold = if (pudge) snapshot.pudgeRules().ultimateCaptures() else if (lume) snapshot.lumeshardRules().ultimateCaptures() else if (crow) snapshot.crowRules().ultimateCaptures() else snapshot.bolotnikRules().ultimateCaptures()
-                        Text("$skillName: ${if (selected.cooldown() == 0) "готов" else "КД ${selected.cooldown()}"} • ${if (pudge || lume) "радиус 3" else if (crow) "вся доска, +1,5 золота" else "радиус 4"}", fontSize = 13.sp)
-                        Text("Ульта: ${if (threshold == 0) "без заряда" else "${selected.ultimateCharge()} / $threshold"} • ${if (pudge) "радиус 1 вокруг" else if (lume) "свободная клетка своего цвета" else if (crow) "украсть до 2 золота" else "клетка и соседи слева/справа"}", fontSize = 13.sp)
-                        if (lume) Text("Исходный цвет: ${if (selected.startingColor() == SquareColor.DARK) "чёрный" else "белый"}", fontSize = 13.sp)
-                        if (crow) Text("Пассивка: +0,5 золота за собственное взятие", fontSize = 13.sp)
-                        if (!pudge && !lume && !crow) Text("Враг входит в болото — Bolotnik выходит и берёт его", fontSize = 12.sp)
-                        selected.storedPieceId()?.let { passenger ->
-                            Text("Внутри: ${snapshot.pieces()[passenger]?.type()?.simpleName}", color = Color(0xFF6A5ACD))
-                        }
-                        Row {
-                            Button(enabled = skillReady.isSuccess, onClick = { chooseAbility(skill) }) { Text(skillName) }
-                            Spacer(Modifier.width(8.dp))
-                            Button(enabled = ultReady.isSuccess, onClick = { if (ult == Ability.STEAL || ult == Ability.AMBUSH) { selectedAbility = null; updateView(game.useAbility(currentPlayer, selectedPos, null, ult)) } else chooseAbility(ult) }) { Text(ultName) }
-                        }
-                        if (selectedAbility != null) Text("Выберите подсвеченную цель", color = Color(0xFF6A5ACD))
-                        if (!skillReady.isSuccess && skillReady != MoveResult.ABILITY_ALREADY_USED) Text(skillReady.message, fontSize = 12.sp, color = Color.Gray)
-                        if (!ultReady.isSuccess && ultReady != MoveResult.ABILITY_ALREADY_USED) Text(ultReady.message, fontSize = 12.sp, color = Color.Gray)
-                    }
+                    if (selectedPresentation.beforeInventory) HeroPanel(selectedPresentation, heroContext,
+                        HeroPanelControls(game, selectedPos!!) { ability, borrowed -> chooseAbility(ability, borrowed) })
                     Row {
                         selected.inventory().forEachIndexed { slot, item ->
                             Button(enabled = !item.isEmpty, onClick = { updateView(game.useItem(currentPlayer, selected.id(), slot)) },
@@ -310,111 +286,21 @@ fun ChessBoard(game: Game, scenario: TrainingScenario? = null, onRestart: () -> 
                             }
                         }
                     }
-                } else if (moba) Text("Выберите свою фигуру. Пудж — П, Lumeshard — L, Crow — C, Bolotnik — Б, Изба — И, Ginseng — G, Faun — F, Ares — A, Clownganger — Кл, Moleminer — M, Zeus — Z, Chronomlin — Ch, Kikimora — Ки.", fontSize = 13.sp, color = Color.Gray)
+                } else if (moba) Text("Выберите свою фигуру. " + catalogHeroes
+                    .joinToString { type -> "${presentations[type].shortName} — ${presentations[type].badge}" } + ".", fontSize = 13.sp, color = Color.Gray)
             }
             val hidden = snapshot.pieces().values.filter { it.status() == PieceState.Status.HIDDEN_BOG }
-            if (hidden.isNotEmpty()) Text("В болоте: " + hidden.joinToString { if (it.color() == FigureColor.WHITE) if (it.hero() == HeroType.GINSENG_BISHOP) "белый Ginseng" else "белый Bolotnik" else if (it.hero() == HeroType.GINSENG_BISHOP) "чёрный Ginseng" else "чёрный Bolotnik" } + ". Выход только при срабатывании.", fontSize = 12.sp, color = Color(0xFF275D38))
-            if(moba && selected?.hero()==HeroType.KIKIMORA_BISHOP){
-                Text("Пряжа: КД ${selected.cooldown()}. Горшок: ${selected.ultimateCharge()} / ${snapshot.heroRules().kikimora().ultimateCaptures()}",fontSize=13.sp)
-                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    Button(enabled=game.getAbilityAvailability(selectedPos,Ability.YARN).isSuccess,onClick={chooseAbility(Ability.YARN)}){Text("Связать пряжей")}
-                    Button(enabled=game.getAbilityAvailability(selectedPos,Ability.CLAY_POT).isSuccess,onClick={chooseAbility(Ability.CLAY_POT)}){Text("Глиняный горшок")}
-                }
-                if(selectedAbility==Ability.YARN)Text("Враг в радиусе 2. Другая фигура за целью по направлению броска усиливает стан до 2 ходов.",fontSize=13.sp)
-                if(selectedAbility==Ability.CLAY_POT)Text("Любая соседняя фигура, кроме короля: вечное неуязвимое препятствие. Можно сдвинуть способностью.",fontSize=13.sp)
-            }
-            if(moba && selected?.hero()==HeroType.CHRONOMLIN_PAWN){
-                Text("Притяжение: КД ${selected.cooldown()}. Улучшение: ${selected.ultimateCharge()} / ${snapshot.heroRules().chronomlin().ultimateCaptures()}",fontSize=13.sp)
-                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    Button(enabled=game.getAbilityAvailability(selectedPos,Ability.GRAPPLE).isSuccess,onClick={chooseAbility(Ability.GRAPPLE)}){Text("Притянуться")}
-                    Button(enabled=game.getAbilityAvailability(selectedPos,Ability.EVOLVE).isSuccess,onClick={val actor=selectedPos;clearSelection();updateView(game.useAbility(currentPlayer,actor,null,Ability.EVOLVE))}){Text("Улучшиться")}
-                }
-                Text("Пешка → слон → конь → ладья. Способности сохраняются.",fontSize=13.sp)
-                if(selectedAbility==Ability.GRAPPLE)Text("Выберите первую фигуру по прямой, включая короля. Приземление перед ней, без взятия.",fontSize=13.sp)
-            }
-            if(moba && selected?.hero()==HeroType.ZEUS_ROOK){
-                Text("Молния: КД ${selected.cooldown()}. Ульта: ${selected.ultimateCharge()} / ${snapshot.heroRules().zeus().ultimateCaptures()}",fontSize=13.sp)
-                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    Button(enabled=game.getAbilityAvailability(selectedPos,Ability.CHAIN_LIGHTNING).isSuccess,onClick={chooseAbility(Ability.CHAIN_LIGHTNING)}){Text("Цепная молния")}
-                    Button(enabled=game.getAbilityAvailability(selectedPos,Ability.THUNDERSTORM).isSuccess,onClick={val actor=selectedPos;clearSelection();updateView(game.useAbility(currentPlayer,actor,null,Ability.THUNDERSTORM))}){Text("Разряд")}
-                }
-                Text("Третий заряд убивает. Разряд выбирает случайного врага с зарядом этого героя. Z и G — разные заряды.",fontSize=13.sp)
-                if(selectedAbility==Ability.CHAIN_LIGHTNING)Text("Выберите врага в радиусе 3; цепь поразит до 3 целей.",fontSize=13.sp)
-            }
-            if(moba && selected?.hero()==HeroType.MOLEMINER_PAWN){
-                Text("Мина: КД ${selected.cooldown()}. Ульта: ${selected.ultimateCharge()} / ${snapshot.heroRules().moleminer().ultimateCaptures()}",fontSize=13.sp)
-                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    Button(enabled=game.getAbilityAvailability(selectedPos,Ability.PLANT_MINE).isSuccess,onClick={val actor=selectedPos;clearSelection();updateView(game.useAbility(currentPlayer,actor,null,Ability.PLANT_MINE))}){Text("Заложить мину")}
-                    Button(enabled=game.getAbilityAvailability(selectedPos,Ability.DETONATE).isSuccess,onClick={chooseAbility(Ability.DETONATE)}){Text("Прыжок и взрыв")}
-                }
-                if(selectedAbility==Ability.DETONATE)Text("Клетка в радиусе 3. Случайный квадрат 2×2: погибнут герой и все внутри, кроме королей и фигур в коробках.",fontSize=13.sp)
-            }
-            if(moba && selected?.hero()==HeroType.CLOWNGANGER_KNIGHT){
-                Text("Коробка: радиус 3, КД ${selected.cooldown()}. Ульта: ${selected.ultimateCharge()} / ${snapshot.heroRules().clownganger().ultimateCaptures()}",fontSize=13.sp)
-                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    Button(enabled=game.getAbilityAvailability(selectedPos,Ability.BOX).isSuccess,onClick={chooseAbility(Ability.BOX)}){Text("Спрятать в коробку")}
-                    Button(enabled=game.getAbilityAvailability(selectedPos,Ability.ILLUSION).isSuccess,onClick={chooseAbility(Ability.ILLUSION)}){Text("Создать иллюзию")}
-                }
-                if(selectedAbility==Ability.BOX)Text("Выберите союзника, себя или иллюзию в радиусе 3",fontSize=13.sp)
-                if(selectedAbility==Ability.ILLUSION)Text("Выберите свободную соседнюю клетку",fontSize=13.sp)
-            }
-            if(moba && selected?.hero()==HeroType.ILLUSION)Text("Иллюзия: не берёт фигуры. Может сходить вместе с оригиналом.",fontSize=13.sp)
-            if(moba && selected?.isBoxed==true)Text("В коробке: защищена и не действует до конца следующего собственного хода",fontSize=13.sp)
-            if (moba && selected?.hero() == HeroType.ARES_BISHOP) {
-                Text("Копьё: 3 прямо / 2 по диагонали • КД ${selected.cooldown()}",fontSize=13.sp)
-                Text("Пассивная ульта: ${selected.ultimateCharge()} / ${snapshot.heroRules().ares().revengeCaptures()} • заберёт взявшую его фигуру",fontSize=13.sp)
-                val ready=game.getAbilityAvailability(selectedPos,Ability.SPEAR)
-                Button(enabled=ready.isSuccess,onClick={chooseAbility(Ability.SPEAR)}){Text("Бросить копьё")}
-                if(selectedAbility==Ability.SPEAR)Text("Выберите подсвеченное направление: первая фигура летит до конца, столкновение оглушает обе",fontSize=13.sp)
-                if(!ready.isSuccess)Text(ready.message,fontSize=12.sp,color=Color.Gray)
-            }
-            if (moba && selected?.isStunned == true) Text("Оглушён до конца следующего хода соперника источника",fontSize=12.sp,color=Color(0xFF8A4F00))
-            if (moba && selected?.hero() == HeroType.FAUN_KNIGHT) {
-                Text("Туча 3×3 • дальность 4 • КД ${selected.cooldown()}",fontSize=13.sp)
-                Text("Невидимость: ${selected.ultimateCharge()} / ${snapshot.heroRules().faun().ultimateCaptures()} • 2 следующих своих хода",fontSize=13.sp)
-                val cloudReady=game.getAbilityAvailability(selectedPos,Ability.CLOUD)
-                val invisReady=game.getAbilityAvailability(selectedPos,Ability.INVISIBILITY)
-                Row {
-                    Button(enabled=cloudReady.isSuccess,onClick={chooseAbility(Ability.CLOUD)}){Text("Бросить тучу")}
-                    Spacer(Modifier.width(8.dp))
-                    Button(enabled=invisReady.isSuccess,onClick={val actor=selectedPos;clearSelection();updateView(game.useAbility(currentPlayer,actor,null,Ability.INVISIBILITY))}){Text("Невидимость")}
-                }
-                if(snapshot.faun().silenced(selectedPos))Text("В туче: скилл и ульта недоступны",fontSize=12.sp,color=Color.Gray)
-            }
-            if (moba && selected?.hero() == HeroType.IZBA_ROOK) {
-                Text("Пассивка: при взятии призовёт Бабу-ягу на свободную клетку рядом", fontSize = 13.sp)
-                Text("Ульта: ${selected.ultimateCharge()} / ${snapshot.heroRules().izba().ultimateCaptures()}", fontSize = 13.sp)
-                val ready=game.getAbilityAvailability(selectedPos,Ability.SUMMON_YAGA)
-                Button(enabled=ready.isSuccess,onClick={clearSelection();updateView(game.useAbility(currentPlayer,selectedPos,null,Ability.SUMMON_YAGA))}) { Text("Призвать Бабу-ягу") }
-                if(!ready.isSuccess)Text(ready.message,fontSize=12.sp,color=Color.Gray)
-            }
-            if (moba && selected?.hero() == HeroType.GINSENG_BISHOP) {
-                val normal = game.getAbilityAvailability(selectedPos, Ability.DISPLACE)
-                val ultimate = game.getAbilityAvailability(selectedPos, Ability.COPY_SPELL)
-                Text("Сдвиг: радиус 3 • КД ${selected.cooldown()} • новая клетка рядом с целью", fontSize = 13.sp)
-                Text("Ульта: ${selected.ultimateCharge()} / ${snapshot.heroRules().ginseng().ultimateCaptures()} • последняя активная способность цели", fontSize = 13.sp)
-                Row {
-                    Button(enabled = normal.isSuccess, onClick = { chooseAbility(Ability.DISPLACE) }) { Text("Переместить фигуру") }
-                    Spacer(Modifier.width(8.dp))
-                    Button(enabled = ultimate.isSuccess, onClick = { chooseAbility(Ability.COPY_SPELL) }) { Text("Копировать последнее") }
-                }
-                val copy = snapshot.spells().borrowed()[selected.id()]
-                if (copy != null) {
-                    val ready = game.getAbilityAvailability(selectedPos, copy.ability(), true)
-                    Text("Копия: ${copy.ability().displayName} • одно применение", fontSize = 13.sp)
-                    Button(enabled = ready.isSuccess, onClick = {
-                        if (copy.ability() in listOf(Ability.STEAL, Ability.AMBUSH, Ability.SUMMON_YAGA, Ability.INVISIBILITY, Ability.PLANT_MINE, Ability.THUNDERSTORM, Ability.EVOLVE)) {
-                            val request = AbilityRequest(selectedPos, copy.ability(), null, null, true)
-                            clearSelection(); updateView(game.useAbility(currentPlayer, request))
-                        } else chooseAbility(copy.ability(), true)
-                    }) { Text("Использовать: ${copy.ability().displayName}") }
-                    if (!ready.isSuccess) Text(ready.message, fontSize = 12.sp, color = Color.Gray)
-                } else Text("Украденной способности нет", fontSize = 12.sp, color = Color.Gray)
-                if (selectedAbility == Ability.DISPLACE) {
-                    Text(if (displaced == null) "Выберите подсвеченную фигуру" else "Выберите свободную клетку рядом с выбранной фигурой", fontSize = 13.sp)
-                    if (displaced != null) Button(onClick = { displacementTargetId = null }) { Text("Выбрать другую цель") }
-                }
-                if (selectedAbility == Ability.COPY_SPELL) Text("Выберите героя: скопируется последняя успешно применённая им способность", fontSize = 13.sp)
+            if (hidden.isNotEmpty()) Text("В болоте: " + hidden.joinToString {
+                (if (it.color() == FigureColor.WHITE) "белый " else "чёрный ") + presentations[it.hero()].shortName
+            } + ". Выход только при срабатывании.", fontSize = 12.sp, color = Color(0xFF275D38))
+            if (moba && heroContext != null && selectedPresentation != null && !selectedPresentation.beforeInventory)
+                HeroPanel(selectedPresentation, heroContext,
+                    HeroPanelControls(game, selectedPos!!) { ability, borrowed -> chooseAbility(ability, borrowed) })
+            if (moba && selected?.isBoxed == true) Text("В коробке: защищена и не действует до конца следующего собственного хода", fontSize = 13.sp)
+            if (moba && selected?.isStunned == true) Text("Оглушён до конца следующего хода соперника источника", fontSize = 12.sp, color = Color(0xFF8A4F00))
+            if (requiresDestination) {
+                Text(if (selectedTarget == null) "Выберите подсвеченную цель" else "Выберите подсвеченную клетку назначения", fontSize = 13.sp)
+                if (selectedTarget != null) Button(onClick = { selectedTarget = null }) { Text("Выбрать другую цель") }
             }
             moveError?.let { Text(it, color = Color.Red) }
             Spacer(Modifier.height(8.dp))

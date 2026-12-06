@@ -1,0 +1,31 @@
+package org.mobachess.assets
+
+import game.heroes.HeroType
+
+data class OnlineSkillArt(val abilityId: String?, val iconPath: String?, val title: String)
+
+/** Сетевые ID сопоставляются только с артом. Правила и доступность приходят с сервера. */
+object OnlineSkillIconCatalog {
+    private val ids = mapOf(
+        "PUDGE" to listOf("HOOK", "EBISU_LUCK"), "LUMESHARD" to listOf("LASER", "TELEPORT"),
+        "BOUNTY_CROW" to listOf("BOUNTY", "STEAL"), "ARES" to listOf("SPEAR", null),
+        "ZEUS" to listOf("CHAIN_LIGHTNING", "THUNDERSTORM"), "CHRONOMLIN" to listOf("GRAPPLE", "EVOLVE"),
+        "KIKIMORA" to listOf("YARN", "CLAY_POT"), "FAUN" to listOf("CLOUD", "INVISIBILITY"),
+        "BOLOTNIK" to listOf("MUD", "AMBUSH"), "MOLEMINER" to listOf("PLANT_MINE", "DETONATE"),
+        "IZBA" to listOf(null, "SUMMON_YAGA"), "LESHY" to listOf("leshy.vine", "leshy.forest"),
+        "PHOENIX" to listOf(null, "phoenix.rebirth"), "SUPERNOVA" to listOf("supernova.pull", "supernova.shuffle"),
+        "GINSENG" to listOf("DISPLACE", "COPY_SPELL"), "STRIX" to listOf("strix.rewind", "strix.timeSkip"),
+        "SHIVA" to listOf("shiva.lotus", "shiva.rebirth"), "SUN_WUKONG" to listOf("sunwukong.shapeshift", "sunwukong.clone"),
+        "CLOWNGANGER" to listOf("BOX", "ILLUSION")
+    )
+    private val art = ids.mapValues { (id, skills) ->
+        val hero = HeroType.entries.first { it.name == id }
+        SkillIconCatalog.slots(hero).mapIndexed { index, slot ->
+            OnlineSkillArt(skills[index], slot.iconPath,
+                if (skills[index] == "EBISU_LUCK") "Испытать удачу" else slot.title)
+        }
+    }
+    fun canonical(id: String) = if (id == "SWALLOW") "EBISU_LUCK" else id
+    fun slots(heroId: String?): List<OnlineSkillArt> = art[heroId].orEmpty()
+    fun forAbility(id: String): OnlineSkillArt? = art.values.flatten().firstOrNull { it.abilityId == canonical(id) }
+}

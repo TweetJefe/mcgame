@@ -1,5 +1,4 @@
 package game.heroes.clownganger;
-import game.heroes.HeroType;
 import game.history.GameEvent;
 import game.state.*;
 import model.*;
@@ -31,10 +30,14 @@ public record ClownState(Map<Long,Illusion> illusions,long movementTurn,Long mov
         return new ClownState(next,movementTurn,movementGroup,moved);
     }
     public Map<Long,PieceState> clean(Map<Long,PieceState> pieces,long endedTurn){
+        return clean(pieces, endedTurn, piece -> false);
+    }
+    public Map<Long,PieceState> clean(Map<Long,PieceState> pieces,long endedTurn,
+            java.util.function.Predicate<PieceState> protectedFromExpiry){
         var next=new HashMap<>(pieces);
         for(var i:illusions.values()){
             var source=pieces.get(i.sourceId());var p=pieces.get(i.id());
-            if(p!=null && !p.isRemoved() && !p.isPotted() && (source==null || source.isRemoved() || i.expiresAfterTurn()<=endedTurn))next.put(p.id(),p.hidden(PieceState.Status.DISSOLVED));
+            if(p!=null && !p.isRemoved() && !p.isPotted() && !protectedFromExpiry.test(p) && (source==null || source.isRemoved() || i.expiresAfterTurn()<=endedTurn))next.put(p.id(),p.hidden(PieceState.Status.DISSOLVED));
         }
         for(var holder:new ArrayList<>(next.values()))if(holder.storedPieceId()!=null && next.get(holder.storedPieceId()).isRemoved())next.put(holder.id(),holder.withAbilityState(holder.cooldown(),holder.ultimateCharge(),null));
         return Map.copyOf(next);
@@ -42,9 +45,9 @@ public record ClownState(Map<Long,Illusion> illusions,long movementTurn,Long mov
     public static ClownState fromHistory(List<GameEvent> events,ClowngangerRules rules){
         ClownState state=empty();
         for(var e:events){
-            if(e.kind()==GameEvent.Kind.ILLUSION)state=state.create(e.targetId(),e.actorId(),e.to(),e.turn(),rules);
-            if(e.kind()==GameEvent.Kind.MOVE)state=state.move(e.actorId(),e.turn());
-            if(e.kind()==GameEvent.Kind.ILLUSION_HIT)state=state.hit(e.targetId());
+            if(e.isAbility(ClowngangerAbility.ILLUSION))state=state.create(e.targetId(),e.actorId(),e.to(),e.turn(),rules);
+            if(e.legacyKind()==GameEvent.Kind.MOVE)state=state.move(e.actorId(),e.turn());
+            if(e.legacyKind()==GameEvent.Kind.ILLUSION_HIT)state=state.hit(e.targetId());
         }
         return state;
     }

@@ -1,0 +1,18 @@
+{
+"protocol_version": 1,
+"type": "RecoveryReady",
+"request_id": "cb70bc40-ec99-453b-b4c4-0ff40fc9464e",
+"match_id": "9b96fca9-8202-4185-9a05-47639764b660",
+"payload": {
+	"ready_utc": "2026-12-01T19:09:27.423458500Z",
+	"game_setup": "final_five_demo",
+	"state_version": 17,
+	"turn_number": 7,
+	"requester_side": "BLACK",
+	"alice_side": "WHITE",
+	"bob_side": "BLACK",
+	"white_ns": 598827000000,
+	"black_ns": 596735000000
+},
+"state_version": 17
+}

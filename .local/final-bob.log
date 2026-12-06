@@ -1,0 +1,22 @@
+Calculating task graph as configuration cache cannot be reused because the set of Gradle properties has changed: the value of 'ticket' was changed, 'finalFiveCapture' and 'finalFiveUiSmoke' were added, and 'lifeTrioCapture' and 'lifeTrioUiSmoke' were removed.
+Type-safe project accessors is an incubating feature.
+> Task :client-libgdx:kmpPartiallyResolvedDependenciesChecker
+> Task :engine:processResources NO-SOURCE
+> Task :client-libgdx:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :engine:compileJava UP-TO-DATE
+> Task :engine:classes UP-TO-DATE
+> Task :client-libgdx:jvmProcessResources UP-TO-DATE
+> Task :client-libgdx:processJvmMainResources SKIPPED
+> Task :engine:jar UP-TO-DATE
+> Task :client-libgdx:compileKotlinJvm UP-TO-DATE
+> Task :client-libgdx:compileJvmMainJava NO-SOURCE
+> Task :client-libgdx:jvmMainClasses UP-TO-DATE
+
+> Task :client-libgdx:run
+ONLINE_HEROES_UI_SMOKE_START: ticket=bob-local
+FINAL_FIVE_UI_SMOKE_PASSED: ten native abilities plus borrowed shapeshift, two-stage selection, projection privacy, time skip, reconnect without replay; viewer=WHITE; version=36; visuals=18
+ONLINE_UI_SMOKE_CAPTURE: C:/Users/Aleksandr/IdeaProjects/Moba Chess/.local/final-bob.png; version=36; turn=15; viewer=WHITE
+
+BUILD SUCCESSFUL in 31s
+6 actionable tasks: 2 executed, 4 up-to-date
+Configuration cache entry stored.

@@ -1,10 +1,13 @@
 package game.persistence;
 
+import game.heroes.pudge.PudgeAbility;
+
+import game.moves.Success;
+import game.moves.TurnRejection;
 import game.core.Game;
-import game.heroes.Ability;
+import game.heroes.Abilities;
 import game.heroes.HeroType;
 import game.heroes.pudge.PudgeRules;
-import game.moves.MoveResult;
 import game.moves.Promotion;
 import game.scenarios.PudgeScenario;
 import game.state.CastlingRights;
@@ -39,9 +42,9 @@ public class GameSaveFileTest {
         Game restored = Game.fromSnapshot(GameSaveFile.decode(bytes), () -> 0L);
         assertArrayEquals(bytes, GameSaveFile.encode(restored.getSnapshot())); return restored;
     }
-    private void move(Game game, String from, String to) { assertEquals(MoveResult.SUCCESS, game.moveFigure(game.getCurrentPlayer(), pos(from), pos(to))); }
-    private void ability(Game game, String from, String to, Ability ability) { assertEquals(MoveResult.SUCCESS, game.useAbility(game.getCurrentPlayer(), pos(from), pos(to), ability)); }
-    private void end(Game game) { assertEquals(MoveResult.SUCCESS, game.endTurn(game.getCurrentPlayer())); }
+    private void move(Game game, String from, String to) { assertEquals(Success.SUCCESS, game.moveFigure(game.getCurrentPlayer(), pos(from), pos(to))); }
+    private void ability(Game game, String from, String to, Abilities ability) { assertEquals(Success.SUCCESS, game.useAbility(game.getCurrentPlayer(), pos(from), pos(to), ability)); }
+    private void end(Game game) { assertEquals(Success.SUCCESS, game.endTurn(game.getCurrentPlayer())); }
     private Map<Position, Figure> board(String whiteKing, String blackKing) {
         Field factory = new Field(8); var board = new HashMap<Position, Figure>();
         for (int row = 0; row < 8; row++) for (int col = 0; col < 8; col++) {
@@ -68,22 +71,22 @@ public class GameSaveFileTest {
     }
     @Test public void skillOnlySaveKeepsItsBudgetAndStillRequiresNormalMovement() throws Exception {
         Game game = scenario(PudgeScenario.COUNTER_CAPTURE); long ally = game.getPieceState(pos("d3")).id();
-        ability(game, "e2", "d3", Ability.SWALLOW); Game restored = roundtrip(game);
+        ability(game, "e2", "d3", PudgeAbility.SWALLOW); Game restored = roundtrip(game);
         assertEquals(PieceState.Status.SWALLOWED, restored.getPieceState(ally).status());
-        assertEquals(MoveResult.MOVE_REQUIRED, restored.endTurn(restored.getCurrentPlayer()));
-        assertEquals(MoveResult.ABILITY_ALREADY_USED, restored.useAbility(restored.getCurrentPlayer(), pos("e2"), pos("f8"), Ability.HOOK));
+        assertEquals(TurnRejection.MOVE_REQUIRED, restored.endTurn(restored.getCurrentPlayer()));
+        assertEquals(TurnRejection.ABILITY_ALREADY_USED, restored.useAbility(restored.getCurrentPlayer(), pos("e2"), pos("f8"), PudgeAbility.HOOK));
         move(restored, "e2", "f2"); end(restored);
         assertFalse(game.getTurnState().moveUsed()); // Restored player/Game are independent.
     }
     @Test public void moveOnlySaveDoesNotGrantASecondMovement() throws Exception {
         Game game = scenario(PudgeScenario.DIAGONAL_HOOK); move(game, "e2", "d2"); Game restored = roundtrip(game);
-        assertEquals(MoveResult.MOVE_ALREADY_USED, restored.moveFigure(restored.getCurrentPlayer(), pos("d2"), pos("d3")));
+        assertEquals(TurnRejection.MOVE_ALREADY_USED, restored.moveFigure(restored.getCurrentPlayer(), pos("d2"), pos("d3")));
         assertFalse(restored.getTurnState().abilityUsed()); end(restored);
     }
     @Test public void loadedPudgesReactionAfterLoadingPreservesAllyIdAndBothCaptureLists() throws Exception {
         Game game = scenario(PudgeScenario.COUNTER_CAPTURE);
         long ally = game.getPieceState(pos("d3")).id(), pudge = game.getPieceState(pos("e2")).id();
-        ability(game, "e2", "d3", Ability.SWALLOW); move(game, "e2", "f2"); end(game);
+        ability(game, "e2", "d3", PudgeAbility.SWALLOW); move(game, "e2", "f2"); end(game);
         Game restored = roundtrip(game); move(restored, "f8", "f2");
         assertEquals(ally, restored.getPieceState(pos("f2")).id()); assertEquals(PieceState.Status.CAPTURED, restored.getPieceState(pudge).status());
         assertEquals(1, restored.getWhitePlayer().getAttackedFigures().size()); assertEquals(1, restored.getBlackPlayer().getAttackedFigures().size());
@@ -93,10 +96,10 @@ public class GameSaveFileTest {
         var board = board("a1", "h8"); put(board, Rook.class, WHITE, "e2"); put(board, Rook.class, WHITE, "g2");
         put(board, Pawn.class, WHITE, "g3"); put(board, Rook.class, BLACK, "f8");
         Game game = Game.fromMobaPosition(new GamePosition(board, WHITE, CastlingRights.none(), null, 0),
-                Map.of(pos("e2"), HeroType.PUDGE_ROOK, pos("g2"), HeroType.PUDGE_ROOK), PudgeRules.sandbox(), () -> 0L);
+                Map.of(pos("e2"), HeroType.PUDGE, pos("g2"), HeroType.PUDGE), PudgeRules.sandbox(), () -> 0L);
         long inner = game.getPieceState(pos("g2")).id(), pawn = game.getPieceState(pos("g3")).id();
-        ability(game, "g2", "g3", Ability.SWALLOW); move(game, "e2", "f2"); end(game);
-        move(game, "h8", "h7"); end(game); ability(game, "f2", "g2", Ability.SWALLOW); move(game, "f2", "f3"); end(game);
+        ability(game, "g2", "g3", PudgeAbility.SWALLOW); move(game, "e2", "f2"); end(game);
+        move(game, "h8", "h7"); end(game); ability(game, "f2", "g2", PudgeAbility.SWALLOW); move(game, "f2", "f3"); end(game);
         Game restored = roundtrip(game); move(restored, "f8", "f3");
         assertEquals(inner, restored.getPieceState(pos("f3")).id()); assertEquals(Long.valueOf(pawn), restored.getPieceState(inner).storedPieceId());
         roundtrip(restored);
@@ -104,16 +107,16 @@ public class GameSaveFileTest {
     @Test public void readyUltimateAndItsCaptureChargeArePreserved() throws Exception {
         Game game = scenario(PudgeScenario.ULTIMATE_CHARGE); move(game, "e2", "e3"); end(game); move(game, "h8", "g8"); end(game); move(game, "e3", "f3");
         Game restored = roundtrip(game); assertEquals(2, restored.getPieceState(pos("f3")).ultimateCharge());
-        ability(restored, "f3", "g4", Ability.SWALLOW); roundtrip(restored);
+        ability(restored, "f3", "g4", PudgeAbility.SWALLOW); roundtrip(restored);
     }
     @Test public void indirectCheckBeforeEndTurnIsAValidSavedMobaPosition() throws Exception {
-        Game game = scenario(PudgeScenario.INDIRECT_CHECK); ability(game, "b2", "e2", Ability.HOOK);
+        Game game = scenario(PudgeScenario.INDIRECT_CHECK); ability(game, "b2", "e2", PudgeAbility.HOOK);
         Game restored = roundtrip(game); assertEquals(WHITE, restored.getCurrentPlayer().color());
         move(restored, "b2", "b3"); roundtrip(restored); end(restored); assertTrue(restored.isInCheck()); roundtrip(restored);
     }
     @Test public void mobaDoublePawnMoveKeepsEnPassantBeforeAndAfterHandingOverTheTurn() throws Exception {
         Game initial = new Game(8, () -> 0L);
-        Game game = Game.fromMobaPosition(initial.getPosition(), Map.of(pos("a1"), HeroType.PUDGE_ROOK), PudgeRules.prototype(), () -> 0L);
+        Game game = Game.fromMobaPosition(initial.getPosition(), Map.of(pos("a1"), HeroType.PUDGE), PudgeRules.prototype(), () -> 0L);
         move(game, "e2", "e4"); assertEquals(pos("e3"), roundtrip(game).getEnPassantTarget());
         end(game); assertEquals(pos("e3"), roundtrip(game).getEnPassantTarget());
     }
@@ -127,16 +130,16 @@ public class GameSaveFileTest {
         board = board("h1", "h8"); put(board, Pawn.class, WHITE, "a7");
         game = Game.fromPosition(new GamePosition(board, WHITE, CastlingRights.none(), null, 0), () -> 0L);
         long id = game.getPieceState(pos("a7")).id();
-        assertEquals(MoveResult.SUCCESS, game.moveFigure(game.getCurrentPlayer(), pos("a7"), pos("a8"), Promotion.QUEEN));
+        assertEquals(Success.SUCCESS, game.moveFigure(game.getCurrentPlayer(), pos("a7"), pos("a8"), Promotion.QUEEN));
         assertEquals(id, roundtrip(game).getPieceState(pos("a8")).id());
     }
     @Test public void repetitionCountersAndDrawOfferPersistAndBothPlayersHistoriesAreRestored() throws Exception {
         Game game = new Game(8, () -> 0L);
         move(game, "g1", "f3"); move(game, "g8", "f6"); move(game, "f3", "g1"); move(game, "f6", "g8");
-        assertEquals(MoveResult.SUCCESS, game.offerDraw(game.getWhitePlayer()));
+        assertEquals(Success.SUCCESS, game.offerDraw(game.getWhitePlayer()));
         Game restored = roundtrip(game); assertSame(restored.getWhitePlayer(), restored.getDrawOffer()); assertEquals(2, restored.getRepetitionCount());
         assertEquals(2, restored.getWhitePlayer().getMadeMoves().size()); assertEquals(2, restored.getBlackPlayer().getMadeMoves().size());
-        assertEquals(MoveResult.SUCCESS, restored.acceptDraw(restored.getBlackPlayer())); roundtrip(restored);
+        assertEquals(Success.SUCCESS, restored.acceptDraw(restored.getBlackPlayer())); roundtrip(restored);
     }
     @Test public void localClockRestorationPausesOfflineTimeAndRetainsSubsecondAccuracy() throws Exception {
         AtomicLong now = new AtomicLong(); Game game = PudgeScenario.ULTIMATE_CHARGE.createGame(now::get); game.startClock(60);
@@ -148,9 +151,9 @@ public class GameSaveFileTest {
     }
     @Test public void finishedGameRemainsFinishedAndItsClockStaysStoppedAfterLoading() throws Exception {
         Game game = scenario(PudgeScenario.DIAGONAL_HOOK); game.startClock(10);
-        assertEquals(MoveResult.SUCCESS, game.resign(game.getWhitePlayer())); Game restored = roundtrip(game);
+        assertEquals(Success.SUCCESS, game.resign(game.getWhitePlayer())); Game restored = roundtrip(game);
         assertFalse(restored.getClockSnapshot().running()); assertEquals(Termination.RESIGNATION, restored.getOutcome().reason());
-        assertEquals(MoveResult.GAME_OVER, restored.moveFigure(restored.getWhitePlayer(), pos("e2"), pos("e3")));
+        assertEquals(TurnRejection.GAME_OVER, restored.moveFigure(restored.getWhitePlayer(), pos("e2"), pos("e3")));
     }
     @Test public void unicodeFileNamesAndReplacementOfAnExistingSaveWork() throws Exception {
         var path = temporary.newFolder("Сохранения").toPath().resolve("Пудж.moba.xml");
@@ -163,7 +166,7 @@ public class GameSaveFileTest {
         Game game = scenario(PudgeScenario.COUNTER_CAPTURE);
         rejects(game, doc -> first(doc, "pieces").appendChild(first(doc, "piece").cloneNode(true)));
         rejects(game, doc -> ((Element) doc.getElementsByTagName("piece").item(1)).setAttribute("square", first(doc, "piece").getAttribute("square")));
-        ability(game, "e2", "d3", Ability.SWALLOW);
+        ability(game, "e2", "d3", PudgeAbility.SWALLOW);
         rejects(game, doc -> {
             NodeList list = doc.getElementsByTagName("piece");
             for (int i = 0; i < list.getLength(); i++) if (((Element) list.item(i)).hasAttribute("storedPieceId"))
@@ -200,8 +203,8 @@ public class GameSaveFileTest {
     @Test public void orphanSharedAndCyclicPassengersAreRejected() throws Exception {
         var board = board("a1", "h8"); put(board, Rook.class, WHITE, "e2"); put(board, Rook.class, WHITE, "g2"); put(board, Pawn.class, WHITE, "g3");
         Game game = Game.fromMobaPosition(new GamePosition(board, WHITE, CastlingRights.none(), null, 0),
-                Map.of(pos("e2"), HeroType.PUDGE_ROOK, pos("g2"), HeroType.PUDGE_ROOK), PudgeRules.sandbox(), () -> 0L);
-        ability(game, "g2", "g3", Ability.SWALLOW);
+                Map.of(pos("e2"), HeroType.PUDGE, pos("g2"), HeroType.PUDGE), PudgeRules.sandbox(), () -> 0L);
+        ability(game, "g2", "g3", PudgeAbility.SWALLOW);
         long pawn = game.getPieceState(pos("g2")).storedPieceId();
         rejects(game, doc -> {
             NodeList list = doc.getElementsByTagName("piece");

@@ -1,38 +1,58 @@
 # Структура проекта
 
-Структура обновлена 19 октября 2026 года при добавлении Ares. Java-движок находится в `composeApp/src/jvmMain/java`, Compose-интерфейс — в `composeApp/src/jvmMain/kotlin/org/chess`.
+Структура обновлена 24 октября 2026 года после подключения модулей специальных механик. Java-движок находится в `composeApp/src/jvmMain/java`, Compose-интерфейс — в `composeApp/src/jvmMain/kotlin/org/chess`.
 
 ## Пакеты движка
 
 | Пакет | Назначение и классы |
 | --- | --- |
 | `game.core` | Управление партией: `Game`, `Player`; внутренние `ActionEngine` и `ChessClock`; проверка полного состояния `SnapshotValidator` |
-| `game.draft` | Подготовка матча: `Draft`, `DraftRules`, `DraftPhase`, `DraftActionResult`, `HeroCatalog`, `HeroPick`, `DraftEvent`, `DraftSnapshot`, `DraftValidator` |
+| `game.mechanics` | Типизированные состояния и операции, `MechanicDefinition<S>`, реестр, фазы и изолированная `MechanicSession`; [контракт механик](MECHANICS.md) |
+| `game.mechanics.compat` | Изолированные правила совместимости прежних механик: связанный набор модулей, журнал и проверка наложенной слепоты |
+| `game.draft` | Подготовка матча: `Draft`, `DraftRules`, `DraftPhase`, `DraftActionResult`, `HeroCatalog`, `DraftCatalog`, `HeroPick`, `DraftEvent`, `DraftSnapshot`, `DraftValidator` |
 | `game.summoning` | Создание и превращение фигур: `SummonState`, `SummonRecord`, `SummonResolver`, `SummonValidator`; случайный выбор без изменения живого состояния в preview |
 | `game.state` | Неизменяемые данные: `GameSnapshot`, `GamePosition`, `PieceState`, `TurnState`, `GameMode`, `GameOutcome`, `Termination`, `CastlingRights`, `ClockSnapshot`, `ItemSlot`, `SquareColor` |
-| `game.moves` | Запросы/результаты перемещений: `AvailableMoves`, `MoveResult`, `MoveKind`, `Promotion`; описание подготовленного взятия `Capture` |
-| `game.history` | История: `MadeMove`, `GameEvent` |
-| `game.heroes` | Общие типы `Ability`, `HeroType`, конфигурация `HeroRules`; выбор реализации `HeroAbilities`; неизменяемое предложение изменений `HeroEffect` |
-| `game.heroes.pudge` | Параметры `PudgeRules` и реализация `PudgeAbilities`: хук, проглатывание, заряд и ответные взятия |
-| `game.heroes.lumeshard` | `LumeshardRules` и `LumeshardAbilities`: лазер, ослепление, телепорт и заряд |
-| `game.heroes.bountycrow` | `BountyCrowRules`, `BountyCrowAbilities`: метка, заряд и кража |
-| `game.heroes.bolotnik` | `BolotnikRules`, `BolotnikAbilities`: грязь, укрытие и заряд |
+| `game.moves` | Запросы/результаты действий: `AvailableMoves`, интерфейсы `MoveResult` и `Rejection`, успех `Success`, тематические `*Rejection`; `MoveKind`, `Promotion`; описание подготовленного взятия `Capture` |
+| `game.history` | История: `MadeMove`, `GameEvent` с общей категорией `ABILITY_USED`, отдельной способностью и политикой `AbilityEventTarget` |
+| `game.heroes` | Контракты `Hero` и `Abilities`, шаблон `AbstractHero`, описания `HeroDefinition<R>` и их список `HeroDefinitions`, неизменяемый `HeroRegistry`, `HeroActionContext`, каналы `AbilityUse` и стоимость `AbilityCost`, правила целей `HeroTargeting`; типизированный контейнер `HeroRules`, явный `HeroRulesCodec<R>` и `HeroEffect`; единый вход `Hero.preview(context, request)` |
+| `game.heroes.pudge` | `PudgeAbility`, `PudgeRules`, `PudgeDefinition`, `PudgeRulesCodec` и `PudgeHero`: хук, проглатывание, заряд, болото, реакция на гибель и журнал |
+| `game.heroes.lumeshard` | `LumeshardRules` и `LumeshardHero`: лазер, ослепление, телепорт и заряд |
+| `game.heroes.bountycrow` | `BountyCrowRules`, `BountyCrowHero`: метка, заряд и кража |
+| `game.heroes.bolotnik` | `BolotnikRules`, `BolotnikHero`: грязь, укрытие и заряд |
 | `game.terrain` | `MudCell`, `TerrainState`, `TerrainResolver`, `TerrainValidator`: клетки болота, срабатывания и проверка скрытых героев |
 | `game.economy` | `GoldRules`, `EconomyState`, `BountyMark`, `GoldChange`, `GoldEngine`, `EconomyValidator`: цены, кошельки, метки и финансовая история |
 | `rules.moba` | `AttackRules`, `TerrainGeometry`: ослепление и вражеское болото в обычных атаках/перемещениях |
-| `game.persistence` | `GameSaveFile`: XML, ограничения чтения, подготовка файла и замена назначения |
+| `game.persistence` | `GameSaveFile`, кодек событий `GameEventXml` и общий обход кодеков параметров `HeroRulesXml`: XML, ограничения чтения, подготовка файла и замена назначения |
 | `game.scenarios` | `TrainingScenario`, `PudgeScenario`, `LumeshardScenario`, `BountyCrowScenario`, `BolotnikScenario`: учебные позиции и подсказки |
 | `model`, `model.figures` | Геометрия доски, координаты и обычные шахматные фигуры; расположение сохранено |
 | `rules.standard` | Легальность шахматных перемещений, структура позиции, материал |
 | `rules.field_filling` | Начальные расстановки; активна 8×8, остальные размеры остаются заглушками |
 
+## Описания и параметры героев
+
+`HeroType` хранит только ID. `HeroDefinition<R>` предоставляет название, набор допустимых
+начальных фигур, тип и стандартные значения правил, кодек и фабрику поведения.
+`HeroDefinitions` — единственное место явной регистрации описаний, доступное без создания
+стратегий. `HeroRules.defaults()` собирает типизированный неизменяемый контейнер;
+`with(definition, parameters)` создаёт новое переопределение для партии.
+Локальные кодеки читают и пишут прежние XML-секции через `HeroRulesXml`.
+Инструкция: [HOW_CREATE_HEROES.md](../.codex/HOW_CREATE_HEROES.md).
+
+## История способностей
+
+`GameEvent.Kind.ABILITY_USED` отделён от `Abilities ability`; состояние восстанавливается
+по каноническому экземпляру способности. Кодек `GameEventXml` сохраняет старые имена
+из XML 1–14 и поддерживает новые ID через общую запись XML 15. Для новых способностей
+общий enum событий не расширяется. Форма ID цели задаётся в enum способности через
+`eventTarget()`, а не перечнем имён в `SnapshotValidator`.
+
 ## Как проходит действие
 
 `ChessBoard` вызывает публичную команду `game.core.Game`. `Game` проверяет очередь и лимиты действий. Внутренний `ActionEngine` готовит результат на отдельных копиях данных.
 
-Для способности `HeroAbilities` выбирает реализацию по `HeroType`. `PudgeAbilities` рассчитывает геометрию, стоимость и изменения состояний, возвращая `HeroEffect`. При обычном взятии тот же слой определяет заряд и пассивную реакцию героя.
+`Game` создаёт реестр стратегий для правил партии. `ActionEngine` получает `Hero` по `HeroType`, использует его правила целей и рассчитывает `HeroEffect`. Все 16 идентичностей подключены собственными стратегиями на базе `AbstractHero`. Общая очередь `CaptureReactions` вызывает `Hero.onCaptured`, обрабатывая цепочки ответных взятий. Результат миграции и совместимость: [HERO_MIGRATION.md](HERO_MIGRATION.md).
 
-`HeroEffect` содержит неизменяемые изменения фигур и список взятий. Он не меняет живую `Game`, очки, часы или историю. `ActionEngine` применяет предложение к временной доске, обновляет специальные права и проверяет короля. Только успешный результат публикуется через `Game` вместе с очками, бюджетом и событиями.
+`HeroEffect` содержит неизменяемые изменения фигур, список взятий и типизированные операции механик. Он не меняет живую `Game`, очки, часы или историю. `ActionEngine` применяет предложение к временной доске, обновляет специальные права и проверяет короля. Только успешный результат публикуется через `Game` вместе с очками, бюджетом и событиями.
 
 ## Доступ и границы
 
@@ -40,11 +60,11 @@
 - `ActionEngine` и `ChessClock` не стали публичными при переносе.
 - `PieceState` предоставляет публичные операции, возвращающие новый неизменяемый объект: размещение, скрытие, изменение заряда. Они нужны ядру и реализациям героев, но не изменяют исходную фигуру.
 - `SnapshotValidator.validate` публичен и не изменяет игру. Проверка остаётся в ядре: восстановление из памяти не зависит от XML. `GameSaveFile` обращается к ядру, а ядро не вызывает файловый слой.
-- `HeroAbilities` содержит текущую диспетчеризацию; параметры героев объединены в `HeroRules`, содержащий независимые `PudgeRules`, `LumeshardRules`, `BountyCrowRules`, `BolotnikRules` и `GoldRules`, а также `IzbaRules`, `GinsengRules`, `FaunRules` и `AresRules`.
+- Способности доступны через `HeroRegistry` и `Hero.preview(context, request)`. Статические фасады и detached-перегрузки удалены. Параметры героев объединены в `HeroRules`.
 
 ## Куда добавлять изменения
 
-Нового героя размещать в `game.heroes.<имя>` рядом с его параметрами. Подключить его в `HeroType`, `Ability` и `HeroAbilities`, затем согласовать конфигурацию, состояние, отображение и формат сохранений. Бюджеты хода, часы и финальная проверка короля остаются ответственностью ядра.
+Героя размещать в `game.heroes.<имя>` рядом с параметрами, описанием, кодеком и политикой состояния. Реализовать через `Hero` / `AbstractHero`, добавить его ID в `HeroType` и описание в `HeroDefinitions`. `HeroRegistry.fromRules` создаёт стратегии через фабрики описаний; добавлять в него ветку нового героя не требуется. Все существующие стратегии перенесены на этот шаблон; подключение нового героя проходит через описание, реестр и отображение без изменений ядра. Исторические XML и взаимодействия прежних состояний сохраняются адаптерами совместимости. Бюджеты хода, часы и финальная проверка короля остаются ответственностью ядра.
 
 Новый способ сохранения относится к `persistence`; учебная расстановка — к `scenarios`; данные партии — к `state`. Поле и шахматная геометрия остаются в `model`/`rules`.
 
@@ -56,7 +76,13 @@ Java-тесты повторяют основные границы: `game.core`,
 
 В `composeApp/src/jvmTest/resources/saves/v1` находятся четыре XML-файла, записанные прежним движком до переноса. `LegacySaveCompatibilityTest` проверяет точное сохранение данных при повторной записи и продолжение партии. Формат XML версии 1 использует значения и ID, поэтому перенос Java-пакетов не требует миграции этих файлов.
 
-Проверка: `:composeApp:jvmTest`, всего **591 тестов**. Git не изменяется по указанию пользователя.
+Проверка после подключения Пуджа и разделения способностей 20 октября 2026 года:
+`bash gradlew :composeApp:jvmTest`, всего **620 тестов**, без падений и пропусков.
+Способности находятся в enum героев: [ABILITIES.md](ABILITIES.md). Исходная точка из 610 тестов:
+[BUILD_BASELINE.md](BUILD_BASELINE.md). Текущий этап: [HERO_MIGRATION.md](HERO_MIGRATION.md).
+После выделения описаний и параметров: **630 тестов** (588 Java + 42 UI).
+Сравнение до/после: 1371 запись сценариев Пуджа и 15 конфигураций правил совпали,
+включая XML-сохранения. Git-коммиты и индекс не изменяются.
 
 ## Подготовка матча
 
@@ -68,19 +94,19 @@ Java-тесты повторяют основные границы: `game.core`,
 
 ## Ginseng и копии способностей
 
-`game.heroes.ginseng` содержит `GinsengRules`, `GinsengAbilities`, `BorrowedEffects`, `BorrowedAbility`, `SpellState`, `SpellValidator`. Сдвиг и копирование отделены от общей обработки реакции, болота, золота и призыва. `BorrowedEffects` переиспользует исходные способности через представление исполнителя, сохраняя реальную идентичность слона и его собственные ресурсы.
+`game.heroes.ginseng` содержит `GinsengRules`, `GinsengHero`, `BorrowedAbility`, `SpellState`, `SpellValidator`. Сдвиг и копирование отделены от общей обработки реакции, болота, золота и призыва. Игровой путь вызывает владельца способности из реестра с настоящим состоянием исполнителя и сохраняет его собственные ресурсы.
 
 `game.heroes.AbilityRequest` передаёт исполнителя, способность, цель, отдельную клетку назначения и признак использования копии. `GameSnapshot.spells` и `ActionEngine.Context.spells` хранят неизменяемую память успешных активаций и копий. Источник истины при восстановлении — метаданные `GameEvent`; XML 7 сохраняет их и `GinsengRules`. Подсветка, команды и поиск доступного составного хода проверяют оба канала: собственные способности и сохранённую копию. Подробнее: [GINSENG.md](GINSENG.md).
 
 ## Faun и видимость
 
-`game.heroes.faun` содержит `FaunRules`, `FaunAbilities`, `Cloud`, `Invisibility`, `FaunState`, `FaunValidator`, `FaunView`. Тучи и невидимость отделены от `TerrainState`: они не заменяют болото и не удаляют физическую фигуру с поля. `FaunState` передаётся в контексте подготовки действий и полном снимке; после принятого взятия/активации обновляется вместе с остальными эффектами.
+`game.heroes.faun` содержит `FaunRules`, `FaunHero`, `Cloud`, `Invisibility`, `FaunState`, `FaunValidator`, `FaunView`. Тучи и невидимость отделены от `TerrainState`: они не заменяют болото и не удаляют физическую фигуру с поля. `FaunState` передаётся в контексте подготовки действий и полном снимке; после принятого взятия/активации обновляется вместе с остальными эффектами.
 
 `FaunView` строит локальное представление активной стороны, подсказки по видимой доске и сообщения без текущих скрытых координат. Проверка реальной команды и шаха остаётся в ядре на полной доске. XML 8 хранит правила, а текущее состояние эффектов восстанавливается по событиям. Подробнее: [FAUN.md](FAUN.md).
 
 ## Ares, стан и общие ответные взятия
 
-`game.heroes.ares` содержит `AresRules`, `AresAbilities`, `AresValidator`. Стан привязан к ID через `PieceState.stunnedThroughTurn`; общие неизменяемые операции его сохраняют. `AttackRules` исключает оглушённых атакующих и готовит восстановление атак к концу срока. `ActionEngine` проверяет движение, активные способности, рокировку и возможность безопасно завершить ход после истечения.
+`game.heroes.ares` содержит `AresRules`, `AresHero`, `AresValidator`. Стан привязан к ID через `PieceState.stunnedThroughTurn`; общие неизменяемые операции его сохраняют. `AttackRules` исключает оглушённых атакующих и готовит восстановление атак к концу срока. `ActionEngine` проверяет движение, активные способности, рокировку и возможность безопасно завершить ход после истечения.
 
 `game.heroes.CaptureReactions` обрабатывает очередь гибелей и ответных взятий: выход союзника из держателя, месть Ares, дальнейшие реакции погибшего убийцы. `Capture.Cause.ARES` отделяет месть от проглоченного союзника и болота. Все новые взятия проходят существующие слои призыва и экономики. Прежний отдельный помощник Пуджа сохранён для совместимости; игровой диспетчер использует общую очередь.
 
@@ -94,13 +120,13 @@ XML 9 хранит настройки, срок стана и события; к
 
 ## Moleminer и мины
 
-`game.heroes.moleminer` хранит параметры, способности, `MineState`, обработчик входа и проверку журнала. `game.core.EffectResolver` согласует цепочки мин, грязи, взрыва и призыва. Позиции каждой удалённой гибели остаются в очереди `CaptureReactions`. Минное состояние передаётся через `GameSnapshot` и `ActionEngine.Context`.
+`game.heroes.moleminer` хранит параметры, способности, `MineState`, обработчик входа и проверку журнала. `MechanicSession` согласует цепочки мин, грязи, взрыва и призыва через зарегистрированные шаги. Позиции каждой удалённой гибели остаются в очереди `CaptureReactions`. Минное состояние передаётся через `GameSnapshot` и `ActionEngine.Context`.
 
 Самоподрыв и союзные потери имеют статус `DESTROYED`, в отличие от взятия `CAPTURED`, исчезновения пустышки `DISSOLVED` и замены без реакций `REPLACED`. Правила, XML 11 и каталог 7: [MOLEMINER.md](MOLEMINER.md).
 
 ## Zeus и состояние молнии
 
-`game.heroes.zeus` содержит `ZeusRules`, `ZeusAbilities`, `LightningState` и `LightningValidator`. `LightningState` передаётся через снимок и контекст действия. Источники индексируются по ID, поэтому скопированные молнии Ginseng независимы. Убийства проходят общий механизм наград и реакций. История восстанавливает заряды в XML 12, новые драфты используют каталог 8. Подробности: [ZEUS.md](ZEUS.md).
+`game.heroes.zeus` содержит `ZeusRules`, `ZeusHero`, `LightningState` и `LightningValidator`. `LightningState` передаётся через снимок и контекст действия. Источники индексируются по ID, поэтому скопированные молнии Ginseng независимы. Убийства проходят общий механизм наград и реакций. История восстанавливает заряды в XML 12, новые драфты используют каталог 8. Подробности: [ZEUS.md](ZEUS.md).
 
 ## Chronomlin и история форм
 
@@ -109,3 +135,69 @@ XML 9 хранит настройки, срок стана и события; к
 ## Kikimora и постоянное препятствие
 
 Пакет `game.heroes.kikimora` содержит правила пряжи, точный луч второй цели, превращение и проверку журнала. `PieceState.potted` сохраняется всеми неизменяемыми операциями: исходный тип и ID остаются, а ядро, атаки и отображение учитывают препятствие. Все механизмы захвата/массовой гибели и принудительных перемещений проверяют горшок. Общая сверка стана обрабатывает `STUN` и `YARN_STUN` с разными сроками. XML 14 и каталог 10: [KIKIMORA.md](KIKIMORA.md).
+
+После перехода истории на общее событие 24 октября 2026 года: **639 тестов**
+(597 Java + 42 UI), без падений и пропусков. Сквозная проверка охватывает применение
+новой зарегистрированной способности, запись XML 15, загрузку и продолжение партии.
+
+## Модули специальных механик
+
+Состояния `HeroActionContext`, `ActionEngine.Context`, `GameSnapshot` и `Game`
+объединены в `MechanicStates`. `HeroDefinition.mechanics()` подключает модули,
+а реестр собирает их зависимости. `HeroEffect.operations` передаёт данные
+типизированным обработчикам. Порядок задают фазы и зависимости шагов.
+Специальные состояния, события и кодеки не требуют новой ветки в ядре.
+
+`Game` готовит журнал до публикации; фазы истории не изменяют игровые состояния.
+Ответные реакции получают полный контекст механик. Новые данные используют XML 16,
+прежние события и секции сохраняют совместимое представление.
+Контракт и точки расширения: [MECHANICS.md](MECHANICS.md).
+
+Проверка после подключения модулей: 650 тестов (608 Java + 42 UI), без падений
+и пропусков. Совпали 1371 запись сравнения Пуджа и 15 конфигураций правил с исходной
+версией, включая полные XML и повторную загрузку.
+
+## Каталог и представления
+
+`game.heroes.DraftProfile` задаёт участие и порядок. `game.draft.DraftCatalog`
+сохраняет набор описаний в `DraftSnapshot`; `LegacyHeroCatalog` обслуживает версии 1–10.
+Новым драфтам соответствует явный состав в XML 17.
+
+`org.chess.heroes` содержит `HeroPresentation`, строгий UI-реестр и общую
+`HeroPanel`. Подпакеты героев содержат локальные представления; `ChessBoard`
+и `DraftScreen` используют общий контракт. Java-слой не зависит от Compose.
+Контракт и регистрация: [HERO_PRESENTATION.md](HERO_PRESENTATION.md).
+
+## Инициализация состояния героя
+
+`HeroDefinition.statePolicy()` связывает локальную `HeroStatePolicy<R>` с параметрами
+партии. Политика проверяет текущую форму, специальные поля и пределы ресурсов;
+`supportedBodies` отдельно определяет начальное назначение. `HeroPieceFactory`
+вызывает инициализацию с базовым состоянием и `PieceCreationContext` и проверяет
+результат через явный реестр. `PieceState` проверяет общие структурные инварианты.
+`ActionEngine`, публикация в `Game` и `SnapshotValidator` проверяют специфическое
+состояние через тот же контракт. Обновление существующей фигуры не переинициализирует героя.
+
+## Sun Wukong
+
+`game.heroes.sunwukong` содержит локальную стратегию, конфигурацию, политику состояния, механику временных форм и происхождения копий с явным кодеком и проверкой истории. `org.chess.heroes.sunwukong` содержит отображение оригинала и копий. Общая метаинформация `PieceBodyChange` используется проверкой истории форм; происхождение передаётся через `MechanicDefinition.initialHero`. Регистрация ограничена `HeroDefinitions` и `HeroPresentations`. Правила: [SUN_WUKONG.md](SUN_WUKONG.md).
+
+## Общая история шахматных форм
+
+`game.mechanics.PieceBodyHistory` хранит неизменяемые переходы формы по ID и номеру события. `game.heroes.chronomlin.ChronomlinFormMechanic` объявляет метаданные существующей эволюции; временные превращения объявляет собственный модуль Wukong. Проверки Wukong, Chronomlin и иллюзий используют одну реконструкцию. Формат XML остаётся прежним.
+
+## Strix, очередь и прошлые координаты
+
+`game.heroes.strix` содержит локальный контракт героя и проверку возврата. `game.history.PositionHistoryMechanic` предоставляет общие кадры начала ходов. `game.turns.TurnFlowMechanic` предоставляет запрос пропуска, а `game.core.TurnFlowEngine` — атомарную подготовку перехода. Отображение находится в `org.chess.heroes.strix`. Общие классы не содержат имени или ID способностей нового героя. Правила и XML 19: [STRIX.md](STRIX.md).
+
+## Phoenix / Supernova и история личности
+
+Локальные пакеты `game.heroes.phoenix` и `game.heroes.supernova` содержат поведение, состояние и события. `model.figures` добавляет независимые тела Egg / Archbishop. В `game.mechanics` находятся общие `PieceHeroChange` и `PieceHeroHistory`. Представления — в одноимённых Kotlin-пакетах. Подробнее: [COMMON_BODY_EXTENSIONS.md](COMMON_BODY_EXTENSIONS.md).
+
+## Leshy
+
+`game.heroes.leshy` содержит локальный контракт и механику, `org.chess.heroes.leshy` — представление. Общие `PieceRestriction` / `PieceRestrictions` находятся в `game.mechanics`, без зависимости от героя. Описание: [LESHY.md](LESHY.md), API: [EFFECT_RESTRICTIONS.md](EFFECT_RESTRICTIONS.md).
+
+## Shiva, новые жизни и обнаружение
+
+`game.heroes.shiva` и `org.chess.heroes.shiva` содержат героя и представление. `game.creation` предоставляет происхождение новых ID, эволюцию и проверку истории; `game.visibility` — общий API обнаружения. Тело устанавливаемого объекта — `model.figures.Ward`. Описание: [SHIVA.md](SHIVA.md), [CREATION_AND_VISIBILITY.md](CREATION_AND_VISIBILITY.md).

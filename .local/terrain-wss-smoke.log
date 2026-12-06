@@ -1,0 +1,19 @@
+Reusing configuration cache.
+> Task :engine:processResources NO-SOURCE
+> Task :client-libgdx:kmpPartiallyResolvedDependenciesChecker
+> Task :client-libgdx:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :engine:compileJava UP-TO-DATE
+> Task :engine:classes UP-TO-DATE
+> Task :client-libgdx:jvmProcessResources UP-TO-DATE
+> Task :client-libgdx:processJvmMainResources SKIPPED
+> Task :engine:jar UP-TO-DATE
+> Task :client-libgdx:compileKotlinJvm
+> Task :client-libgdx:compileJvmMainJava NO-SOURCE
+> Task :client-libgdx:jvmMainClasses
+
+> Task :client-libgdx:terrainTrioSmoke
+TERRAIN_TRIO_WSS_SMOKE_PASSED: CLOUD, PLANT_MINE, INVISIBILITY, DETONATE, MUD, AMBUSH, mine and bog reactions, 8 turns, recipient privacy, duplicate CastAbility, ResumeMatch without replay; version=23
+
+BUILD SUCCESSFUL in 4s
+6 actionable tasks: 3 executed, 3 up-to-date
+Configuration cache entry reused.

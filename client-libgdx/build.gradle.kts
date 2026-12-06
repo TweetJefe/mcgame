@@ -1,0 +1,218 @@
+plugins { alias(libs.plugins.kotlinMultiplatform) }
+
+kotlin {
+    jvm()
+    jvmToolchain(21)
+    sourceSets {
+        jvmMain.dependencies {
+            implementation(project(":engine"))
+            implementation("net.java.dev.jna:jna:5.18.1")
+            implementation("com.badlogicgames.gdx:gdx:1.14.2")
+            implementation("com.badlogicgames.gdx:gdx-backend-lwjgl3:1.14.2")
+            implementation("com.badlogicgames.gdx:gdx-freetype:1.14.2")
+            runtimeOnly("com.badlogicgames.gdx:gdx-platform:1.14.2:natives-desktop")
+            runtimeOnly("com.badlogicgames.gdx:gdx-freetype-platform:1.14.2:natives-desktop")
+        }
+        jvmTest.dependencies { implementation(libs.junit) }
+    }
+}
+
+tasks.named<Copy>("jvmProcessResources") {
+    from(rootProject.file("art")) { into("art"); include("**/*.png", "**/*.jpg", "**/*.ogg") }
+    from(rootProject.file("docs/heroes_abilities.txt")) { into("guides") }
+}
+
+tasks.register<JavaExec>("run") {
+    group = "application"
+    description = "Локальный матч Moba Chess на LibGDX"
+    dependsOn("jvmMainClasses")
+    mainClass.set("org.mobachess.desktop.DesktopLauncherKt")
+    classpath(kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+    providers.gradleProperty("capture").orNull?.let { systemProperty("mobachess.capture", it) }
+    if (providers.gradleProperty("smoke").orNull == "true") systemProperty("mobachess.smoke", "true")
+    if (providers.gradleProperty("sandboxSmoke").orNull == "true") systemProperty("mobachess.sandboxSmoke", "true")
+    if (providers.gradleProperty("flowSmoke").orNull == "true") systemProperty("mobachess.flowSmoke", "true")
+}
+
+tasks.withType<JavaExec>().configureEach {
+    // GLFW на macOS должен работать на первом потоке процесса (AppKit).
+    if (providers.systemProperty("os.name").get().startsWith("Mac", ignoreCase = true)) {
+        jvmArgs("-XstartOnFirstThread")
+    }
+    providers.gradleProperty("backendUrl").orNull?.let { systemProperty("mobachess.backendUrl", it) }
+    providers.gradleProperty("smokeResult").orNull?.let { systemProperty("mobachess.smokeResult", it) }
+    providers.gradleProperty("sandboxUrl").orNull?.let { systemProperty("mobachess.sandboxUrl", it) }
+    providers.gradleProperty("serverUrl").orNull?.let { systemProperty("mobachess.serverUrl", it) }
+    providers.gradleProperty("ticket").orNull?.let { systemProperty("mobachess.ticket", it) }
+    providers.gradleProperty("trustStore").orNull?.let {
+        systemProperty("javax.net.ssl.trustStore", it)
+        systemProperty("javax.net.ssl.trustStorePassword", "changeit")
+    }
+}
+
+tasks.register<JavaExec>("accountRestartSmoke") {
+    group = "verification"
+    description = "Восстановление входа между процессами Windows и удаление сессии при выходе"
+    dependsOn("jvmTestClasses")
+    mainClass.set("org.mobachess.AccountRestartSmoke")
+    classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
+        kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
+}
+
+tasks.register<JavaExec>("fullAccountSmoke") {
+    group = "verification"
+    description = "HTTPS-аккаунты, одноразовые билеты, WSS-драфт и подтверждённая история"
+    dependsOn("jvmMainClasses")
+    mainClass.set("org.mobachess.transport.platform.FullAccountWssSmokeKt")
+    classpath(kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+}
+
+tasks.register<JavaExec>("accountUiSmoke") {
+    group = "verification"
+    description = "Отрисовка настоящего экрана входа с маскированным паролем"
+    dependsOn("jvmMainClasses")
+    mainClass.set("org.mobachess.desktop.DesktopLauncherKt")
+    classpath(kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+    systemProperty("mobachess.accountUiSmoke", "true")
+    systemProperty("mobachess.backendUrl", providers.gradleProperty("backendUrl").getOrElse("https://localhost:8443"))
+    systemProperty("mobachess.capture", providers.gradleProperty("accountCapture").getOrElse(layout.buildDirectory.file("reports/account-ui.png").get().asFile.absolutePath))
+}
+
+tasks.register<JavaExec>("onlineUiFlowSmoke") {
+    group = "verification"
+    description = "Скрытая графическая проверка настоящего HTTPS/WSS-драфта, расстановки и истории"
+    dependsOn("jvmMainClasses")
+    mainClass.set("org.mobachess.desktop.DesktopLauncherKt")
+    classpath(kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+    systemProperty("mobachess.onlineUiFlowSmoke", "true")
+    systemProperty("mobachess.backendUrl", providers.gradleProperty("backendUrl").getOrElse("https://localhost:8443"))
+    systemProperty("mobachess.onlineFlowCapture", providers.gradleProperty("onlineFlowCapture").getOrElse(layout.buildDirectory.file("reports/online-ui").get().asFile.absolutePath))
+}
+
+tasks.register<JavaExec>("onlineSmoke") {
+    group = "verification"
+    dependsOn("jvmMainClasses")
+    mainClass.set("org.mobachess.transport.game.OnlineWssSmokeKt")
+    classpath(kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmRuntimeClasspath"])
+}
+
+tasks.withType<JavaExec>().configureEach {
+    providers.gradleProperty("onlineUiSmoke").orNull?.let { systemProperty("mobachess.onlineUiSmoke", it) }
+    providers.gradleProperty("onlineCapture").orNull?.let { systemProperty("mobachess.onlineCapture", it) }
+}
+
+tasks.withType<JavaExec>().configureEach {
+    providers.gradleProperty("ebisuUiSmoke").orNull?.let { systemProperty("mobachess.ebisuUiSmoke", it) }
+    providers.gradleProperty("ebisuCapture").orNull?.let { systemProperty("mobachess.ebisuCapture", it) }
+}
+
+tasks.register<JavaExec>("ebisuSmoke") {
+    group = "verification"
+    dependsOn("jvmMainClasses")
+    mainClass.set("org.mobachess.transport.game.EbisuWssSmokeKt")
+    classpath(kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmRuntimeClasspath"])
+}
+
+
+tasks.withType<JavaExec>().configureEach {
+    providers.gradleProperty("threeHeroesUiSmoke").orNull?.let { systemProperty("mobachess.threeHeroesUiSmoke", it) }
+    providers.gradleProperty("threeHeroesCapture").orNull?.let { systemProperty("mobachess.threeHeroesCapture", it) }
+}
+
+tasks.register<JavaExec>("threeHeroesSmoke") {
+    group = "verification"
+    dependsOn("jvmMainClasses")
+    mainClass.set("org.mobachess.transport.game.ThreeHeroesWssSmokeKt")
+    classpath(kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmRuntimeClasspath"])
+}
+
+
+tasks.withType<JavaExec>().configureEach {
+    providers.gradleProperty("nextThreeHeroesUiSmoke").orNull?.let { systemProperty("mobachess.nextThreeHeroesUiSmoke", it) }
+    providers.gradleProperty("nextThreeHeroesCapture").orNull?.let { systemProperty("mobachess.nextThreeHeroesCapture", it) }
+}
+
+tasks.register<JavaExec>("nextThreeHeroesSmoke") {
+    group = "verification"
+    dependsOn("jvmMainClasses")
+    mainClass.set("org.mobachess.transport.game.NextThreeHeroesWssSmokeKt")
+    classpath(kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmRuntimeClasspath"])
+}
+
+
+tasks.withType<JavaExec>().configureEach {
+    providers.gradleProperty("terrainTrioUiSmoke").orNull?.let { systemProperty("mobachess.terrainTrioUiSmoke", it) }
+    providers.gradleProperty("terrainTrioCapture").orNull?.let { systemProperty("mobachess.terrainTrioCapture", it) }
+}
+tasks.register<JavaExec>("terrainTrioSmoke") {
+    group = "verification"
+    dependsOn("jvmMainClasses")
+    mainClass.set("org.mobachess.transport.game.TerrainTrioWssSmokeKt")
+    classpath(kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmRuntimeClasspath"])
+}
+
+tasks.withType<JavaExec>().configureEach {
+    providers.gradleProperty("lifeTrioUiSmoke").orNull?.let { systemProperty("mobachess.lifeTrioUiSmoke", it) }
+    providers.gradleProperty("lifeTrioCapture").orNull?.let { systemProperty("mobachess.lifeTrioCapture", it) }
+}
+tasks.register<JavaExec>("lifeTrioSmoke") {
+    group = "verification"
+    dependsOn("jvmMainClasses")
+    mainClass.set("org.mobachess.transport.game.LifeTrioWssSmokeKt")
+    classpath(kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmRuntimeClasspath"])
+}
+
+tasks.withType<JavaExec>().configureEach {
+    providers.gradleProperty("finalFiveUiSmoke").orNull?.let { systemProperty("mobachess.finalFiveUiSmoke", it) }
+    providers.gradleProperty("finalFiveCapture").orNull?.let { systemProperty("mobachess.finalFiveCapture", it) }
+}
+tasks.register<JavaExec>("finalFiveSmoke") {
+    group = "verification"
+    dependsOn("jvmMainClasses")
+    mainClass.set("org.mobachess.transport.game.FinalFiveWssSmokeKt")
+    classpath(kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmRuntimeClasspath"])
+}
+
+
+tasks.register<JavaExec>("draftSmoke") {
+    group = "verification"
+    dependsOn("jvmMainClasses")
+    mainClass.set("org.mobachess.transport.game.DraftWssSmokeKt")
+    classpath(kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmRuntimeClasspath"])
+}
+
+
+tasks.register<JavaExec>("recoverySmoke") {
+    group = "verification"
+    dependsOn("jvmMainClasses")
+    mainClass.set("org.mobachess.transport.game.RecoveryWssSmokeKt")
+    classpath(kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmRuntimeClasspath"])
+    providers.gradleProperty("recoveryDirectory").orNull?.let { systemProperty("mobachess.recoveryDirectory", it) }
+    providers.gradleProperty("recoveryTimeoutSeconds").orNull?.let { systemProperty("mobachess.recoveryTimeoutSeconds", it) }
+}
+
+
+// Самостоятельный клиент: только JAR и библиотеки, без серверных ключей и локальных аккаунтов.
+tasks.register<Sync>("stagePlaytest") {
+    group = "distribution"
+    description = "Подготовить клиент и библиотеки для пакета плейтеста"
+    dependsOn("jvmJar")
+    into(layout.buildDirectory.dir("playtest/lib"))
+    from(tasks.named("jvmJar"))
+    from(configurations["jvmRuntimeClasspath"])
+}
+
+// Проверка шрифтов требует OpenGL и явно запускается отдельно от обычных JVM-тестов.
+tasks.register<JavaExec>("fontUiSmoke") {
+    group = "verification"
+    description = "Скрытая проверка шрифтов на 900p, 1440p и 4K с кадрами до/после"
+    dependsOn("jvmTestClasses")
+    mainClass.set("org.mobachess.FontUiSmoke")
+    classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
+        kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
+    workingDir(projectDir)
+}

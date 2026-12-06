@@ -1,13 +1,10 @@
 package game.core;
 
-import game.heroes.HeroType;
+import game.heroes.HeroActionContext;
+
 import game.draft.DraftValidator;
-import game.summoning.*;
-import game.heroes.ginseng.SpellValidator;
-import game.heroes.faun.FaunValidator;
-import game.heroes.ares.AresValidator;
-import game.economy.EconomyValidator;
-import game.terrain.TerrainValidator;
+import game.heroes.HeroRegistry;
+import game.heroes.HeroType;
 import game.history.GameEvent;
 import game.history.MadeMove;
 import game.moves.MoveKind;
@@ -19,15 +16,22 @@ import game.state.GameSnapshot;
 import game.state.ItemSlot;
 import game.state.PieceState;
 import game.state.Termination;
-
-import model.*;
-import model.figures.*;
-import rules.standard.MoveValidator;
+import game.summoning.SummonState;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import model.Field;
+import model.Figure;
+import model.FigureColor;
+import model.Position;
+import model.figures.Empty;
+import model.figures.King;
 import rules.moba.AttackRules;
-import rules.standard.PositionValidator;
 import rules.standard.MaterialRules;
-
-import java.util.*;
+import rules.standard.MoveValidator;
+import rules.standard.PositionValidator;
 
 /**
  * Cross-record validation before any restored Game is exposed. Not a proof of historical reachability.
@@ -38,23 +42,29 @@ public final class SnapshotValidator {
 
     public static void validate(GameSnapshot s) {
         require(s != null, "Missing game snapshot");
-        require(s.mode() != null && s.field() != null && s.turn() != null && s.heroRules() != null && s.summons() != null && s.spells() != null && s.faun() != null, "Missing game metadata");
+        require(s.mode() != null && s.field() != null && s.turn() != null && s.heroRules() != null && s.summons() != null && s.spells() != null && s.faun()!=null && s.clown()!=null && s.mines()!=null && s.lightning() != null, "Missing game metadata");
         require(side(s.active()) && s.version() >= 0 && s.version() < Long.MAX_VALUE && s.turn().number() > 0
                 && s.turn().number() < Long.MAX_VALUE, "Invalid turn or version");
         PositionValidator.validateBoard(s.field().getGameField(), s.mode() == GameMode.CLASSIC);
+        HeroRegistry heroes = HeroRegistry.fromRules(s.heroRules());
+        var effectContext = new HeroActionContext(s.field(), s.pieces(), s.turn().number(), s.mechanics(), heroes.mechanics());
         boolean midTurn = s.mode() == GameMode.MOBA && (s.turn().moveUsed() || s.turn().abilityUsed());
         FigureColor epTurn = s.mode() == GameMode.MOBA && s.turn().moveUsed() ? MoveValidator.opposite(s.active()) : s.active();
         PositionValidator.validateState(s.field(), epTurn, s.castlingRights(), s.enPassantTarget(), s.halfmoveClock(), s.mode() == GameMode.CLASSIC);
-        require(s.mode() != GameMode.MOBA || midTurn || !AttackRules.isInCheck(s.field().getGameField(), s.pieces(), MoveValidator.opposite(s.active()), s.terrain()), "Inactive king is in check at turn start");
-        require(!midTurn || !AttackRules.isInCheck(s.field().getGameField(), s.pieces(), s.active(), s.terrain()), "Acting king is left in check");
+        boolean followsSkip = s.events().stream().anyMatch(e -> e.turn() == s.turn().number() - 1
+                && heroes.mechanics().isTurnSkipEvent(e));
+        require(s.mode() != GameMode.MOBA || midTurn || followsSkip || !AttackRules.isInCheck(s.field().getGameField(), effectContext, MoveValidator.opposite(s.active())), "Inactive king is in check at turn start");
+        require(!midTurn || !AttackRules.isInCheck(s.field().getGameField(), effectContext, s.active()), "Acting king is left in check");
         require(s.pieces().size() <= (s.mode() == GameMode.CLASSIC ? 32 : SummonState.MAX_IDENTITIES), "Too many piece identities");
+        heroes.validateStates(s.pieces());
         var occupied = new HashSet<Position>();
         var owners = new HashMap<Long, Long>();
         int white = 0, black = 0;
         for (var entry : s.pieces().entrySet()) {
             PieceState piece = entry.getValue();
             require(entry.getKey() == piece.id() && piece.id() < Long.MAX_VALUE, "Invalid piece identity");
-            if (!s.summons().records().containsKey(piece.id())) {
+            if (!s.summons().records().containsKey(piece.id()) && !s.clown().illusions().containsKey(piece.id())
+                    && heroes.mechanics().birth(s, piece) == null) {
                 if (piece.color() == FigureColor.WHITE) white++;
                 else black++;
             }
@@ -63,28 +73,6 @@ public final class SnapshotValidator {
                 Figure figure = s.field().getFigureByPosition(piece.position());
                 require(figure != null && figure.getClass() == piece.type() && figure.getColor() == piece.color(), "Piece state differs from board");
             } else require(piece.type() != King.class, "King cannot be captured or swallowed");
-            if (piece.hero() == HeroType.NONE)
-                require(piece.cooldown() == 0 && piece.ultimateCharge() == 0 && piece.storedPieceId() == null, "Nonhero has hero state");
-            else if (piece.hero() == HeroType.PUDGE_ROOK)
-                require(piece.cooldown() <= s.pudgeRules().hookCooldown() && piece.ultimateCharge() <= s.pudgeRules().ultimateCaptures(), "Ability state exceeds configured limits");
-            else if (piece.hero() == HeroType.LUMESHARD_BISHOP)
-                require(piece.cooldown() <= s.lumeshardRules().laserCooldown() && piece.ultimateCharge() <= s.lumeshardRules().ultimateCaptures(), "Lumeshard state exceeds configured limits");
-            else if (piece.hero() == HeroType.BOUNTY_CROW_PAWN)
-                require(piece.cooldown() <= s.crowRules().bountyCooldown() && piece.ultimateCharge() <= s.crowRules().ultimateCaptures(), "Crow state exceeds configured limits");
-            else if (piece.hero() == HeroType.ARES_BISHOP)
-                require(piece.cooldown() <= s.heroRules().ares().spearCooldown() && piece.ultimateCharge() <= s.heroRules().ares().revengeCaptures(), "Invalid Ares resources");
-            else if (piece.hero() == HeroType.FAUN_KNIGHT)
-                require(piece.cooldown() <= s.heroRules().faun().cloudCooldown() && piece.ultimateCharge() <= s.heroRules().faun().ultimateCaptures(), "Invalid Faun resources");
-            else if (piece.hero() == HeroType.GINSENG_BISHOP)
-                require(piece.cooldown() <= s.heroRules().ginseng().displacementCooldown() && piece.ultimateCharge() <= s.heroRules().ginseng().ultimateCaptures(), "Invalid Ginseng resources");
-            else if (piece.hero() == HeroType.IZBA_ROOK)
-                require(piece.cooldown() == 0 && piece.ultimateCharge() <= s.heroRules().izba().ultimateCaptures(), "Invalid Izba charge");
-            else if (piece.hero() == HeroType.BABA_YAGA_PAWN)
-                require(piece.cooldown() == 0 && piece.ultimateCharge() == 0, "Invalid Baba Yaga resources");
-            else
-                require(piece.cooldown() <= s.bolotnikRules().mudCooldown() && piece.ultimateCharge() <= s.bolotnikRules().ultimateCaptures(), "Bolotnik state exceeds configured limits");
-            require(piece.blindTurns() <= s.lumeshardRules().blindnessTurns(), "Blindness exceeds duration");
-            require(!piece.isBlinded() || (s.mode() == GameMode.MOBA && piece.type() != King.class && !piece.isRemoved()), "Invalid blind piece");
             require(s.mode() != GameMode.CLASSIC || piece.hero() == HeroType.NONE, "Hero in classic game");
             for (ItemSlot slot : piece.inventory())
                 require(slot.isEmpty() && slot.charges() == 0 && slot.cooldown() == 0, "Item catalog is not implemented");
@@ -108,13 +96,8 @@ public final class SnapshotValidator {
             }
         }
         validateHistory(s);
-        SpellValidator.validate(s);
-        FaunValidator.validate(s);
-        AresValidator.validate(s);
-        EconomyValidator.validate(s);
-        TerrainValidator.validate(s);
-        SummonValidator.validate(s);
-        DraftValidator.validate(s);
+        heroes.mechanics().validate(s);
+        DraftValidator.validate(s, heroes);
         validateCaptures(s, s.whiteCaptures(), FigureColor.BLACK, s.whitePoints());
         validateCaptures(s, s.blackCaptures(), FigureColor.WHITE, s.blackPoints());
         require(s.repetitions().size() > 0 && s.repetitions().size() <= 100_000, "Invalid repetition map");
@@ -133,11 +116,11 @@ public final class SnapshotValidator {
             require(!win || s.outcome().winner() == MoveValidator.opposite(s.active()), "Timeout winner is active player");
         }
         if (s.mode() == GameMode.MOBA && (!s.outcome().isFinished() || s.outcome().reason() == Termination.CHECKMATE || s.outcome().reason() == Termination.STALEMATE)) {
-            var ctx = new ActionEngine.Context(s.field(), s.pieces(), s.castlingRights(), s.enPassantTarget(), s.economy(), s.turn().number(), s.terrain(), s.summons(), s.spells(), s.faun());
+            var ctx = new ActionEngine.Context(s.field(), s.pieces(), s.castlingRights(), s.enPassantTarget(), s.turn().number(), s.mechanics(), heroes);
             boolean playable = s.turn().moveUsed() ? ActionEngine.canFinishAfterMove(ctx, s.active(), !s.turn().abilityUsed(), s.heroRules()) : (s.turn().abilityUsed() ? ActionEngine.hasMove(ctx, s.active(), s.mode(), s.heroRules()) : ActionEngine.hasTurn(ctx, s.active(), s.heroRules()));
             require(playable == !s.outcome().isFinished(), "Outcome differs from available turn");
             if (!playable)
-                require((s.outcome().reason() == Termination.CHECKMATE) == AttackRules.isInCheck(s.field().getGameField(), s.pieces(), s.active(), s.terrain()), "Mate/pat differs from check");
+                require((s.outcome().reason() == Termination.CHECKMATE) == AttackRules.isInCheck(s.field().getGameField(), effectContext, s.active()), "Mate/pat differs from check");
             if (!playable && s.outcome().reason() == Termination.CHECKMATE)
                 require(s.outcome().winner() == MoveValidator.opposite(s.active()), "Invalid mate winner");
         }
@@ -163,6 +146,8 @@ public final class SnapshotValidator {
         require(s.events().size() <= 100_000 && s.moves().size() <= 100_000, "History too large");
         long previousTurn = 1;
         int moveIndex = 0, currentMoves = 0, currentAbilities = 0;
+        var mechanics = HeroRegistry.fromRules(s.heroRules()).mechanics();
+        Set<Long> skipped = new HashSet<>();
         Set<Long> closed = new HashSet<>(), moved = new HashSet<>(), cast = new HashSet<>();
         for (int i = 0; i < s.events().size(); i++) {
             GameEvent event = s.events().get(i);
@@ -171,14 +156,25 @@ public final class SnapshotValidator {
             previousTurn = event.turn();
             if (event.actorId() != null) require(s.pieces().containsKey(event.actorId()), "Unknown event actor");
             if (event.targetId() != null) require(s.pieces().containsKey(event.targetId()), "Unknown event target");
-            if (event.kind() != GameEvent.Kind.END_TURN)
+            if (event.kind() == GameEvent.Kind.MECHANIC_EFFECT) {
+                var policy = event.effect().type().policy();
+                require(!policy.actorRequired() || event.actorId() != null, "Missing mechanic actor");
+                require(!policy.targetRequired() || event.targetId() != null, "Missing mechanic target");
+                require(!policy.squaresRequired() || inside(event.from()) && inside(event.to()), "Missing mechanic squares");
+                require((event.from() == null || inside(event.from())) && (event.to() == null || inside(event.to())), "Invalid mechanic squares");
+            } else if (event.kind() != GameEvent.Kind.END_TURN)
                 require(event.actorId() != null && inside(event.from()) && inside(event.to()), "Incomplete action event");
-            if (event.kind() != GameEvent.Kind.COUNTER_CAPTURE && event.kind() != GameEvent.Kind.BOG_CAPTURE && event.kind() != GameEvent.Kind.YAGA_BIRTH && event.kind() != GameEvent.Kind.ARES_REVENGE) {
+            if (event.kind() != GameEvent.Kind.CAPTURE && (event.kind() != GameEvent.Kind.MECHANIC_EFFECT
+                    || event.effect().type().policy().activeTurn())) {
                 FigureColor expected = (s.turn().number() - event.turn()) % 2 == 0 ? s.active() : MoveValidator.opposite(s.active());
                 require(event.color() == expected && !closed.contains(event.turn()), "Action outside its active turn");
             }
+            if (mechanics.isTurnSkipEvent(event))
+                require(!moved.contains(event.turn()) && !cast.contains(event.turn()) && skipped.add(event.turn()), "Invalid skipped turn");
             if (event.kind() == GameEvent.Kind.MOVE) {
-                require(moved.add(event.turn()) && moveIndex < s.moves().size(), "Duplicate or missing move");
+                require(!skipped.contains(event.turn()), "Move during a skipped turn");
+                moved.add(event.turn());
+                require(moveIndex < s.moves().size(), "Duplicate or missing move");
                 MadeMove move = s.moves().get(moveIndex++);
                 require(move.getPly() == moveIndex && move.getColor() == event.color() && move.getFrom().equals(event.from())
                         && move.getTo().equals(event.to()) && move.getKind() != null && move.getFigure() != null, "Move differs from action history");
@@ -188,18 +184,21 @@ public final class SnapshotValidator {
                 validateClock(move.getClock(), move.getClock().activeColor(), !move.getClock().running());
                 if (move.getCaptureSquare() != null) require(inside(move.getCaptureSquare()), "Invalid capture square");
                 if (event.turn() == s.turn().number()) currentMoves++;
-            } else if (event.kind() == GameEvent.Kind.HOOK || event.kind() == GameEvent.Kind.SWALLOW || event.kind() == GameEvent.Kind.LASER || event.kind() == GameEvent.Kind.TELEPORT || event.kind() == GameEvent.Kind.BOUNTY || event.kind() == GameEvent.Kind.STEAL || event.kind() == GameEvent.Kind.MUD || event.kind() == GameEvent.Kind.AMBUSH || event.kind() == GameEvent.Kind.SUMMON_YAGA || event.kind() == GameEvent.Kind.DISPLACE || event.kind() == GameEvent.Kind.COPY_SPELL || event.kind() == GameEvent.Kind.CLOUD || event.kind() == GameEvent.Kind.INVISIBILITY || event.kind() == GameEvent.Kind.SPEAR) {
-                require(s.mode() == GameMode.MOBA && cast.add(event.turn()) && (event.kind() == GameEvent.Kind.MUD || ((event.kind() == GameEvent.Kind.TELEPORT || event.kind() == GameEvent.Kind.STEAL || event.kind() == GameEvent.Kind.AMBUSH || event.kind() == GameEvent.Kind.SUMMON_YAGA || event.kind() == GameEvent.Kind.CLOUD || event.kind() == GameEvent.Kind.INVISIBILITY || event.kind() == GameEvent.Kind.SPEAR) ? event.targetId() == null : event.targetId() != null)), "Invalid ability event");
+            } else if (event.kind() == GameEvent.Kind.ABILITY_USED) {
+                require(!skipped.contains(event.turn()), "Ability during a skipped turn");
+                require(s.mode() == GameMode.MOBA && cast.add(event.turn())
+                        && event.ability().eventTarget().accepts(event.targetId()), "Invalid ability event");
                 if (event.turn() == s.turn().number()) currentAbilities++;
             } else if (event.kind() == GameEvent.Kind.END_TURN) {
-                require(s.mode() == GameMode.MOBA && moved.contains(event.turn()) && event.turn() < s.turn().number()
+                require(s.mode() == GameMode.MOBA && (moved.contains(event.turn()) || skipped.contains(event.turn())) && event.turn() < s.turn().number()
                         && closed.add(event.turn()) && event.actorId() == null && event.targetId() == null, "Invalid turn end");
-            } else require(s.mode() == GameMode.MOBA && event.targetId() != null, "Invalid reaction event");
+            } else require(s.mode() == GameMode.MOBA && (event.kind() == GameEvent.Kind.MECHANIC_EFFECT
+                    || event.kind() == GameEvent.Kind.CAPTURE && event.targetId() != null), "Invalid reaction event");
         }
         require(moveIndex == s.moves().size(), "Unmatched move history");
         if (s.mode() == GameMode.MOBA) {
             require(closed.size() == s.turn().number() - 1, "Missing turn boundaries");
-            require(s.turn().moveUsed() == (currentMoves == 1) && s.turn().abilityUsed() == (currentAbilities == 1), "Budget differs from history");
+            require(s.turn().moveUsed() == (currentMoves > 0) && s.turn().abilityUsed() == (currentAbilities == 1), "Budget differs from history");
         } else
             require(!s.turn().moveUsed() && !s.turn().abilityUsed() && s.turn().number() == s.moves().size() + 1L, "Invalid classic turn budget");
     }

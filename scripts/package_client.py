@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""Упаковка staging клиента в приложение с Java 21; только стандартная библиотека."""
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import platform
+import re
+import subprocess
+import tempfile
+import zipfile
+
+APP = "MobaChess"
+MAIN_CLASS = "org.mobachess.desktop.DesktopLauncherKt"
+MAIN_ENTRY = MAIN_CLASS.replace(".", "/") + ".class"
+TARGETS = {"windows-x64": ("Windows", "x86_64"), "macos-arm64": ("Darwin", "aarch64"), "macos-x64": ("Darwin", "x86_64")}
+
+
+def host_target():
+    arch = {"amd64": "x86_64", "arm64": "aarch64"}.get(platform.machine().lower(), platform.machine().lower())
+    return platform.system(), arch
+
+
+def app_version(tag):
+    match = re.fullmatch(r"v?([0-9]+)\.([0-9]+)\.([0-9]+)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?", tag)
+    if not match:
+        raise ValueError("Release tag должен иметь вид v1.2.3, допустимы -prerelease и +metadata")
+    parts = tuple(int(part) for part in match.groups())
+    if not 1 <= parts[0] <= 65535 or any(part > 65535 for part in parts[1:]):
+        raise ValueError("Для Windows/macOS major должен быть 1..65535, остальные части 0..65535")
+    return ".".join(map(str, parts))
+
+
+def main_jar(stage):
+    files = sorted(stage.iterdir())
+    if not files or any(p.is_symlink() or not p.is_file() or p.suffix != ".jar" for p in files):
+        raise ValueError("Staging должен содержать только обычные JAR-файлы stagePlaytest")
+    candidates = []
+    for path in files:
+        with zipfile.ZipFile(path) as archive:
+            if MAIN_ENTRY in archive.namelist():
+                candidates.append(path.name)
+    if len(candidates) != 1:
+        raise ValueError(f"Ожидался один JAR с {MAIN_ENTRY}, найдено: {len(candidates)}")
+    return candidates[0]
+
+
+def sha256(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def image_paths(image, target):
+    if target.startswith("macos"):
+        return image / "Contents/app", image / "Contents/MacOS" / APP
+    return image / "app", image / (APP + ".exe")
+
+
+def verify_image(image, stage, target):
+    app_dir, launcher = image_paths(image, target)
+    config = (app_dir / (APP + ".cfg")).read_text(encoding="utf-8")
+    # Проверяем не только наличие файлов: каждый dependency JAR обязан быть в classpath launcher.
+    classpath = "\n".join(line for line in config.splitlines() if line.startswith("app.classpath="))
+    for jar in stage.glob("*.jar"):
+        if not (app_dir / jar.name).is_file() or jar.name not in classpath:
+            raise ValueError(f"Launcher classpath не содержит dependency {jar.name}")
+    runtime = image / ("Contents/runtime/Contents/Home" if target.startswith("macos") else "runtime")
+    if not (runtime / "lib/modules").is_file() or not (runtime / "release").is_file():
+        raise ValueError("Приложение не содержит bundled Java runtime")
+    if 'JAVA_VERSION="21.' not in (runtime / "release").read_text(encoding="utf-8"):
+        raise ValueError("Встроенный runtime должен быть Java 21")
+    if not launcher.is_file():
+        raise ValueError("Не создан нативный launcher")
+    if target.startswith("macos") and "-XstartOnFirstThread" not in config:
+        raise ValueError("macOS launcher должен включать -XstartOnFirstThread")
+    return launcher
+
+
+def smoke(image, target, report_dir):
+    _, launcher = image_paths(image, target)
+    report_dir.mkdir(parents=True, exist_ok=True)
+    capture = report_dir / "packaged-account.png"
+    capture.unlink(missing_ok=True)
+    env = os.environ.copy()
+    # Только дочерний процесс: никакой адрес платформы или truststore в дистрибутив не записывается.
+    env["JAVA_TOOL_OPTIONS"] = ('-Dmobachess.accountUiSmoke=true -Dmobachess.backendUrl=https://example.invalid '
+                                f'-Dmobachess.capture="{capture.as_posix()}"')
+    options = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
+    with (report_dir / "packaged-smoke.log").open("w", encoding="utf-8") as log:
+        subprocess.run([str(launcher)], env=env, cwd=report_dir, stdout=log, stderr=subprocess.STDOUT,
+                       check=True, timeout=180, **options)
+    if not capture.is_file() or capture.read_bytes()[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("Packaged launcher не создал контрольный кадр экрана аккаунта")
+
+
+def package(stage, output, target, java_home, run_smoke=False, version="1.0.0"):
+    version = app_version(version)
+    stage, output, java_home = stage.resolve(), output.resolve(), java_home.resolve()
+    if host_target() != TARGETS[target]:
+        raise ValueError(f"Нужен нативный runner {TARGETS[target]}, найден {host_target()}")
+    release = (java_home / "release").read_text(encoding="utf-8")
+    if 'JAVA_VERSION="21.' not in release:
+        raise ValueError("Для production packaging требуется JDK 21")
+    jar = main_jar(stage)
+    output.mkdir(parents=True, exist_ok=True)
+    archive_path = output / f"{APP}-{target}.zip"
+    if archive_path.exists():
+        raise FileExistsError(f"Архив уже существует: {archive_path}; выберите пустой output")
+    with tempfile.TemporaryDirectory(prefix="client-image-", dir=output.parent) as temp:
+        destination = Path(temp)
+        executable = java_home / "bin" / ("jpackage.exe" if os.name == "nt" else "jpackage")
+        command = [str(executable), "--type", "app-image", "--name", APP, "--app-version", version,
+                   "--vendor", "CursedGrid", "--input", str(stage), "--dest", str(destination),
+                   "--main-jar", jar, "--main-class", MAIN_CLASS, "--add-modules", "ALL-MODULE-PATH"]
+        if target.startswith("macos"):
+            command += ["--java-options", "-XstartOnFirstThread", "--mac-package-identifier", "org.mobachess.client"]
+        subprocess.run(command, check=True)
+        image = destination / (APP + (".app" if target.startswith("macos") else ""))
+        verify_image(image, stage, target)
+        if run_smoke:
+            smoke(image, target, output.parent / (target + "-smoke"))
+        if target.startswith("macos"):
+            # ditto сохраняет executable bits, symlinks и атрибуты .app для Archive Utility.
+            subprocess.run(["/usr/bin/ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", str(image), str(archive_path)], check=True)
+        else:
+            with zipfile.ZipFile(archive_path, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
+                for path in sorted(image.rglob("*")):
+                    if path.is_file():
+                        archive.write(path, path.relative_to(image.parent))
+    (output / (archive_path.name + ".sha256")).write_text(f"{sha256(archive_path)}  {archive_path.name}\n", encoding="utf-8")
+    print(f"Готово: {archive_path.name}")
+    return archive_path
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--project", type=Path, default=Path(__file__).resolve().parents[1])
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--target", choices=TARGETS, required=True)
+    parser.add_argument("--java-home", type=Path, default=os.environ.get("JAVA_HOME"))
+    parser.add_argument("--app-version", default="1.0.0", help="Числовая версия или semver release tag")
+    parser.add_argument("--smoke", action="store_true", help="Запустить настоящий скрытый экран аккаунта из packaged launcher")
+    args = parser.parse_args()
+    if args.java_home is None:
+        parser.error("Задайте JAVA_HOME или --java-home с JDK 21")
+    package(args.project / "client-libgdx/build/playtest/lib", args.output or args.project / "build/client-release",
+            args.target, args.java_home, args.smoke, args.app_version)
+
+
+if __name__ == "__main__":
+    main()

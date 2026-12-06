@@ -1,27 +1,27 @@
-This is a Kotlin Multiplatform project targeting Desktop (JVM).
+# CursedGrid / Moba Chess
 
-* [/composeApp](./composeApp/src) is for code that will be shared across your Compose Multiplatform applications.
-  It contains several subfolders:
-  - [commonMain](./composeApp/src/commonMain/kotlin) is for code that’s common for all targets.
-  - Other folders are for Kotlin code that will be compiled for only the platform indicated in the folder name.
-    For example, if you want to use Apple’s CoreCrypto for the iOS part of your Kotlin app,
-    the [iosMain](./composeApp/src/iosMain/kotlin) folder would be the right place for such calls.
-    Similarly, if you want to edit the Desktop (JVM) specific part, the [jvmMain](./composeApp/src/jvmMain/kotlin)
-    folder is the appropriate location.
+Актуальный игровой клиент — `client-libgdx` (Kotlin/JVM 21, LibGDX).
+Одна версия исходников поддерживает Windows и macOS (Intel и Apple Silicon).
 
-### Build and Run Desktop (JVM) Application
+Windows, из корня проекта:
 
-To build and run the development version of the desktop app, use the run configuration from the run widget
-in your IDE’s toolbar or run it directly from the terminal:
-- on macOS/Linux
-  ```shell
-  ./gradlew :composeApp:run
-  ```
-- on Windows
-  ```shell
-  .\gradlew.bat :composeApp:run
-  ```
+```powershell
+.\gradlew.bat :client-libgdx:run
+```
 
----
+macOS, из корня проекта:
 
-Learn more about [Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-multiplatform-dev/get-started.html)…
+```bash
+bash ./gradlew :client-libgdx:run
+```
+
+Gradle сам учитывает ОС, включая обязательный для GLFW параметр macOS
+`-XstartOnFirstThread`. В IDE запускайте Gradle-задачу `:client-libgdx:run`.
+Адрес сервера задаётся в окне клиента и сохраняется между запусками.
+Для публичного Cloudflare Tunnel локальные сертификаты и `trustStore` не нужны.
+
+Подробнее: [подключение, аккаунты и локальный HTTPS](docs/CLIENT_BACKEND.md).
+
+Модуль `engine` содержит игровые правила; `composeApp` — прежний Compose-клиент.
+
+[Сборки Windows/macOS, GitHub Release и настройка Discord](docs/RELEASING.md).
