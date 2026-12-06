@@ -37,6 +37,7 @@ import org.mobachess.presentation.animation.ChronomlinForgeEffectFactory
 class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry,
                     private val settings: ClientSettings? = null) {
     private val pieceTypeBadges = PieceTypeBadgeRenderer(assets)
+    private val coordinates = BoardCoordinatesRenderer(assets)
     private val statuses = FigureStatusRenderer(assets)
     private val portraitRenderer = CircularPortraitRenderer()
     val hudLayout = HudLayout(assets.texture(assets.hudPath).width, assets.texture(assets.hudPath).height)
@@ -131,6 +132,7 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry,
         batch.color = Color.WHITE
         batch.draw(assets.texture(assets.backgroundPath), 0f, 0f, 1600f, 900f)
         batch.draw(assets.texture(assets.boardPath), geometry.x, geometry.y, geometry.width, geometry.height)
+        coordinates.draw(batch, geometry)
         batch.end()
         Gdx.gl.glEnable(GL20.GL_BLEND)
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA)
@@ -253,7 +255,7 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry,
             region?.let { portraitRenderer.draw(batch, it, hudLayout.portrait) }
         }
         assets.small.color=cream
-        assets.small.draw(batch,"${if(state.active()==FigureColor.WHITE) "БЕЛЫЕ" else "ЧЁРНЫЕ"} • ХОД ${state.turn().number()}",hud.x + 55f,251f)
+        assets.small.draw(batch,"${if(state.active()==FigureColor.WHITE) "БЕЛЫЕ" else "ЧЁРНЫЕ"} • ХОД ${state.turn().number()}",hud.x + 55f,257f)
         selected?.let { piece ->
             assets.small.draw(batch,"КД ${piece.cooldown()} • Ульта ${piece.ultimateCharge()}",hud.x + 55f,226f)
         }

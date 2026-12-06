@@ -18,6 +18,8 @@ import org.mobachess.render.HudLayout
 class SkillHud(private val assets: GameAssets, private val skin: Skin, private val layout: HudLayout,
                private val choose: (AbilityChoice) -> Unit) : Group() {
     private var signature = ""
+    private val abilityHelp = AbilityHelpTooltip(assets, skin)
+    fun hideHelp() = abilityHelp.hide()
 
     init { touchable = Touchable.childrenOnly }
 
@@ -35,6 +37,7 @@ class SkillHud(private val assets: GameAssets, private val skin: Skin, private v
         val piece = controller.selected?.let(state::pieceAt)
         val key = "${state.version()}:${piece?.id()}:${piece?.hero()}:${piece?.cooldown()}:${piece?.ultimateCharge()}:${state.turn().abilityUsed()}:${controller.spell}:${controller.promotion}"
         if (signature == key) return
+        abilityHelp.hide()
         signature = key
         clearChildren()
         if (piece == null) return
@@ -58,13 +61,11 @@ class SkillHud(private val assets: GameAssets, private val skin: Skin, private v
             button.addListener(object : ChangeListener() {
                 override fun changed(event: ChangeEvent?, actor: Actor?) { if (ready) choose(checkNotNull(choice)) }
             })
-            val text = Label(displayed.title + if (displayed.passive) "" else if (ready) "" else "\nСейчас недоступно", skin).apply {
-                setFontScale(.72f); setWrap(true)
-            }
-            button.addListener(Tooltip(text).apply {
-                container.width(285f).pad(10f)
-                container.background = TextureRegionDrawable(TextureRegion(assets.pixel)).tint(Color.valueOf("17212B"))
-            })
+            abilityHelp.attach(button,
+                org.mobachess.presentation.help.HeroAbilityHelp.resolve(piece.hero().name, index,
+                    displayed.ability?.id(), org.mobachess.presentation.help.HelpContext.LOCAL),
+                displayed.title, index, if (displayed.passive) "" else if (ready) "Готово" else "Сейчас недоступно",
+                borrowed != null)
             addActor(button)
             addActor(SkillKeyBadge(assets,index,rect))
         }

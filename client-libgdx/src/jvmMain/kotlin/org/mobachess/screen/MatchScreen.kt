@@ -50,7 +50,7 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
     private val drag=PieceDragState()
     private val flashes=CastFlashTimeline()
     private val viewport=FitViewport(1600f,900f)
-    private val stage=Stage(viewport)
+    internal val stage=Stage(viewport)
     private val skin=Skin()
     private val controls=Table()
     private lateinit var heading: Label
@@ -97,7 +97,7 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
             if(navigation!=null) navigation.localMatch()
             else { controller=MatchController(LocalGameSession.preview());signature="" }
         })).width(240f).height(42f).padBottom(8f).row()
-        if(navigation!=null) panel.add(button("Главное меню",navigation::menu)).width(240f).height(42f).padBottom(14f).row()
+        if(navigation!=null) panel.add(button("Меню",navigation::menu).apply { name = "local-menu" }).width(240f).height(42f).padBottom(14f).row()
         panel.add(Label("Локально • за обе стороны\nEnter — закончить ход\nEsc / ПКМ — отмена\nF — повернуть доску",skin).apply {
             setFontScale(.62f); setWrap(true)
         }).width(240f).row()
@@ -378,6 +378,6 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
 
     override fun resize(width: Int, height: Int) { drag.cancel(); viewport.update(width,height,true) }
     override fun pause() { drag.cancel() }
-    override fun hide() { drag.cancel(); Gdx.input.inputProcessor=null }
-    override fun dispose() { stage.dispose(); skin.dispose(); renderer.dispose(); batch.dispose(); if(ownsAssets) assets.dispose() }
+    override fun hide() { skillHud.hideHelp(); drag.cancel(); Gdx.input.inputProcessor=null }
+    override fun dispose() { skillHud.hideHelp(); stage.dispose(); skin.dispose(); renderer.dispose(); batch.dispose(); if(ownsAssets) assets.dispose() }
 }

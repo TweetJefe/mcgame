@@ -38,6 +38,8 @@ internal class OnlineHeroHud(
     private val inventorySpacing = layout.itemSlot(1).x - layout.itemSlot(0).x - inventorySize
     val luckReels = EbisuLuckReelsView(assets, surface, inventorySize, inventorySpacing)
     private var signature = ""
+    private val abilityHelp = AbilityHelpTooltip(assets, skin)
+    fun hideHelp() = abilityHelp.hide()
 
     init {
         name = "online-hero-hud"; setBounds(0f, 0f, 1600f, 900f); touchable = Touchable.childrenOnly
@@ -62,7 +64,9 @@ internal class OnlineHeroHud(
         val model = OnlineHeroHudModel.from(state, luck?.event?.actorId ?: focusedId)
         val key = "${state?.version}:$model:${session.connected}:${session.selectedAbility}:${session.selectedBorrowed}:${session.selectedItemSlot}:${luck?.event?.id}"
         if (key != signature) {
+            abilityHelp.hide()
             signature = key; controls.clearChildren()
+            portrait.listeners.clear()
             resources.setText(when {
                 model.cooldown != null -> "КД: ${model.cooldown}   •   Заряды ульты: ${model.ultimateCharge}"
                 model.piece != null && !model.own -> "Предметы соперника"
@@ -71,6 +75,8 @@ internal class OnlineHeroHud(
             val hero = model.piece?.heroId?.let { id -> HeroType.entries.firstOrNull { it.name == id } }
             portrait.region = hero?.let(assets::heroPortrait) ?: hero?.let(assets::heroSprite)
                 ?: model.piece?.let { assets.regularSprite(it.body.lowercase(),if(it.side == org.mobachess.match.state.OnlineSide.WHITE) FigureColor.WHITE else FigureColor.BLACK) }
+            val guideId = if (model.piece?.body == "EGG") "EGG" else model.piece?.heroId
+            abilityHelp.attachOverview(portrait, org.mobachess.presentation.help.HeroAbilityHelp.guide(guideId))
             model.skills.forEachIndexed { index, skill ->
                 val ability = skill.ability
                 val ready = session.connected && model.own && state?.outcome?.finished == false && ability?.available == true && luck == null
@@ -94,7 +100,14 @@ internal class OnlineHeroHud(
                     ready -> "Готово"
                     else -> unavailableReason(ability?.code)
                 }
-                tooltip(button,skill.title + if(reason.isEmpty()) "" else "\n$reason")
+                if (model.piece?.body == "EGG") {
+                    abilityHelp.attachOverview(button, org.mobachess.presentation.help.HeroAbilityHelp.guide("EGG"))
+                } else {
+                    abilityHelp.attach(button,
+                        org.mobachess.presentation.help.HeroAbilityHelp.resolve(model.piece?.heroId, index,
+                            ability?.id, org.mobachess.presentation.help.HelpContext.ONLINE),
+                        skill.title, index, reason, ability?.borrowed == true)
+                }
                 if (icon == null) labelAt(if(skill.passive) "Пасс." else skill.title,rect,"online-hud-skill-fallback-$index",.7f)
                 if(index==0 && model.cooldown != null && model.cooldown>0) labelAt(model.cooldown.toString(),rect,"online-hud-cooldown",1.4f)
                 if(index==1 && model.ultimateCharge != null) labelAt(model.ultimateCharge.toString(),Rectangle(rect.x+rect.width-25,rect.y+2,23f,22f),"online-hud-ultimate-charge",1f)
@@ -171,7 +184,7 @@ internal class OnlineHeroHud(
     private class Portrait : Actor() {
         var region: TextureRegion?=null
         private val renderer=CircularPortraitRenderer()
-        init {name="online-hero-portrait";touchable=Touchable.disabled}
+        init {name="online-hero-portrait";touchable=Touchable.enabled}
         override fun draw(batch: Batch,parentAlpha: Float) {
             val image=region ?: return
             val previous=Color(batch.color);batch.setColor(1f,1f,1f,parentAlpha)
