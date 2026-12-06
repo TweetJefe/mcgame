@@ -85,11 +85,11 @@ class MobaChessApp(private val settingsStorage: Preferences? = null) : Game(), S
                 println("ONLINE_HEROES_UI_SMOKE_START")
                 assets = GameAssets()
                 setScreen(org.mobachess.screen.OnlineMatchScreen(assets, this,
-                    System.getProperty("mobachess.serverUrl"), System.getProperty("mobachess.ticket", "alice-local")))
+                    System.getProperty("mobachess.serverUrl"), System.getProperty("mobachess.ticket", "alice-local"), settings))
             }
             System.getProperty("mobachess.smoke") == "true" -> {
                 assets = GameAssets()
-                setScreen(MatchScreen())
+                setScreen(MatchScreen(settings = settings))
             }
             System.getProperty("mobachess.sandboxSmoke") == "true" -> {
                 assets = GameAssets()
@@ -100,7 +100,7 @@ class MobaChessApp(private val settingsStorage: Preferences? = null) : Game(), S
                     assets = ready
                     val serverUrl = System.getProperty("mobachess.serverUrl")
                     if (serverUrl.isNullOrBlank()) serverAddress()
-                    else navigate { OnlineMatchScreen(assets, this, serverUrl, System.getProperty("mobachess.ticket", "alice-local")) }
+                    else navigate { OnlineMatchScreen(assets, this, serverUrl, System.getProperty("mobachess.ticket", "alice-local"), settings) }
                 })
             }
         }
@@ -231,7 +231,7 @@ class MobaChessApp(private val settingsStorage: Preferences? = null) : Game(), S
     override fun onlineDraft(session: OnlineGameSession) = navigate {
         OnlineDraftScreen(assets, this, session, connect = !session.connected && session.draftState == null && session.state == null)
     }
-    override fun onlineMatch(session: OnlineGameSession) = navigate { OnlineMatchScreen(assets, this, session) }
+    override fun onlineMatch(session: OnlineGameSession) = navigate { OnlineMatchScreen(assets, this, session, settings) }
     private fun showBackendError() = navigate { backendErrorScreen() }
     private fun backendErrorScreen(): Screen =
         object : org.mobachess.screen.SimpleScreen(assets, this) {
@@ -250,13 +250,13 @@ class MobaChessApp(private val settingsStorage: Preferences? = null) : Game(), S
         val endpoint=java.net.URI(configured).resolve("/ws/sandbox").toString()
         val session=OnlineGameSession(endpoint,System.getProperty("mobachess.ticket","alice-local"),
             dispatch={ action -> Gdx.app.postRunnable(action) },sandbox=true)
-        OnlineMatchScreen(assets,this,session).also { session.connect() }
+        OnlineMatchScreen(assets,this,session,settings).also { session.connect() }
     }
     override fun localMatch() = navigate {
         val session = flow?.let { LocalDraftSession(it.clock) } ?: LocalDraftSession()
         DraftScreen(assets, this, catalog, session)
     }
-    override fun match(session: GameSession) = navigate { MatchScreen(session, assets, false, this) }
+    override fun match(session: GameSession) = navigate { MatchScreen(session, assets, false, this, settings) }
 
     override fun render() {
         music.update()

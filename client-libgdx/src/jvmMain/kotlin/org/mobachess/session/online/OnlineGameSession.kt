@@ -21,7 +21,9 @@ import java.util.concurrent.CompletableFuture
 
 data class OnlineMoveReceipt(val requestId: String, val accepted: Boolean, val code: String)
 
-enum class OnlineMatchPhase { WAITING, DRAFT, MATCH }
+enum class OnlineMatchPhase { WAITING, DRAFT, MATCH, CANCELLED }
+data class OnlineDraftPresence(val connected: Boolean, val reconnectRemainingMs: Long?)
+data class OnlineDraftCancellation(val reason: String, val playerSide: org.mobachess.match.state.OnlineSide, val version: Long)
 enum class OnlineCompletionStatus { BACKEND_CONFIRMED, PENDING, BLOCKED, UNAVAILABLE, LOCAL_ONLY, UNKNOWN }
 data class OnlineMatchStart(val side: org.mobachess.match.state.OnlineSide, val rulesScope: String, val draftVersion: Long?)
 
@@ -44,6 +46,11 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
     var state: ClientGameState? = null; private set
     var draftState: ClientDraftState? = null; private set
     var matchPhase = OnlineMatchPhase.WAITING; private set
+    private val presence = mutableMapOf<org.mobachess.match.state.OnlineSide, OnlineDraftPresence>()
+    val draftPresence: Map<org.mobachess.match.state.OnlineSide, OnlineDraftPresence> get() = java.util.Map.copyOf(presence)
+    var draftCancellation: OnlineDraftCancellation? = null; private set
+    var draftResignPending = false; private set
+    private var draftResignRequest: String? = null
     var matchStart: OnlineMatchStart? = null; private set
     var status = "Подключение…"; private set
     var connected = false; private set
@@ -79,7 +86,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
 
     fun connect() { retryPolicy.reset(); connectAttempt() }
     private fun connectAttempt() {
-        if (disposed) return
+        if (disposed || draftCancellation != null) return
         retryTask?.close(); retryTask = null
         moveRequest = null; moveReceipt = null
         val attempt = ++generation
@@ -117,6 +124,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
         }
     }
     private fun receive(message: GameServerMessage) {
+        if (draftCancellation != null) return
         when (message.type) {
             "Authenticated" -> {
                 retryPolicy.reset(); connected = true; status = "Поиск соперника…"
@@ -130,7 +138,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
             }
             "MatchFound" -> {
                 val id = requireNotNull(message.matchId)
-                if (id != matchId) { state = null; draftState = null; matchStart = null; storageStatus = null; completionStatus = null; pendingBuy = null; purchaseError = null; clearSelection(); visuals.reset(); movements.reset(); bountyCoins.reset(); goldIncome.reset(); sightPulses.reset() }
+                if (id != matchId) { presence.clear(); draftResignPending = false; draftResignRequest = null; state = null; draftState = null; matchStart = null; storageStatus = null; completionStatus = null; pendingBuy = null; purchaseError = null; clearSelection(); visuals.reset(); movements.reset(); bountyCoins.reset(); goldIncome.reset(); sightPulses.reset() }
                 matchId = id
                 onMatchFound?.let { complete ->
                     onMatchFound = null
@@ -138,6 +146,25 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
                 }
                 if (state == null && matchStart == null) matchPhase = if (message.payload.getString("phase", "MATCH") == "MATCH") OnlineMatchPhase.MATCH else OnlineMatchPhase.DRAFT
                 status = if (matchPhase == OnlineMatchPhase.DRAFT) "Матч найден; ожидание драфта…" else "Матч найден; ожидание снимка…"
+            }
+            "DraftPresence" -> {
+                if (message.matchId != matchId || matchPhase != OnlineMatchPhase.DRAFT) return
+                val side = org.mobachess.match.state.OnlineSide.valueOf(message.payload.getString("player_side"))
+                presence[side] = OnlineDraftPresence(message.payload.getBoolean("connected"),
+                    message.payload.get("reconnect_remaining_ms")?.takeUnless { it.isNull }?.asLong())
+            }
+            "MatchCancelled" -> {
+                if (message.matchId != matchId || state != null) return
+                val version = message.version ?: return
+                if (version <= (draftState?.version ?: -1L)) return
+                draftCancellation = OnlineDraftCancellation(message.payload.getString("reason"),
+                    org.mobachess.match.state.OnlineSide.valueOf(message.payload.getString("player_side")), version)
+                matchPhase = OnlineMatchPhase.CANCELLED
+                draftResignPending = false; draftResignRequest = null; clearSelection()
+                retryTask?.close(); retryTask = null
+                status = if (draftCancellation!!.reason == "RECONNECT_TIMEOUT")
+                    "Драфт отменён: игрок не вернулся вовремя. Поражение не засчитывается."
+                else "Драфт отменён: игрок покинул драфт. Поражение не засчитывается."
             }
             "DraftSnapshot" -> {
                 val id = requireNotNull(message.matchId)
@@ -215,6 +242,9 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
             }
             "CommandResult" -> {
                 val accepted = message.payload.getBoolean("accepted")
+                if (message.requestId == draftResignRequest && !accepted) {
+                    draftResignPending = false; draftResignRequest = null
+                }
                 if(message.requestId != null && message.requestId == moveRequest) {
                     moveReceipt = OnlineMoveReceipt(message.requestId,accepted,message.payload.getString("code","UNKNOWN"))
                 }
@@ -258,8 +288,8 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
         }
     }
     private fun disconnected(error: String) {
-        connected = false; pendingBuy = null; clearSelection()
-        if (disposed || retryTask != null) return
+        connected = false; pendingBuy = null; draftResignPending = false; draftResignRequest = null; clearSelection()
+        if (disposed || draftCancellation != null || retryTask != null) return
         val delay = retryPolicy.nextDelay(error)
         if (delay == null) { status = "$error. Автовосстановление остановлено"; return }
         status = "$error. Переподключение через $delay сек…"
@@ -272,26 +302,26 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
     fun pickHero(heroId: String): Boolean = selectDraftHero("DraftPick", OnlineDraftActionKind.PICK, heroId)
     fun canDraftChoose(heroId: String): Boolean {
         val draft = draftState ?: return false
-        return connected && matchPhase == OnlineMatchPhase.DRAFT && draft.phase == OnlineDraftPhase.SELECTION &&
+        return connected && !draftResignPending && matchPhase == OnlineMatchPhase.DRAFT && draft.phase == OnlineDraftPhase.SELECTION &&
             draft.expected?.side == draft.viewerSide && heroId in draft.availableHeroes
     }
     private fun selectDraftHero(type: String, kind: OnlineDraftActionKind, heroId: String): Boolean {
         val draft = draftState ?: return false
-        if (!connected || matchPhase != OnlineMatchPhase.DRAFT || draft.phase != OnlineDraftPhase.SELECTION ||
+        if (!connected || draftResignPending || matchPhase != OnlineMatchPhase.DRAFT || draft.phase != OnlineDraftPhase.SELECTION ||
             draft.expected?.side != draft.viewerSide || draft.expected?.kind != kind || heroId !in draft.availableHeroes) return false
         send(type, DraftCommands.hero(heroId), expectedVersion = draft.version)
         return true
     }
     fun placeHero(heroId: String, square: OnlineSquare): Boolean {
         val draft = draftState ?: return false
-        if (!connected || matchPhase != OnlineMatchPhase.DRAFT || draft.phase != OnlineDraftPhase.PREPARATION ||
+        if (!connected || draftResignPending || matchPhase != OnlineMatchPhase.DRAFT || draft.phase != OnlineDraftPhase.PREPARATION ||
             heroId !in draft.rosters[draft.viewerSide].orEmpty() || square !in draft.placementTargets[heroId].orEmpty()) return false
         send("PlaceHero", DraftCommands.placement(heroId, square), expectedVersion = draft.version)
         return true
     }
     fun clearHeroPlacement(heroId: String): Boolean {
         val draft = draftState ?: return false
-        if (!connected || matchPhase != OnlineMatchPhase.DRAFT || draft.phase != OnlineDraftPhase.PREPARATION ||
+        if (!connected || draftResignPending || matchPhase != OnlineMatchPhase.DRAFT || draft.phase != OnlineDraftPhase.PREPARATION ||
             draft.assignments.none { it.heroId == heroId && it.side == draft.viewerSide }) return false
         send("ClearHeroPlacement", DraftCommands.hero(heroId), expectedVersion = draft.version)
         return true
@@ -451,7 +481,19 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
     fun sandboxClear() { if (sandbox && connected && state != null) { send("SandboxClear"); clearSelection() } }
     fun sandboxResetResources() { if (sandbox && connected && state != null) { send("SandboxResetResources"); clearSelection() } }
     fun endTurn() { if (connected && state != null) { send("EndTurn"); clearSelection() } }
-    fun resign() { if (connected && state != null) send("Resign") }
+    fun resign(): Boolean {
+        if (!connected || draftCancellation != null) return false
+        if (matchPhase == OnlineMatchPhase.DRAFT) {
+            val draft = draftState ?: return false
+            if (draftResignPending) return false
+            val request = UUID.randomUUID().toString()
+            draftResignPending = true; draftResignRequest = request
+            send("Resign", requestId = request, expectedVersion = draft.version)
+            return true
+        }
+        if (state == null || state!!.outcome.finished) return false
+        send("Resign"); return true
+    }
     fun leaveQueue() { if (connected && matchId == null) send("QueueLeave") }
     fun clearSelection() { destroyingSight = false; selectedItemSlot = null; selectedAbility = null; selectedBorrowed = false; selectedTarget = null; selectedPiece = null; targets = emptyList(); targetRequest = null }
     private fun send(type: String, payload: Map<String, Any> = emptyMap(), requestId: String = UUID.randomUUID().toString(), expectedVersion: Long? = state?.version ?: draftState?.version) {

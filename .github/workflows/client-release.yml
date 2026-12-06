@@ -1,0 +1,140 @@
+name: Client release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing published release tag (build only; no upload or Discord)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: client-release-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    name: Validate release from main
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      sha: ${{ steps.release.outputs.sha }}
+      app_version: ${{ steps.release.outputs.app_version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Test release scripts without external calls
+        run: python -m unittest discover -s scripts -p test_client_release.py
+      - name: Resolve published tag and verify main ancestry
+        id: release
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python scripts/publish_client_release.py resolve
+
+  build:
+    name: Build ${{ matrix.target }}
+    needs: resolve
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: windows-x64
+            runner: windows-2022
+            arch: x64
+          - target: macos-arm64
+            runner: macos-15
+            arch: aarch64
+          - target: macos-x64
+            runner: macos-15-intel
+            arch: x64
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          architecture: ${{ matrix.arch }}
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Stage client on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: .\gradlew.bat --no-daemon :client-libgdx:stagePlaytest
+      - name: Stage client on macOS
+        if: runner.os == 'macOS'
+        shell: bash
+        run: bash ./gradlew --no-daemon :client-libgdx:stagePlaytest
+      - name: Package native app with Java and check launcher
+        shell: bash
+        env:
+          BUILD_TARGET: ${{ matrix.target }}
+          APP_VERSION: ${{ needs.resolve.outputs.app_version }}
+        run: python scripts/package_client.py --target "$BUILD_TARGET" --app-version "$APP_VERSION" --java-home "$JAVA_HOME" --smoke
+      - name: Retain release archives
+        uses: actions/upload-artifact@v7
+        with:
+          name: client-${{ matrix.target }}
+          path: |
+            build/client-release/*.zip
+            build/client-release/*.zip.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Retain launcher diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: diagnostics-${{ matrix.target }}
+          path: build/*-smoke/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  publish:
+    name: Attach archives and notify Discord
+    if: github.event_name == 'release'
+    needs: [resolve, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: client-*
+          merge-multiple: true
+          path: dist
+      - name: Publish only after every platform succeeded
+        env:
+          RELEASE_TAG: ${{ needs.resolve.outputs.tag }}
+          RELEASE_SHA: ${{ needs.resolve.outputs.sha }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          DISCORD_RELEASE_WEBHOOK: ${{ secrets.DISCORD_RELEASE_WEBHOOK }}
+        run: python scripts/publish_client_release.py publish --directory dist

@@ -24,6 +24,14 @@ class ClientSettings(private val preferences: Preferences) {
         preferences.flush()
     }
 
+    var showPieceType: Boolean = preferences.getBoolean("showPieceType", true)
+        set(value) {
+            if (field == value) return
+            field = value
+            preferences.putBoolean("showPieceType", value)
+            preferences.flush()
+        }
+
     val musicGain: Float get() = this[ClientSetting.MASTER] * this[ClientSetting.MUSIC]
     val effectsGain: Float get() = this[ClientSetting.MASTER] * this[ClientSetting.EFFECTS]
 }

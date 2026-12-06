@@ -7,13 +7,16 @@ import com.badlogic.gdx.math.Matrix4
 import game.heroes.HeroType
 import model.FigureColor
 import model.Position
+import org.mobachess.settings.ClientSettings
 import org.mobachess.assets.GameAssets
 import org.mobachess.match.state.OnlinePiece
 import org.mobachess.match.state.OnlineSide
 import org.mobachess.presentation.animation.OnlineAbilityTimeline
 
 /** Мост сетевого события к существующей траектории BoardSlideAnimation, без GameSnapshot. */
-class OnlineAbilityRenderer(private val assets: GameAssets) {
+class OnlineAbilityRenderer(private val assets: GameAssets,
+                            private val settings: ClientSettings? = null) {
+    private val pieceTypeBadges = PieceTypeBadgeRenderer(assets)
     private val shadows = PieceShadowRenderer()
     private val clipping = PieceClipRenderer()
     private val glows = PieceGlowRenderer()
@@ -99,6 +102,9 @@ class OnlineAbilityRenderer(private val assets: GameAssets) {
             batch.draw(region,x,anchor.y,width,height)
             statuses.draw(batch,piece.id.toLong(),if (form == null) piece.heroId else null,
                 x,anchor.y,width,height,modelScale,visibleOpacity,face = piece.body != "EGG")
+            if (settings?.showPieceType != false) {
+                pieceTypeBadges.draw(batch, piece.body, color, anchor, modelScale, visibleOpacity)
+            }
         } finally {
             if(previousTransform!=null) batch.transformMatrix = previousTransform
             batch.color = Color.WHITE

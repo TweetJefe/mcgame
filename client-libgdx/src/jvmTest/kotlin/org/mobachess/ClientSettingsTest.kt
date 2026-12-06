@@ -8,16 +8,28 @@ import org.mobachess.settings.ClientSettings
 import java.lang.reflect.Proxy
 
 class ClientSettingsTest {
-    private fun preferences(data: MutableMap<String, Float>): Preferences = Proxy.newProxyInstance(
+    private fun preferences(data: MutableMap<String, Any>): Preferences = Proxy.newProxyInstance(
         Preferences::class.java.classLoader, arrayOf(Preferences::class.java)
     ) { proxy, method, args ->
         when (method.name) {
-            "getFloat" -> data[args[0] as String] ?: args[1] as Float
+            "getFloat", "getBoolean" -> data[args[0] as String] ?: args[1]
+            "putBoolean" -> { data[args[0] as String] = args[1] as Boolean; proxy }
             "putFloat" -> { data[args[0] as String] = args[1] as Float; proxy }
             "flush" -> null
             else -> error("Unexpected preference operation: ${method.name}")
         }
     } as Preferences
+
+    @Test fun pieceTypeBadgesDefaultToEnabledAndSurviveRestartInBothDirections() {
+        val storage = preferences(mutableMapOf())
+        val initial = ClientSettings(storage)
+        assertTrue(initial.showPieceType)
+        initial.showPieceType = false
+        val restarted = ClientSettings(storage)
+        assertFalse(restarted.showPieceType)
+        restarted.showPieceType = true
+        assertTrue(ClientSettings(storage).showPieceType)
+    }
 
     @Test fun volumeGroupsAreIndependentAndMasterMutesBoth() {
         val settings = ClientSettings(preferences(mutableMapOf()))
@@ -32,7 +44,7 @@ class ClientSettingsTest {
     }
 
     @Test fun changesSurviveRecreationAndInvalidValuesAreBounded() {
-        val data = mutableMapOf("music" to Float.NaN)
+        val data = mutableMapOf<String, Any>("music" to Float.NaN)
         val storage = preferences(data)
         val settings = ClientSettings(storage)
         assertTrue(settings.musicGain.isFinite())

@@ -20,6 +20,7 @@ import com.badlogic.gdx.utils.Scaling
 import org.mobachess.assets.MatchHudArt
 import model.FigureColor
 import model.Position
+import org.mobachess.settings.ClientSettings
 import org.mobachess.assets.GameAssets
 import org.mobachess.match.state.OnlineSide
 import org.mobachess.match.state.OnlineSquare
@@ -28,13 +29,17 @@ import org.mobachess.session.online.OnlineGameSession
 
 /** Сетевой экран: подтверждённое состояние и независимые временные эффекты. */
 class OnlineMatchScreen private constructor(assets: GameAssets, navigation: ScreenNavigation,
-    val session: OnlineGameSession, connect: Boolean) : SimpleScreen(assets, navigation) {
-    constructor(assets: GameAssets, navigation: ScreenNavigation, url: String, ticket: String) :
-        this(assets, navigation, OnlineGameSession(url, ticket, dispatch = { action -> Gdx.app.postRunnable(action) }), true)
-    constructor(assets: GameAssets, navigation: ScreenNavigation, url: String, ticket: String, sandbox: Boolean) :
-        this(assets, navigation, OnlineGameSession(url, ticket, dispatch = { action -> Gdx.app.postRunnable(action) }, sandbox = sandbox), true)
-    constructor(assets: GameAssets, navigation: ScreenNavigation, session: OnlineGameSession) :
-        this(assets, navigation, session, false)
+    val session: OnlineGameSession, connect: Boolean,
+    settings: ClientSettings?) : SimpleScreen(assets, navigation) {
+    constructor(assets: GameAssets, navigation: ScreenNavigation, url: String, ticket: String,
+                settings: ClientSettings? = null) :
+        this(assets, navigation, OnlineGameSession(url, ticket, dispatch = { action -> Gdx.app.postRunnable(action) }), true, settings)
+    constructor(assets: GameAssets, navigation: ScreenNavigation, url: String, ticket: String, sandbox: Boolean,
+                settings: ClientSettings? = null) :
+        this(assets, navigation, OnlineGameSession(url, ticket, dispatch = { action -> Gdx.app.postRunnable(action) }, sandbox = sandbox), true, settings)
+    constructor(assets: GameAssets, navigation: ScreenNavigation, session: OnlineGameSession,
+                settings: ClientSettings? = null) :
+        this(assets, navigation, session, false, settings)
     private var transferred = false
     private val geometry = BoardGeometry()
     private val drag = org.mobachess.presentation.OnlineBoardDrag(session,geometry)
@@ -56,7 +61,7 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
     private val terrainRenderer = org.mobachess.render.OnlineTerrainRenderer(assets)
     private val bountyCoinRenderer = org.mobachess.render.BountyCoinRenderer(assets)
     private val moveRenderer = org.mobachess.render.OnlineMoveRenderer()
-    private val abilityRenderer = org.mobachess.render.OnlineAbilityRenderer(assets)
+    private val abilityRenderer = org.mobachess.render.OnlineAbilityRenderer(assets, settings)
 
     private val finalFiveSmokeEnabled = System.getProperty("mobachess.finalFiveUiSmoke") == "true"
     private val lifeTrioSmokeEnabled = System.getProperty("mobachess.lifeTrioUiSmoke") == "true"

@@ -2,6 +2,7 @@ package org.mobachess.screen
 
 import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.scenes.scene2d.Actor
+import com.badlogic.gdx.scenes.scene2d.ui.Dialog
 import com.badlogic.gdx.scenes.scene2d.ui.Button
 import com.badlogic.gdx.scenes.scene2d.ui.Image
 import com.badlogic.gdx.scenes.scene2d.ui.ScrollPane
@@ -33,6 +34,7 @@ class OnlineDraftScreen(assets: GameAssets, navigation: ScreenNavigation, val se
     private val content = Table().top()
     private val footer = Table()
     private val selection = OnlineDraftSelection()
+    private var exitDialog: Dialog? = null
     private var signature = ""
     private var transferred = false
     private var pendingAge = 0f
@@ -47,15 +49,16 @@ class OnlineDraftScreen(assets: GameAssets, navigation: ScreenNavigation, val se
             if (accepted) submitted(state.version)
         }
     }, ::back, heroPrefix = "online-hero-", confirmName = "online-confirm",
-        reconnect = { selection.rejected(); session.connect(); signature = "" })
+        reconnect = { selection.rejected(); session.connect(); signature = "" }, backLabel = "Покинуть драфт")
     private val boardStyle = Button.ButtonStyle().apply {
         up = background("FFFFFF"); over = background("E5D8B8"); down = background("C7A65A"); disabled = up
     }
 
     init {
+        skin.add("default", com.badlogic.gdx.scenes.scene2d.ui.Window.WindowStyle(assets.font, gold, background("17212CF5")).apply { stageBackground = background("00000088") })
         root.pad(24f)
         val header = Table()
-        header.add(button("В меню", "back", ::back)).width(140f).height(44f)
+        header.add(button("Покинуть драфт", "back", ::back)).width(230f).height(44f)
         header.add(title).expandX()
         header.add(button("Переподключиться", "online-reconnect") { selection.rejected(); session.connect(); signature = "" }).width(250f).height(44f)
         root.add(header).growX().padBottom(8f).row()
@@ -71,6 +74,16 @@ class OnlineDraftScreen(assets: GameAssets, navigation: ScreenNavigation, val se
     }
 
     override fun update(delta: Float) {
+        if (session.matchPhase == OnlineMatchPhase.CANCELLED) {
+            exitDialog?.remove(); exitDialog = null
+            artView.isVisible = false; root.isVisible = true
+            if (signature != "cancelled") {
+                signature = "cancelled"; selection.rejected(); root.clearChildren()
+                root.add(label(session.status).apply { setWrap(true) }).width(1000f).padBottom(30f).row()
+                root.add(button("В меню", "draft-cancelled-menu") { navigation.menu() }).width(250f).height(48f)
+            }
+            return
+        }
         if (session.matchPhase == OnlineMatchPhase.MATCH) {
             if (!transferred) {
                 transferred = true
@@ -79,6 +92,7 @@ class OnlineDraftScreen(assets: GameAssets, navigation: ScreenNavigation, val se
             return
         }
         status.setText(when {
+            session.draftResignPending -> "Отменяем драфт…"
             selection.pending -> "Сохраняем выбор…"
             session.status.startsWith("Драфт:") -> when (session.draftState?.phase) {
                 OnlineDraftPhase.SELECTION -> "Выбор героев"
@@ -100,12 +114,15 @@ class OnlineDraftScreen(assets: GameAssets, navigation: ScreenNavigation, val se
             }
             return
         }
+        val presenceNotice = presenceNotice(state)
+        if (presenceNotice.isNotBlank()) status.setText(presenceNotice)
         val choosing = state.phase == OnlineDraftPhase.SELECTION
         root.isVisible = !choosing
         artView.isVisible = choosing
+        val choiceClock = OnlineDraftClockPresentation.from(state.clocks, state.expected?.side)
         if (choosing) artView.clocks(
-            "${sideName(state.expected?.side)} • ${kindName(state.expected?.kind)} • ${state.step + 1}/16",
-            seconds(state.clocks.actionMs).toString(),
+            if (choiceClock.waitingForAutomaticChoice) choiceClock.label else "${if (choiceClock.label == "Запас") "Запас • " else ""}${sideName(state.expected?.side)} • ${kindName(state.expected?.kind)} • ${state.step + 1}/16",
+            choiceClock.seconds?.toString() ?: "—",
             "Запас белых: ${seconds(state.clocks.reserveMs[OnlineSide.WHITE] ?: 0)} с\nЗапас чёрных: ${seconds(state.clocks.reserveMs[OnlineSide.BLACK] ?: 0)} с")
         selection.accept(state)
         if (selection.pending) {
@@ -120,10 +137,11 @@ class OnlineDraftScreen(assets: GameAssets, navigation: ScreenNavigation, val se
         })
         clocks.setText(if (state.phase == OnlineDraftPhase.PREPARATION)
             "Серверное время подготовки: ${seconds(state.clocks.preparationMs)} с"
-        else "На действие: ${seconds(state.clocks.actionMs)} с   •   Запас белых: ${seconds(state.clocks.reserveMs[OnlineSide.WHITE] ?: 0)} с   •   Запас чёрных: ${seconds(state.clocks.reserveMs[OnlineSide.BLACK] ?: 0)} с")
+        else "${choiceClock.label}${choiceClock.seconds?.let { ": $it с" } ?: ""}   •   Запас белых: ${seconds(state.clocks.reserveMs[OnlineSide.WHITE] ?: 0)} с   •   Запас чёрных: ${seconds(state.clocks.reserveMs[OnlineSide.BLACK] ?: 0)} с")
         rosters.setText(OnlineSide.entries.joinToString("\n") { side -> "${sideName(side)}: ${state.rosters[side].orEmpty().joinToString(", ") { heroName(state, it) }.ifBlank { "—" }}" } +
             "\nБаны: ${state.bans.joinToString(", ") { heroName(state, it) }.ifBlank { "—" }}")
-        val key = "${state.version}:${state.phase}:${selection.heroId}:${selection.pending}:${session.connected}"
+        if (choosing) artView.notice(selectionNotice(state))
+        val key = "${state.version}:${state.phase}:${selection.heroId}:${selection.pending}:${session.connected}:${session.draftResignPending}"
         if (signature == key) return
         signature = key
         order.clearChildren()
@@ -150,9 +168,8 @@ class OnlineDraftScreen(assets: GameAssets, navigation: ScreenNavigation, val se
         val mine = state.expected?.side == state.viewerSide
         artView.refresh(heroes, state.actions.map { DraftArtAction(it.index, it.heroId, it.kind == OnlineDraftActionKind.BAN) },
             selection.heroId, state.step, state.expected?.kind == OnlineDraftActionKind.BAN,
-            session.connected && mine && !selection.pending,
-            when { !session.connected -> session.status; selection.pending -> "Сохраняем выбор…";
-                !mine -> "Выбирает соперник"; else -> "" })
+            session.connected && mine && !selection.pending && !session.draftResignPending,
+            selectionNotice(state))
     }
 
     private fun preparation(state: ClientDraftState) {
@@ -169,7 +186,7 @@ class OnlineDraftScreen(assets: GameAssets, navigation: ScreenNavigation, val se
                     ?: regularSprite(row, column)
                 val cell = Button(boardStyle).apply {
                     name = "online-cell-$row-$column"
-                    isDisabled = !session.connected || square !in targets
+                    isDisabled = !session.connected || session.draftResignPending || square !in targets
                     setProgrammaticChangeEvents(false)
                     color = when { square in targets -> Color(.5f, .9f, .55f, 1f); (row + column) % 2 == 0 -> Color(.46f, .52f, .57f, 1f); else -> Color(.85f, .82f, .72f, 1f) }
                 }
@@ -193,14 +210,54 @@ class OnlineDraftScreen(assets: GameAssets, navigation: ScreenNavigation, val se
             val square = state.assignments.firstOrNull { it.heroId == hero && it.side == state.viewerSide }?.square
             panel.add(button("${heroName(state, hero)} — ${square?.let { "${'a' + it.column}${it.row + 1}" } ?: "не расставлен"}", "online-placement-$hero") {
                 selection.select(hero); signature = ""
-            }.apply { isDisabled = selection.pending || !session.connected; isChecked = selection.heroId == hero }).width(540f).height(46f).padBottom(7f).left().row()
+            }.apply { isDisabled = selection.pending || session.draftResignPending || !session.connected; isChecked = selection.heroId == hero }).width(540f).height(46f).padBottom(7f).left().row()
         }
         panel.add(button("Убрать выбранного героя", "online-clear-placement") {
             selection.heroId?.let { if (session.clearHeroPlacement(it)) submitted(state.version) }
-        }.apply { isDisabled = selection.pending || !session.connected || state.assignments.none { it.heroId == selection.heroId && it.side == state.viewerSide } }).width(540f).height(44f).padTop(10f).row()
+        }.apply { isDisabled = selection.pending || session.draftResignPending || !session.connected || state.assignments.none { it.heroId == selection.heroId && it.side == state.viewerSide } }).width(540f).height(44f).padTop(10f).row()
         panel.add(label("Выберите своего героя и подсвеченную клетку.\nОставшихся героев сервер расставит по окончании времени.", true).apply { setWrap(true); color = muted }).width(540f).left().padTop(15f)
         content.add(panel).top().left()
         footer.add(label("Выберите своего героя и доступную клетку", true)).expandX().left()
+    }
+
+    private fun selectionNotice(state: ClientDraftState): String = when {
+        !session.connected -> session.status
+        session.draftResignPending -> "Отменяем драфт…"
+        selection.pending -> "Сохраняем выбор…"
+        else -> listOf(presenceNotice(state), if (state.expected?.side != state.viewerSide) "Выбирает соперник" else "")
+            .filter { it.isNotBlank() }.joinToString("\n")
+    }
+
+    private fun presenceNotice(state: ClientDraftState): String {
+        val opponent = OnlineSide.entries.first { it != state.viewerSide }
+        val presence = session.draftPresence[opponent] ?: return ""
+        if (presence.connected) return ""
+        val remaining = presence.reconnectRemainingMs?.let { " ${seconds(it)} с" } ?: ""
+        return "Соперник отключился. Ждём возвращения:$remaining. Часы драфта продолжаются."
+    }
+
+    override fun back() {
+        if (session.matchPhase != OnlineMatchPhase.DRAFT) { navigation.menu(); return }
+        if (session.draftResignPending || exitDialog != null) return
+        val dialog = object : Dialog("Покинуть драфт", skin) {
+            override fun hide() { super.hide(null) }
+            override fun result(value: Any?) {
+                exitDialog = null
+                if (value != true) return
+                if (session.matchPhase == OnlineMatchPhase.CANCELLED || !session.connected) navigation.menu()
+                else { session.resign(); signature = "" }
+            }
+        }
+        dialog.name = "draft-exit-confirmation"
+        dialog.pad(24f); dialog.padTop(48f)
+        dialog.buttonTable.defaults().pad(12f).minWidth(170f).minHeight(48f)
+        val explanation = if (session.connected) "Отменить драфт без поражения? Дождитесь подтверждения сервера."
+            else "Связь потеряна. Выйти в меню? Если вы не вернётесь вовремя, сервер отменит драфт без поражения."
+        dialog.contentTable.add(label(explanation).apply { setWrap(true) }).width(850f).pad(24f)
+        dialog.button("Остаться", false); dialog.button(if (session.connected) "Отменить драфт" else "В меню", true)
+        exitDialog = dialog
+        dialog.show(stage, null)
+        dialog.setPosition((stage.width - dialog.width) / 2, (stage.height - dialog.height) / 2)
     }
 
     /** Только иллюстрация стандартной начальной доски; законность клеток приходит в placementTargets. */

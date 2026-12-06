@@ -39,6 +39,16 @@ class SettingsScreen(assets: GameAssets, navigation: ScreenNavigation, private v
             panel.add(slider).width(390f).height(40f).padBottom(26f).padRight(24f)
             panel.add(percentage).width(70f).right().padBottom(26f).row()
         }
+        val pieceTypeToggle = button(if (settings.showPieceType) "Включено" else "Выключено", "setting-show-piece-type") {
+            settings.showPieceType = !settings.showPieceType
+        }
+        pieceTypeToggle.addListener(object : ChangeListener() {
+            override fun changed(event: ChangeEvent?, actor: Actor?) {
+                pieceTypeToggle.setText(if (settings.showPieceType) "Включено" else "Выключено")
+            }
+        })
+        panel.add(label("Показывать тип фигуры")).width(270f).left().padBottom(26f)
+        panel.add(pieceTypeToggle).width(200f).height(44f).colspan(2).left().padBottom(26f).row()
         panel.add(label("Звуки эффектов будут добавлены позже.", true).apply { color = muted })
             .colspan(3).left().padBottom(26f).row()
         panel.add(button("Изменить сервер", "server-change", navigation::serverAddress))

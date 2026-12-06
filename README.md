@@ -23,3 +23,5 @@ Gradle сам учитывает ОС, включая обязательный �
 Подробнее: [подключение, аккаунты и локальный HTTPS](docs/CLIENT_BACKEND.md).
 
 Модуль `engine` содержит игровые правила; `composeApp` — прежний Compose-клиент.
+
+[Сборки Windows/macOS, GitHub Release и настройка Discord](docs/RELEASING.md).

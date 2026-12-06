@@ -22,11 +22,12 @@ data class DraftArtAction(val index: Int, val heroId: String, val banned: Boolea
 class DraftArtView(private val assets: GameAssets, private val skin: Skin,
                    private val select: (String) -> Unit, confirm: () -> Unit, back: () -> Unit,
                    private val heroPrefix: String = "hero-", confirmName: String = "confirm",
-                   reconnect: (() -> Unit)? = null) : Group(), Disposable {
+                   reconnect: (() -> Unit)? = null, backLabel: String = "Меню") : Group(), Disposable {
     private val portraits = Group()
     private val title = Label("", skin, "small")
     private val timer = Label("", skin)
     private val reserves = Label("", skin, "small")
+    private var descriptionFallback = ""
     private val description = Label("", skin, "small")
     private val confirmButton = DraftActionButton(assets)
     private val grayShader = ShaderProgram(SpriteBatch.createDefaultShader().let { shader ->
@@ -85,16 +86,19 @@ class DraftArtView(private val assets: GameAssets, private val skin: Skin,
         confirmButton.addListener(object : ChangeListener() {
             override fun changed(event: ChangeEvent?, actor: Actor?) { if (!confirmButton.isDisabled) confirm() }
         })
-        val menu = TextButton("Меню", skin)
+        val menu = TextButton(backLabel, skin).apply { name = "draft-exit"; if (backLabel != "Меню") label.setFontScale(.72f) }
         menu.addListener(object : ChangeListener() {
             override fun changed(event: ChangeEvent?, actor: Actor?) { back() }
         })
-        place(menu, 85f, 64f, 105f, 40f)
+        if (backLabel == "Меню") place(menu, 85f, 64f, 105f, 40f)
+        else place(menu, 85f, 115f, 205f, 40f)
     }
 
     fun clocks(heading: String, remaining: String, reserve: String) {
         title.setText(heading); timer.setText(remaining); reserves.setText(reserve)
     }
+
+    fun notice(note: String) { description.setText(note.ifBlank { descriptionFallback }) }
 
     fun refresh(heroes: List<DraftArtHero>, actions: List<DraftArtAction>, selected: String?,
                 step: Int, ban: Boolean, enabled: Boolean, note: String = "") {
@@ -134,7 +138,8 @@ class DraftArtView(private val assets: GameAssets, private val skin: Skin,
             }
         }
         val chosen = heroes.firstOrNull { it.id == selected }
-        description.setText(note.ifBlank { chosen?.title ?: "Выберите героя\nСостав: 2 пешки • слон • конь • ладья" })
+        descriptionFallback = chosen?.title ?: "Выберите героя\nСостав: 2 пешки • слон • конь • ладья"
+        notice(note)
         confirmButton.showBan(ban)
         confirmButton.isDisabled = !enabled || chosen?.available != true
         title.color = if (step % 2 == 0) Color.valueOf("E5C88B") else Color.WHITE

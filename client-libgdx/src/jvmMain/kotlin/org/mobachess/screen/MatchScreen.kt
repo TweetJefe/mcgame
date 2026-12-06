@@ -26,6 +26,7 @@ import game.heroes.HeroRegistry
 import game.moves.Promotion
 import model.FigureColor
 import model.Position
+import org.mobachess.settings.ClientSettings
 import org.mobachess.assets.GameAssets
 import org.mobachess.presentation.MatchController
 import org.mobachess.presentation.PieceDragState
@@ -41,10 +42,11 @@ import org.mobachess.session.SandboxSession
 class MatchScreen(private val initialSession: GameSession = LocalGameSession.preview(),
                   private val assets: GameAssets = GameAssets(),
                   private val ownsAssets: Boolean = true,
-                  private val navigation: ScreenNavigation? = null) : ScreenAdapter() {
+                  private val navigation: ScreenNavigation? = null,
+                  settings: ClientSettings? = null) : ScreenAdapter() {
     private val batch=SpriteBatch()
     private val geometry=BoardGeometry()
-    private val renderer=MatchRenderer(assets,geometry)
+    private val renderer=MatchRenderer(assets,geometry,settings)
     private val drag=PieceDragState()
     private val flashes=CastFlashTimeline()
     private val viewport=FitViewport(1600f,900f)

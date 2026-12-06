@@ -13,6 +13,7 @@ import game.state.GameSnapshot
 import game.visibility.VisibilityRules
 import model.FigureColor
 import model.Position
+import org.mobachess.settings.ClientSettings
 import org.mobachess.assets.GameAssets
 import org.mobachess.presentation.MatchController
 import org.mobachess.presentation.PieceDragState
@@ -33,7 +34,9 @@ import org.mobachess.presentation.animation.AresRevengeEffectFactory
 import org.mobachess.presentation.animation.ChronomlinForgeEffectFactory
 
 /** Отрисовка читает модель; игровые позиции не зависят от экранных координат спрайтов. */
-class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry) {
+class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry,
+                    private val settings: ClientSettings? = null) {
+    private val pieceTypeBadges = PieceTypeBadgeRenderer(assets)
     private val statuses = FigureStatusRenderer(assets)
     private val portraitRenderer = CircularPortraitRenderer()
     val hudLayout = HudLayout(assets.texture(assets.hudPath).width, assets.texture(assets.hudPath).height)
@@ -201,6 +204,12 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry)
                                     face = model.type().simpleName != "Egg")
                             }
                             else -> label(batch, piece.type().simpleName, anchor, scale, opacity)
+                        }
+                        if (region != null && !trees.containsKey(piece.id()) && !model.isPotted && !model.isBoxed &&
+                            !state.mechanics().get(ShivaMechanic.KEY).lotuses().containsKey(piece.id()) &&
+                            settings?.showPieceType != false) {
+                            pieceTypeBadges.draw(batch, model.type().simpleName, model.color(), anchor,
+                                scale * pose.sizeScale, opacity)
                         }
                     }
                     if (previousTransform != null) batch.transformMatrix = previousTransform
