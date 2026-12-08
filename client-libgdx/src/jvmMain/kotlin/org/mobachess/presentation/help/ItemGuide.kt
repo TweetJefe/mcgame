@@ -6,7 +6,7 @@ data class ItemGuideEntry(val itemId: String, val name: String, val price: Int, 
 object ItemGuide {
     val entries = listOf(
         ItemGuideEntry("POCKET_WARRIOR", "Pocket Warrior", 3,
-            "Владелец (фигура или герой) призывает союзную пешку в радиусе 1 вокруг себя."),
+            "Владелец (фигура или герой) призывает союзную пешку в радиусе 1 вокруг себя. Пешка не может ходить в ход призыва. Запас магазина — 3 предмета на игрока за матч."),
         ItemGuideEntry("KINGS_IMMUNITY", "King's Immunity", 9,
             "Владелец становится неуязвимым для магии на 2 хода."),
         ItemGuideEntry("LOST_TELESCOPE", "Lost Telescope", 5,
@@ -18,7 +18,7 @@ object ItemGuide {
         ItemGuideEntry("WITHERED_BRANCH", "Withered Branch", 1,
             "Ставится на клетку и является препятствием. Нельзя срубить или обойти. Пропадает на следующем ходу. Количество ограничено: 3 штуки."),
         ItemGuideEntry("GINSENGS_ROOT", "Ginseng's Blessing", 7,
-            "Позволяет владельцу один раз применить ультимейт без взятий.")
+            "Добавляет владельцу 1 взятие в счётчик ульты, до её полной стоимости. При полном счётчике предмет не расходуется.")
     )
 
     fun entry(itemId: String?): ItemGuideEntry? = entries.firstOrNull {

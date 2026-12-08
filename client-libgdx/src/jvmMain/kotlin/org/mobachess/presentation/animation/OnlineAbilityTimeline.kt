@@ -58,15 +58,30 @@ class OnlineAbilityTimeline {
     val active: List<Playing> get() = java.util.List.copyOf(playing)
     var startedCount = 0; private set
     fun reset() { primed = false; playing.clear(); terrainPlaying.clear() }
+    /** A player taking hold of a box ends its stationary appearance effect. */
+    fun finishBoxReveal(pieceId: Int) {
+        terrainPlaying.removeAll { it.ability == "BOX" && it.resultingSubjects.any { piece -> piece.id == pieceId } }
+    }
     fun accept(before: ClientGameState?, after: ClientGameState) {
         if (!primed || matchId != after.matchId) {
             matchId = after.matchId; version = after.version; highWater = after.events.maxOfOrNull { it.id } ?: -1
             playing.clear(); terrainPlaying.clear(); primed = true; return
         }
         if (after.version <= version) return
+        terrainPlaying.removeAll { effect ->
+            effect.ability == "BOX" && effect.resultingSubjects.any { subject ->
+                val current = after.pieces.firstOrNull { it.id == subject.id }
+                current == null || !current.boxed || current.position != subject.position ||
+                    after.events.any { it.id > highWater && it.canonicalKind == "MOVE" && it.actorId == subject.id }
+            }
+        }
         after.events.filter { it.id > highWater }.sortedBy { it.id }.forEach { event ->
             val ability = visualAbility(event)
             if (ability == EbisuLuckAnimation.ABILITY && event.effectType != EbisuLuckAnimation.EFFECT) return@forEach
+            // The stable first-skill ID also exists in old lotus replays.
+            if (ability == "shiva.lotus" && event.canonicalKind == "ABILITY_USED" && after.events
+                .dropWhile { it.id <= event.id }.takeWhile { it.canonicalKind != "ABILITY_USED" }
+                .any { it.actorId == event.actorId && it.effectType == "shiva.dispelled" }) return@forEach
             val terrainAbility = when {
                 event.canonicalKind == "ABILITY_USED" && event.abilityId in OnlineFinalEvents.abilities -> event.abilityId
                 event.effectType in OnlineFinalEvents.effects -> event.effectType
@@ -77,6 +92,10 @@ class OnlineAbilityTimeline {
                 else -> null
             }
             if (terrainAbility != null) {
+                // A combined snapshot may already contain the first movement of this box.
+                if (terrainAbility == "BOX" && after.events.any {
+                    it.id > event.id && it.canonicalKind == "MOVE" && it.actorId == event.targetId
+                }) return@forEach
                 val actor = after.pieces.firstOrNull { it.id == event.actorId }
                     ?: before?.pieces?.firstOrNull { it.id == event.actorId }
                 val cells = when (terrainAbility) {
@@ -89,7 +108,7 @@ class OnlineAbilityTimeline {
                 }
                 val subjectIds = (OnlineLifeEvents.placements(event).map { it.id } + listOfNotNull(event.effectAttributes["victim"]?.toIntOrNull()) +
                     if (terrainAbility in setOf("ILLUSION", "clown.deployed")) listOfNotNull(event.actorId,event.targetId)
-                    else if (terrainAbility in setOf("DISPLACE", "BOX", "strix.rewound", "sunwukong.clone", "sunwukong.cloned")) listOfNotNull(event.targetId)
+                    else if (terrainAbility in setOf("DISPLACE", "BOX", "shiva.dispelled", "strix.rewound", "sunwukong.clone", "sunwukong.cloned")) listOfNotNull(event.targetId)
                     else if (terrainAbility in setOf("sunwukong.shapeshift", "sunwukong.shift", "sunwukong.revert")) listOfNotNull(event.actorId) else emptyList()).distinct()
                 // Координаты отсутствующего скрытого исполнителя никогда не восстанавливаются по фигурам.
                 if (event.from != null || event.to != null || cells.isNotEmpty()) {

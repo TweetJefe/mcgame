@@ -40,6 +40,24 @@ class OnlineItemsTest {
         state(1, items("[null,null]"))
     }
 
+    @Test fun pocketWarriorStockBlocksPurchasesUntilConfirmedSnapshotHasStock() {
+        fun shop(stock: Int) = items().replace("\"catalog\":$catalog",
+            "\"catalog\":[{\"item_id\":\"POCKET_WARRIOR\",\"name\":\"Pocket Warrior\",\"price\":3,\"targeted\":true}]")
+            .dropLast(1) + ",\"pocket_warrior_stock\":$stock}"
+        Harness().use { h ->
+            h.wire.emit("Snapshot", payload(shop(0)), 2)
+            assertEquals(0, h.session.state!!.items.pocketWarriorStock)
+            assertFalse(h.session.canBuyItem(3, "POCKET_WARRIOR"))
+            val sent = h.wire.sent.size
+            assertFalse(h.session.buyItem(3, "POCKET_WARRIOR"))
+            assertEquals(sent, h.wire.sent.size)
+            h.wire.emit("Snapshot", payload(shop(1)), 3)
+            assertEquals(1, h.session.state!!.items.pocketWarriorStock)
+            assertTrue(h.session.canBuyItem(3, "POCKET_WARRIOR"))
+        }
+        assertEquals(3, state(1).items.pocketWarriorStock)
+    }
+
     private class Wire(val incoming: (GameServerMessage) -> Unit, val failed: (String) -> Unit) : OnlineGameTransport {
         val sent = mutableListOf<String>()
         override fun connect(url: String, onOpen: () -> Unit) = onOpen()

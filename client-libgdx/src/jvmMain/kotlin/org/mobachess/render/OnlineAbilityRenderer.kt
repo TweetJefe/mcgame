@@ -32,6 +32,7 @@ class OnlineAbilityRenderer(private val assets: GameAssets,
     private var currentState: org.mobachess.match.state.ClientGameState? = null
     fun currentPiece(id: Int) = currentState?.pieces?.firstOrNull { it.id == id }
     fun modelRegion(piece: OnlinePiece): com.badlogic.gdx.graphics.g2d.TextureRegion? {
+        if (piece.boxed) return assets.uiSprite(org.mobachess.presentation.animation.ClownBoxEffectFactory.MODEL_PATH)
         val hero = piece.heroId?.let { id -> HeroType.entries.firstOrNull { it.name == id } }
         val color = if(piece.side == OnlineSide.WHITE) FigureColor.WHITE else FigureColor.BLACK
         val form = org.mobachess.assets.HeroFormArtCatalog.files.entries.firstOrNull {
@@ -68,8 +69,17 @@ class OnlineAbilityRenderer(private val assets: GameAssets,
             val size = BoardFigureLayout.fit(region.regionWidth,region.regionHeight,modelScale,
                 assets.boardHeightRatio(piece.body,if(piece.side==OnlineSide.WHITE) FigureColor.WHITE else FigureColor.BLACK))
             val height = size.height; val width = size.width
-            batch.setColor(1f, 1f, 1f, visibleOpacity); batch.draw(region, anchor.x-width/2, anchor.y, width, height); batch.color = Color.WHITE
-            statuses.draw(batch,piece.id.toLong(),null,anchor.x-width/2,anchor.y,width,height,modelScale,visibleOpacity,face=false)
+            val previousTransform = if (rotation != 0f) Matrix4(batch.transformMatrix) else null
+            if (previousTransform != null) batch.transformMatrix = Matrix4(previousTransform)
+                .translate(anchor.x, anchor.y, 0f).rotate(0f, 0f, 1f, rotation).translate(-anchor.x, -anchor.y, 0f)
+            try {
+                batch.setColor(1f, 1f, 1f, visibleOpacity)
+                batch.draw(region, anchor.x-width/2, anchor.y, width, height)
+                statuses.draw(batch,piece.id.toLong(),null,anchor.x-width/2,anchor.y,width,height,modelScale,visibleOpacity,face=false)
+            } finally {
+                if (previousTransform != null) batch.transformMatrix = previousTransform
+                batch.color = Color.WHITE
+            }
             return
         }
         if (piece.tree) {

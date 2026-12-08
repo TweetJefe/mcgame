@@ -76,6 +76,7 @@ class OnlineFinalRenderer(private val assets: GameAssets) {
                 "shiva.revived" -> state.final.births.filter { it.bornTurn == effect.event.turnNumber.toLong() && it.casterId == effect.event.actorId }.forEach { birth ->
                     stationary(batch, geometry, birth.square, ShivaRebirthEffectFactory.PATH, t, 160f, 64f, alpha)
                 }
+                "shiva.dispelled" -> stationary(batch, geometry, square, ShivaLotusRenderer.PATH, t, 75f, 35f, alpha)
                 "shiva.lotus", "shiva.planted", "shiva.expired" -> stationary(batch, geometry, square, ShivaLotusRenderer.PATH, if (effect.ability == "shiva.expired") 1f-t else t, 100f, 35f, alpha)
                 "BOX" -> {
                     val model = if (t < ClownBoxEffectFactory.REVEAL_FRAME/15f) effect.subjects.firstOrNull() else effect.resultingSubjects.firstOrNull()

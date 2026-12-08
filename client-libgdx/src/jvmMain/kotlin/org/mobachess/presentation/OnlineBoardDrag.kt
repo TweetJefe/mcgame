@@ -26,6 +26,7 @@ class OnlineBoardDrag(private val session: OnlineGameSession, private val geomet
         if(!session.connected || piece.side != state.viewerSide || state.activeSide != state.viewerSide ||
             !piece.moveAvailable || session.selectedAbility!=null || session.selectedItemSlot!=null || session.destroyingSight || session.movements.active.any { it.piece.id==piece.id }) return false
         cancel(); source = piece.position; pressedVersion = state.version; held = true
+        if (piece.boxed) session.visuals.finishBoxReveal(piece.id)
         visual.begin(piece.id.toLong(),point,geometry.anchor(Position(piece.position.row,piece.position.column)))
         return true
     }

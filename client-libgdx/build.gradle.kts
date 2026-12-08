@@ -216,3 +216,26 @@ tasks.register<JavaExec>("fontUiSmoke") {
         kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
     workingDir(projectDir)
 }
+
+
+tasks.register<JavaExec>("boxMovementUiSmoke") {
+    group = "verification"
+    description = "Графическая проверка кликов и перетаскивания коробки в матче и песочнице"
+    dependsOn("jvmTestClasses")
+    mainClass.set("org.mobachess.BoxMovementUiSmoke")
+    classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
+        kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+}
+
+
+tasks.register<JavaExec>("shivaDispelUiSmoke") {
+    group = "verification"
+    description = "Графическая проверка развеивания Шивы по серверным снимкам"
+    dependsOn("jvmTestClasses")
+    mainClass.set("org.mobachess.ShivaDispelUiSmoke")
+    classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
+        kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+    providers.gradleProperty("shivaSnapshots").orNull?.let { args(it) }
+}

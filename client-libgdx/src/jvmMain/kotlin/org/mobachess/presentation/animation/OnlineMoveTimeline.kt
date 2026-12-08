@@ -75,7 +75,11 @@ class OnlineMoveTimeline {
             if (from != actor.position || from == to || result != null && result.position != to) return@forEach
             if (result == null && events.none { it.targetId == actor.id && it.kind in setOf("CAPTURE", "COUNTER_CAPTURE") }) return@forEach
             val victims = before.pieces.filter { it.id == event.targetId && after.pieces.none { current -> current.id == it.id } }
-            add(Playing(OnlinePieceAppearance.displayed(before,actor),from,to,java.util.List.copyOf(victims.map { OnlinePieceAppearance.displayed(before,it) })))
+            val appearance = OnlinePieceAppearance.displayed(before, actor).let {
+                // BOX and MOVE may arrive together; animate the confirmed box, not its old occupant.
+                if (result?.boxed == true) it.copy(boxed = true, boxedThroughTurn = result.boxedThroughTurn) else it
+            }
+            add(Playing(appearance,from,to,java.util.List.copyOf(victims.map { OnlinePieceAppearance.displayed(before,it) })))
             castleRook(actor,event,before,after)?.let(::add)
         }
         highWater = maxOf(highWater, after.events.maxOfOrNull { it.id } ?: -1)
