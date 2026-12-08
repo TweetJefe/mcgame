@@ -58,6 +58,24 @@ class OnlineItemsTest {
         assertEquals(3, state(1).items.pocketWarriorStock)
     }
 
+    @Test fun piratesSightStockBlocksPurchasesAndDecodesForTheCurrentViewer() {
+        fun shop(stock: Int) = items().replace("\"catalog\":$catalog",
+            "\"catalog\":[{\"item_id\":\"PIRATES_SIGHT\",\"name\":\"Pirate's Sight\",\"price\":2,\"targeted\":true}]")
+            .dropLast(1) + ",\"pirates_sight_stock\":$stock}"
+        Harness().use { h ->
+            h.wire.emit("Snapshot", payload(shop(0)), 2)
+            assertEquals(0, h.session.state!!.items.piratesSightStock)
+            assertFalse(h.session.canBuyItem(3, "PIRATES_SIGHT"))
+            val sent = h.wire.sent.size
+            assertFalse(h.session.buyItem(3, "PIRATES_SIGHT"))
+            assertEquals(sent, h.wire.sent.size)
+            h.wire.emit("Snapshot", payload(shop(1)), 3)
+            assertEquals(1, h.session.state!!.items.piratesSightStock)
+            assertTrue(h.session.canBuyItem(3, "PIRATES_SIGHT"))
+        }
+        assertEquals(3, state(1).items.piratesSightStock)
+    }
+
     private class Wire(val incoming: (GameServerMessage) -> Unit, val failed: (String) -> Unit) : OnlineGameTransport {
         val sent = mutableListOf<String>()
         override fun connect(url: String, onOpen: () -> Unit) = onOpen()

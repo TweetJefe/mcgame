@@ -88,7 +88,7 @@ fun main() {
             move(peer, planned.piece, planned.target.row, planned.target.column)
         }
         check(sa.turnNumber == 9 && a.visuals.startedCount == 6 && b.visuals.startedCount == 6) { "Missing native events: ${sa.events}; counts=${a.visuals.startedCount}/${b.visuals.startedCount}" }
-        check(sa.economy.whiteHalves == 8 && sa.economy.blackHalves == 21 && sa.economy.marks.isEmpty())
+        check(sa.economy.whiteHalves == 6 && sa.economy.blackHalves == 23 && sa.economy.marks.isEmpty())
         check(sa.pieces.none { it.id in setOf(5, 6, 8) })
         for (peer in listOf(a, b)) {
             val beforeResume = state(peer); val count = peer.visuals.startedCount

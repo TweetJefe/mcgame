@@ -147,7 +147,12 @@ internal class OnlineShopView(
 
         offers.clearChildren()
         state.items.catalog.forEachIndexed { index, item ->
-            offers.add(offer(item, id, halves, if (item.itemId == "POCKET_WARRIOR") state.items.pocketWarriorStock else state.items.branchStock)).size(450f, 208f).pad(4f)
+            val stock = when (item.itemId) {
+                "POCKET_WARRIOR" -> state.items.pocketWarriorStock
+                "PIRATES_SIGHT" -> state.items.piratesSightStock
+                else -> state.items.branchStock
+            }
+            offers.add(offer(item, id, halves, stock)).size(450f, 208f).pad(4f)
             if (index % 2 == 1) offers.row()
         }
         notice.color = if (error == null) muted else Color.valueOf("FFB2A6")
@@ -182,8 +187,8 @@ internal class OnlineShopView(
         }).colspan(2).height(32f).left().padBottom(6f).row()
         content.add(label(item.price.toString() + " зол.", small = true).apply { color = gold }).left().expandX()
         val caption = when {
+            item.itemId in setOf("WITHERED_BRANCH", "POCKET_WARRIOR", "PIRATES_SIGHT") && stock == 0 -> "Распродано"
             session.state?.items?.purchaseUsed == true -> "Лимит хода"
-            item.itemId in setOf("WITHERED_BRANCH", "POCKET_WARRIOR") && stock == 0 -> "Распродано"
             item.price.toLong() * 2 > halves -> "Мало золота"
             else -> "Купить"
         }
@@ -203,7 +208,7 @@ internal class OnlineShopView(
     }
 
     private fun description(id: String, stock: Int): String = when (id) {
-        "PIRATES_SIGHT" -> "Невидимый дозор: раскрывает невидимость в радиусе 3 на 3 хода."
+        "PIRATES_SIGHT" -> "Невидимый дозор: раскрывает невидимость в радиусе 3 на 4 хода. Остаток: $stock из 3."
         "WITHERED_BRANCH" -> "Непроходимая преграда до следующего хода. Остаток: $stock из 3."
         "POCKET_WARRIOR" -> "Призывает пешку рядом. Она не ходит в ход призыва. Остаток: $stock из 3."
         else -> ItemGuide.entry(id)?.description.orEmpty()

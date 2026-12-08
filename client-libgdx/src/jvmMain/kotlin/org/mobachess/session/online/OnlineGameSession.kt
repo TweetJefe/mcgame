@@ -446,7 +446,8 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
         val inventory = current.items.inventory(pieceId) ?: return false
         if (inventory.slots.none { it == null }
             || itemId == "WITHERED_BRANCH" && current.items.branchStock <= 0
-            || itemId == "POCKET_WARRIOR" && current.items.pocketWarriorStock <= 0) return false
+            || itemId == "POCKET_WARRIOR" && current.items.pocketWarriorStock <= 0
+            || itemId == "PIRATES_SIGHT" && current.items.piratesSightStock <= 0) return false
         val halves = if (current.viewerSide == org.mobachess.match.state.OnlineSide.WHITE) current.economy.whiteHalves else current.economy.blackHalves
         return halves.toLong() >= item.price.toLong() * 2
     }
