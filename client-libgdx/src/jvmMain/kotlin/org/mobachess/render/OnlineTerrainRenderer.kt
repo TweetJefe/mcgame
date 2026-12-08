@@ -23,7 +23,7 @@ import kotlin.math.sin
 class OnlineTerrainRenderer(private val assets: GameAssets) {
     private val sheets = mutableMapOf<String, List<TextureRegion>>()
     private val blender = SpriteFrameBlender()
-    private val mudRenderer = BolotnikMudRenderer(assets)
+    private val bolotnik = BolotnikProjectileRenderer(assets)
     private val faun = FaunCloudRenderer(assets)
     private val moleminer = MoleminerUltimateRenderer(assets)
     private val vertices = FloatArray(20)
@@ -70,13 +70,11 @@ class OnlineTerrainRenderer(private val assets: GameAssets) {
             cloud.cells.forEach { project(batch, geometry, it, frame, FaunCloudArt.OPACITY * growth) }
         }
         state.terrain.mud.forEach { mud ->
-            if (mud.kind == "AMBUSH") {
-                val cast = timeline.terrainActive.lastOrNull { it.ability == "AMBUSH" && mud.square in it.cells }
-                val frame = cast?.let { ((it.age / it.duration) * 15).toInt().coerceIn(0, 15) } ?: 15
-                project(batch, geometry, mud.square, frames(BolotnikAmbushFactory.PATH)[frame], 1f)
-            } else {
-                mudRenderer.draw(batch, geometry, position(mud.square))
-            }
+            val cast = timeline.terrainActive.lastOrNull { mud.square in it.cells && it.ability in setOf("MUD",org.mobachess.presentation.animation.BolotnikArt.VOLLEY) }
+            val landing = if(cast?.volley != null) org.mobachess.presentation.animation.BolotnikArt.landing(cast.cells.indexOf(mud.square))
+                else org.mobachess.presentation.animation.BolotnikArt.MUD_FLIGHT
+            if(cast == null || cast.age >= landing + org.mobachess.presentation.animation.BolotnikArt.IMPACT)
+                bolotnik.pool(batch,geometry,mud.square,elapsed)
         }
         batch.color = Color.WHITE
     }
@@ -115,8 +113,21 @@ class OnlineTerrainRenderer(private val assets: GameAssets) {
                 }
                 "INVISIBILITY" -> stationary(FaunInvisibilityVisuals.PATH, progress, 160f, 72f)
                 "PLANT_MINE" -> stationary(MoleminerMineArt.PLANT_PATH, progress, 96f, 46f)
-                "MUD" -> effect.cells.forEach { project(batch, geometry, it,
-                    frames(BolotnikAmbushFactory.PATH)[(progress * 15).toInt().coerceIn(0, 15)], 1f) }
+                "MUD" -> {
+                    val from = effect.origin
+                    val target = effect.destination ?: effect.cells.firstOrNull()
+                    if(from != null && target != null) {
+                        bolotnik.flight(batch,geometry,from,target,effect.age,false)
+                        bolotnik.impact(batch,geometry,target,effect.age-org.mobachess.presentation.animation.BolotnikArt.MUD_FLIGHT)
+                    }
+                }
+                org.mobachess.presentation.animation.BolotnikArt.VOLLEY -> effect.volley?.let { volley ->
+                    volley.destinations.forEachIndexed { index,target ->
+                        bolotnik.flight(batch,geometry,volley.origin,target,effect.age-org.mobachess.presentation.animation.BolotnikArt.launch(index),true)
+                        bolotnik.impact(batch,geometry,target,effect.age-org.mobachess.presentation.animation.BolotnikArt.landing(index))
+                    }
+                    bolotnik.volleyPieces(batch,geometry,effect,pieces)
+                }
                 "DETONATE" -> {
                     if(effect.age < MoleminerUltimateArt.TAKEOFF) effect.priorActor?.let { pieces.piece(batch,geometry,it) }
                     if(effect.origin != null && effect.destination != null)
@@ -137,5 +148,5 @@ class OnlineTerrainRenderer(private val assets: GameAssets) {
         }
         batch.color = Color.WHITE
     }
-    fun dispose() { blender.dispose(); faun.dispose(); moleminer.dispose(); bombTexture?.dispose() }
+    fun dispose() { bolotnik.dispose(); blender.dispose(); faun.dispose(); moleminer.dispose(); bombTexture?.dispose() }
 }

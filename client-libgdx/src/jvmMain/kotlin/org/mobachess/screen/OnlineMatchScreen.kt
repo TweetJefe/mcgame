@@ -47,6 +47,7 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
     private val coordinates = org.mobachess.render.BoardCoordinatesRenderer(assets)
     private val drag = org.mobachess.presentation.OnlineBoardDrag(session,geometry)
     private val castFlashes = org.mobachess.render.CastFlashRenderer()
+    private val rootConsumptionRenderer = org.mobachess.render.GinsengRootRenderer(assets)
     private val cellHighlights = org.mobachess.render.BoardCellHighlightRenderer(assets)
     private val moveHighlight = Color(.35f,.95f,.64f,.30f)
     private val selectedHighlight = Color(1f,.72f,.18f,.30f)
@@ -108,6 +109,7 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
     private val resign = button("Сдаться", "online-resign") { session.resign() }
     init {
         abilityRenderer.visibility = session.sightPulses::pieceAlpha
+        rootConsumptionRenderer.visibility = session.sightPulses::pieceAlpha
         root.clearChildren()
         root.pad(24f)
         val header = Table()
@@ -278,7 +280,12 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
             return
         }
         if (finalFiveSmokeEnabled || terrainTrioSmokeEnabled || lifeTrioSmokeEnabled) terrainObservedIds.addAll(session.visuals.terrainActive.map { it.event.id })
-        abilityRenderer.updateStatuses(session.state, delta)
+        val readinessCovered = session.rootConsumption.active.map { it.pieceId }.toSet() +
+            session.visuals.active.flatMap { listOfNotNull(it.event.actorId,it.target.id) } +
+            session.visuals.terrainActive.flatMap { effect ->
+                effect.subjects.map { it.id } + effect.resultingSubjects.map { it.id } + listOfNotNull(effect.event.actorId,effect.event.targetId)
+            }
+        abilityRenderer.updateStatuses(session.state, delta, readinessCovered)
         session.goldIncome.update(delta)
         session.sightPulses.update(delta)
         sightPulseRenderer.update(delta, Gdx.input.isKeyPressed(Input.Keys.ALT_LEFT) || Gdx.input.isKeyPressed(Input.Keys.ALT_RIGHT))
@@ -286,6 +293,7 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         if(shop.isVisible || pauseMenu.isVisible || sandboxEditor?.isVisible==true || session.selectedAbility!=null || session.selectedItemSlot!=null || session.destroyingSight) drag.cancel()
         drag.update(delta)
         session.movements.update(delta)
+        session.rootConsumption.update(delta)
         session.bountyCoins.update(delta,session.movements,session.visuals,session.state)
         terrainRenderer.update(delta)
         val state = session.state
@@ -686,7 +694,7 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         session.state?.let { boardItemsRenderer.draw(batch, geometry, it, opacity = session.sightPulses::sightAlpha) }
         bountyCoinRenderer.draw(batch,geometry,session.bountyCoins)
         abilityRenderer.yarnWraps(batch, geometry, session.visuals, front = false)
-        val terrainAnimated = session.visuals.terrainActive.filter { it.ability in setOf("BOG_CAPTURE", "PLANT_MINE") }.mapNotNull { it.actor?.id }.toSet()
+        val terrainAnimated = session.visuals.terrainActive.filter { it.ability in setOf("BOG_CAPTURE", "PLANT_MINE", org.mobachess.presentation.animation.BolotnikArt.VOLLEY) }.mapNotNull { it.actor?.id }.toSet()
         val draggedIds = drag.pieceId?.takeIf(drag::isFloating)?.let { setOf(it) } ?: emptySet()
         val movementIds = session.movements.active.map { it.piece.id }.toSet()
         val movementAnchors = session.movements.active.associate { it.piece.id to it.pose(geometry).anchor }
@@ -700,7 +708,7 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
             moveRenderer.draw(batch,geometry,state,session.movements,abilityRenderer,animated + terrainAnimated + heroHidden + draggedIds)
             boardItemsRenderer.draw(batch, geometry, state, foreground = true, opacity = session.sightPulses::sightAlpha)
             state.pieces.filter { session.sightPulses.pieceAlpha(it.id) > 0f }.forEach { piece ->
-                val anchor = (if(drag.isFloating(piece.id)) drag.pose(piece).anchor else null) ?: movementAnchors[piece.id] ?: geometry.anchor(Position(piece.position.row, piece.position.column))
+                val anchor = (if(drag.isFloating(piece.id)) drag.pose(piece).anchor else null) ?: session.visuals.terrainActive.firstOrNull { it.event.actorId == piece.id && it.volley != null }?.let { it.volley!!.pose(it.age,geometry).anchor } ?: movementAnchors[piece.id] ?: geometry.anchor(Position(piece.position.row, piece.position.column))
                 if (state.economy.marks.any { it.targetId == piece.id }) { batch.setColor(1f, .25f, .2f, .9f); batch.draw(assets.pixel, anchor.x + 20f, anchor.y + 90f, 12f, 12f) }
             }
         }
@@ -715,10 +723,17 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
                     opacity=if(piece.invisible) .55f else 1f)
             }
         }
+        session.state?.let { state ->
+            rootConsumptionRenderer.draw(batch,geometry,state,session.rootConsumption) { id ->
+                state.pieces.firstOrNull { it.id == id && drag.isFloating(id) }?.let(drag::pose)
+                    ?: session.visuals.terrainActive.firstOrNull { it.event.actorId == id && it.volley != null }?.let { it.volley!!.pose(it.age,geometry) }
+                    ?: session.movements.active.firstOrNull { it.piece.id == id }?.pose(geometry)
+            }
+        }
         batch.color = Color.WHITE
     }
     override fun hide() { heroHud.hideHelp(); super.hide() }
-    override fun dispose() { heroHud.hideHelp(); castFlashes.dispose(); if (!transferred) session.close(); finalRenderer.dispose(); lifeRenderer.dispose(); terrainRenderer.dispose(); abilityRenderer.dispose(); super.dispose() }
+    override fun dispose() { heroHud.hideHelp(); castFlashes.dispose(); rootConsumptionRenderer.dispose(); if (!transferred) session.close(); finalRenderer.dispose(); lifeRenderer.dispose(); terrainRenderer.dispose(); abilityRenderer.dispose(); super.dispose() }
 }
 
 internal class OnlineMatchInput(

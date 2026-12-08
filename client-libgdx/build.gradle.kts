@@ -239,3 +239,27 @@ tasks.register<JavaExec>("shivaDispelUiSmoke") {
     workingDir(rootProject.projectDir)
     providers.gradleProperty("shivaSnapshots").orNull?.let { args(it) }
 }
+
+
+tasks.register<JavaExec>("ginsengRootUiSmoke") {
+    group = "verification"
+    description = "Графическая проверка поедания корня и готовности ульт"
+    dependsOn("jvmTestClasses")
+    mainClass.set("org.mobachess.GinsengRootUiSmoke")
+    classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
+        kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+    providers.gradleProperty("rootSnapshots").orNull?.let { args(it) }
+}
+
+
+tasks.register<JavaExec>("bolotnikUiSmoke") {
+    group = "verification"
+    description = "Графическая проверка бросков Болотника по серверным снимкам"
+    dependsOn("jvmTestClasses")
+    mainClass.set("org.mobachess.BolotnikUiSmoke")
+    classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
+        kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+    providers.gradleProperty("bolotnikSnapshots").orNull?.let { args(it) }
+}

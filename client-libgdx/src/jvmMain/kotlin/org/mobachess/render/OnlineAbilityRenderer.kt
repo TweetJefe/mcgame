@@ -43,11 +43,12 @@ class OnlineAbilityRenderer(private val assets: GameAssets,
     fun yarnWraps(batch: SpriteBatch, geometry: BoardGeometry, timeline: OnlineAbilityTimeline, front: Boolean) {
         timeline.active.filter { it.ability == "YARN" }.forEach { heroes.yarnWraps(batch, geometry, it, this, front) }
     }
-    fun updateStatuses(state: org.mobachess.match.state.ClientGameState?, delta: Float) {
+    fun updateStatuses(state: org.mobachess.match.state.ClientGameState?, delta: Float, suppressReadiness: Set<Int> = emptySet()) {
         currentState = state
         if (state == null) return
         statuses.update(state.matchId, state.pieces.associate { piece ->
-            piece.id.toLong() to org.mobachess.presentation.animation.FigureStatusAnimation.active(piece.stunned,piece.blindTurns > 0,piece.silenced,piece.magicImmune)
+            piece.id.toLong() to org.mobachess.presentation.animation.FigureStatusAnimation.active(piece.stunned,piece.blindTurns > 0,piece.silenced,piece.magicImmune,
+                piece.side == state.viewerSide && piece.ultimateReady && piece.id !in suppressReadiness)
         }, delta)
     }
     private val hookRenderer = EbisuHookRenderer(assets)
@@ -129,6 +130,7 @@ class OnlineAbilityRenderer(private val assets: GameAssets,
     }
     fun draw(batch: SpriteBatch, geometry: BoardGeometry, timeline: OnlineAbilityTimeline) {
         timeline.active.forEach { playing ->
+            if (playing.age < 0f) return@forEach
             if (playing.ability == org.mobachess.presentation.animation.EbisuLuckAnimation.ABILITY) return@forEach
             if (playing.ability !in setOf("HOOK", "SWALLOW")) { heroes.draw(batch, geometry, playing, this); return@forEach }
             val actor = geometry.anchor(Position(playing.actor.row, playing.actor.column))

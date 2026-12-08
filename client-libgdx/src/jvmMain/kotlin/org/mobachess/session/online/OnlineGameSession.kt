@@ -75,6 +75,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
     val goldIncome = org.mobachess.presentation.animation.OnlineGoldIncomeTimeline()
     val bountyCoins = org.mobachess.presentation.animation.OnlineBountyCoinTimeline()
     val movements = org.mobachess.presentation.animation.OnlineMoveTimeline()
+    val rootConsumption = org.mobachess.presentation.animation.GinsengRootAnimation()
     val visuals = org.mobachess.presentation.animation.OnlineAbilityTimeline()
     var destroyingSight = false; private set
     var selectedItemSlot: Int? = null; private set
@@ -108,7 +109,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
         presence.clear(); draftSnapshotReady = false; draftError = null
         moveRequest = null; moveReceipt = null
         val attempt = ++generation
-        transport?.close(); visuals.reset(); movements.reset(); bountyCoins.reset(); goldIncome.reset(); sightPulses.reset(); connected = false; pendingBuy = null; clearSelection(); status = "Подключение…"
+        transport?.close(); visuals.reset(); movements.reset(); bountyCoins.reset(); goldIncome.reset(); sightPulses.reset(); rootConsumption.reset(); connected = false; pendingBuy = null; clearSelection(); status = "Подключение…"
         fun deliver(action: () -> Unit) = dispatch {
             if (!disposed && generation == attempt) {
                 try { action() } catch (error: Exception) { disconnected("Invalid server message: ${error.message}") }
@@ -156,7 +157,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
             }
             "MatchFound" -> {
                 val id = requireNotNull(message.matchId)
-                if (id != matchId) { playerNames = emptyMap(); presence.clear(); draftSnapshotReady = false; draftError = null; draftResignPending = false; draftResignRequest = null; state = null; draftState = null; matchStart = null; storageStatus = null; completionStatus = null; pendingBuy = null; purchaseError = null; clearSelection(); visuals.reset(); movements.reset(); bountyCoins.reset(); goldIncome.reset(); sightPulses.reset() }
+                if (id != matchId) { playerNames = emptyMap(); presence.clear(); draftSnapshotReady = false; draftError = null; draftResignPending = false; draftResignRequest = null; state = null; draftState = null; matchStart = null; storageStatus = null; completionStatus = null; pendingBuy = null; purchaseError = null; clearSelection(); visuals.reset(); movements.reset(); bountyCoins.reset(); goldIncome.reset(); sightPulses.reset(); rootConsumption.reset() }
                 matchId = id
                 onMatchFound?.let { complete ->
                     onMatchFound = null
@@ -227,6 +228,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
                 val confirmed = ClientStateReducer.apply(previous, incoming).state
                 visuals.accept(previous, confirmed)
                 movements.accept(previous, confirmed)
+                rootConsumption.accept(previous, confirmed)
                 bountyCoins.accept(previous, confirmed)
                 goldIncome.accept(previous, confirmed)
                 sightPulses.accept(previous, confirmed)

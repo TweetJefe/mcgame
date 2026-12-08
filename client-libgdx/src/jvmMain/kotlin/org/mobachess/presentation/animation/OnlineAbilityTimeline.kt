@@ -27,10 +27,12 @@ class OnlineAbilityTimeline {
         }
     }
     data class TerrainPlaying(val event: OnlineEvent, val ability: String, val actor: OnlinePiece?,
-        val origin: OnlineSquare?, val destination: OnlineSquare?, val cells: List<OnlineSquare>, var age: Float = 0f, val priorActor: OnlinePiece? = null, val subjects: List<OnlinePiece> = emptyList(), val resultingSubjects: List<OnlinePiece> = emptyList()) {
+        val origin: OnlineSquare?, val destination: OnlineSquare?, val cells: List<OnlineSquare>, var age: Float = 0f, val priorActor: OnlinePiece? = null, val subjects: List<OnlinePiece> = emptyList(), val resultingSubjects: List<OnlinePiece> = emptyList(), val volley: BolotnikVolley? = null) {
         val duration get() = when (ability) {
             "INVISIBILITY" -> FaunInvisibilityVisuals.DURATION
             "PLANT_MINE" -> MoleminerMineArt.PLANT_DURATION
+            BolotnikArt.VOLLEY -> BolotnikArt.DURATION
+            "MUD" -> BolotnikArt.MUD_FLIGHT + BolotnikArt.IMPACT
             "AMBUSH" -> BolotnikAmbushFactory.DURATION
             "DETONATE" -> MoleminerUltimateArt.DURATION
             "BOG_CAPTURE" -> 1.15f
@@ -77,6 +79,17 @@ class OnlineAbilityTimeline {
         }
         after.events.filter { it.id > highWater }.sortedBy { it.id }.forEach { event ->
             val ability = visualAbility(event)
+            if (event.abilityId == "AMBUSH" && event.canonicalKind == "ABILITY_USED" && after.events.any {
+                it.id > event.id && it.actorId == event.actorId && it.turnNumber == event.turnNumber && it.effectType == BolotnikArt.VOLLEY
+            }) return@forEach
+            if (event.effectType == "legacy.bog_capture" && event.effectAttributes.containsKey("volley_sequence")) return@forEach
+            if (event.effectType == BolotnikArt.VOLLEY) {
+                val volley = BolotnikVolley.read(event,before,after) ?: return@forEach
+                val actor = after.pieces.firstOrNull { it.id == event.actorId } ?: before?.pieces?.firstOrNull { it.id == event.actorId }
+                terrainPlaying.add(TerrainPlaying(event,BolotnikArt.VOLLEY,actor,volley.origin,volley.destinations.last(),volley.destinations,
+                    priorActor = before?.pieces?.firstOrNull { it.id == event.actorId },volley = volley))
+                startedCount++; return@forEach
+            }
             if (ability == EbisuLuckAnimation.ABILITY && event.effectType != EbisuLuckAnimation.EFFECT) return@forEach
             // The stable first-skill ID also exists in old lotus replays.
             if (ability == "shiva.lotus" && event.canonicalKind == "ABILITY_USED" && after.events
@@ -102,7 +115,8 @@ class OnlineAbilityTimeline {
                     "VINE", "leshy.planted" -> OnlineLifeEvents.cells(event).ifEmpty { after.life.vines.filter { it.sourceId == event.actorId && it.castTurn == event.turnNumber.toLong() }.flatMap { it.cells } }
                     "leshy.expired" -> before?.life?.vines?.filter { it !in after.life.vines }?.flatMap { it.cells } ?: emptyList()
                     "CLOUD" -> after.terrain.clouds.filter { it.casterId == event.actorId && it.castTurn == event.turnNumber.toLong() }.flatMap { it.cells }
-                    "MUD", "AMBUSH" -> after.terrain.mud.filter { it.casterId == event.actorId && it.kind == (if (terrainAbility == "MUD") "MUD" else "AMBUSH") && before?.terrain?.mud?.contains(it) != true }.map { it.square }
+                    "MUD" -> listOfNotNull(event.to)
+                    "AMBUSH" -> after.terrain.mud.filter { it.casterId == event.actorId && it.kind == (if (terrainAbility == "MUD") "MUD" else "AMBUSH") && before?.terrain?.mud?.contains(it) != true }.map { it.square }
                     "DETONATE" -> after.terrain.blasts.filter { it.casterId == event.actorId && it.turn == event.turnNumber.toLong() }.flatMap { it.cells }
                     else -> emptyList()
                 }
@@ -149,7 +163,10 @@ class OnlineAbilityTimeline {
                     Leg(if (ability == "THUNDERSTORM") actor else from, to, id).also { from = to }
                 } }
             }
-            playing.add(Playing(event, target, actor, landing, animatedPiece = animated, legs = java.util.List.copyOf(legs),
+            val reactionDelay = if (ability == "ARES_REVENGE") terrainPlaying.firstOrNull {
+                it.event.actorId == event.targetId && it.volley?.deathIndex != null
+            }?.volley?.deathIndex?.let(BolotnikArt::landing) ?: 0f else 0f
+            playing.add(Playing(event, target, actor, landing, age = -reactionDelay, animatedPiece = animated, legs = java.util.List.copyOf(legs),
                 resultingPiece = after.pieces.firstOrNull { it.id == target.id },
                 aim = before?.pieces?.firstOrNull { it.id == event.targetId }?.position ?: event.to ?: landing)); startedCount++
         }
