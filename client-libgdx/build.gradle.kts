@@ -263,3 +263,14 @@ tasks.register<JavaExec>("bolotnikUiSmoke") {
     workingDir(rootProject.projectDir)
     providers.gradleProperty("bolotnikSnapshots").orNull?.let { args(it) }
 }
+
+
+tasks.register<JavaExec>("brandMenuUiSmoke") {
+    group = "verification"
+    description = "Главное меню Cursed Grid: отрисовка, кнопки, ввод и состояния аккаунта"
+    dependsOn("jvmTestClasses")
+    mainClass.set("org.mobachess.BrandMenuUiSmoke")
+    classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
+        kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+}
