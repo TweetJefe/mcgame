@@ -194,9 +194,19 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
     override fun show() {
         super.show()
         if (threeHeroesSmokeEnabled) { Gdx.input.inputProcessor = null; return }
+        val endTurnShortcut = EndTurnShortcut(
+            blocked = {
+                matchModalOpen() || shop.isVisible || sandboxEditor?.isVisible == true ||
+                    sandboxEditor?.placementHint != null ||
+                    stage.keyboardFocus is com.badlogic.gdx.scenes.scene2d.ui.TextField ||
+                    stage.actors.any { it is com.badlogic.gdx.scenes.scene2d.ui.Window && it.isVisible && it.isModal }
+            }, action = { endTurn.activate() }
+        )
         Gdx.input.inputProcessor = OnlineMatchInput(session, object : InputAdapter() {
             override fun keyDown(keycode: Int): Boolean {
                 if (!matchModalOpen()) return false
+                // Нажатия в окне тоже входят в цикл held/release; игровые действия здесь заблокированы.
+                endTurnShortcut.keyDown(keycode)
                 if (keycode == Input.Keys.ESCAPE) {
                     if (settingsOverlay?.isVisible == true) settingsOverlay.back() else pauseMenu.back()
                 } else stage.keyDown(keycode)
@@ -204,6 +214,7 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
             }
             override fun keyUp(keycode: Int): Boolean {
                 if (!matchModalOpen()) return false
+                endTurnShortcut.keyUp(keycode)
                 stage.keyUp(keycode)
                 return true
             }
@@ -212,14 +223,7 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
                 stage.keyTyped(character)
                 return true
             }
-        }, EndTurnShortcut(
-            blocked = {
-                matchModalOpen() || shop.isVisible || sandboxEditor?.isVisible == true ||
-                    sandboxEditor?.placementHint != null ||
-                    stage.keyboardFocus is com.badlogic.gdx.scenes.scene2d.ui.TextField ||
-                    stage.actors.any { it is com.badlogic.gdx.scenes.scene2d.ui.Window && it.isVisible && it.isModal }
-            }, action = { endTurn.activate() }
-        ), stage, object : InputAdapter() {
+        }, endTurnShortcut, stage, object : InputAdapter() {
             override fun touchDown(screenX: Int, screenY: Int, pointer: Int, button: Int): Boolean {
                 if(pointer!=0 || button!=Input.Buttons.LEFT) return false
                 drag.cancel()

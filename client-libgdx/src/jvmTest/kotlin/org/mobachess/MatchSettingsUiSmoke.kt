@@ -94,8 +94,10 @@ object MatchSettingsUiSmoke {
             val point = stage.stageToScreenCoordinates(Vector2(at.x, at.y))
             pointer(point, button)
         }
-        fun open(prefix: String, menuName: String = "$prefix-menu") {
-            click(menuName); click("$prefix-settings")
+        fun open(prefix: String, menuName: String = "$prefix-menu", captureMenu: Boolean = false) {
+            click(menuName)
+            if (captureMenu) capture("$prefix-menu-with-settings")
+            click("$prefix-settings")
             assertTrue(actor<Window>("match-settings-overlay").isVisible)
             assertFalse(actor<Window>("$prefix-pause-menu").isVisible)
             assertEquals("setting-master", stage.keyboardFocus.name)
@@ -119,6 +121,10 @@ object MatchSettingsUiSmoke {
             key(Input.Keys.TAB)
             assertEquals("setting-show-piece-type", stage.keyboardFocus.name)
             key(Input.Keys.SPACE)
+            assertFalse(store.settings.showPieceType)
+            key(Input.Keys.ENTER)
+            assertTrue(store.settings.showPieceType)
+            key(Input.Keys.ENTER)
             assertFalse(store.settings.showPieceType)
             store.checkSaved()
             assertEquals(.0099f, store.settings.musicGain, .0001f)
@@ -164,7 +170,7 @@ object MatchSettingsUiSmoke {
             val geometry = field<BoardGeometry>(screen, "geometry")
             val processor = ui.input
             val original = session.snapshot()
-            ui.open("local", if (sandbox) "sandbox-menu" else "local-menu")
+            ui.open("local", if (sandbox) "sandbox-menu" else "local-menu", captureMenu = !sandbox)
             val selected = controller.selected
             ui.adjust(store)
             ui.blockGameKeys()
@@ -230,7 +236,7 @@ object MatchSettingsUiSmoke {
         val ui = Ui(screen, screen.stage)
         try {
             val processor = ui.input
-            ui.open("online")
+            ui.open("online", captureMenu = !sandbox)
             val sentBefore = sent.size
             ui.adjust(store)
             ui.blockGameKeys()
@@ -268,9 +274,57 @@ object MatchSettingsUiSmoke {
             ui.key(Input.Keys.ESCAPE)
             ui.key(Input.Keys.ESCAPE)
             assertFalse(ui.actor<Window>("online-pause-menu").isVisible)
+            enterAcrossModals(ui) { sent.count { JsonReader().parse(it).getString("type") == "EndTurn" } }
             ui.capture(if (sandbox) "online-sandbox-resumed" else "online-resumed")
         } finally { screen.hide(); screen.dispose() }
         assertEquals(1, closes)
+    }
+
+    private fun enterAcrossModals(ui: Ui, ends: () -> Int) {
+        listOf(false, true).forEach { settings ->
+            val modal = if (settings) "settings" else "menu"
+            fun open() {
+                ui.click("online-menu")
+                if (settings) ui.click("online-settings")
+            }
+            fun closeWithMouse() {
+                if (settings) ui.click("match-settings-back")
+                ui.click("online-pause-close")
+                assertFalse(ui.actor<Window>("online-pause-menu").isVisible)
+                assertFalse(ui.actor<Window>("match-settings-overlay").isVisible)
+            }
+            fun freshPress() {
+                val before = ends()
+                ui.input.keyDown(Input.Keys.ENTER)
+                repeat(3) { ui.input.keyDown(Input.Keys.ENTER) }
+                ui.input.keyUp(Input.Keys.ENTER)
+                ui.render()
+                assertEquals("Fresh Enter after $modal must submit exactly once", before + 1, ends())
+            }
+
+            val beforeBoardPress = ends()
+            ui.input.keyDown(Input.Keys.ENTER)
+            assertEquals(beforeBoardPress + 1, ends())
+            open()
+            ui.input.keyUp(Input.Keys.ENTER)
+            ui.render()
+            closeWithMouse()
+            freshPress()
+
+            open()
+            val beforeModalPress = ends()
+            ui.input.keyDown(Input.Keys.ENTER)
+            ui.render()
+            assertEquals(beforeModalPress, ends())
+            closeWithMouse()
+            repeat(3) { ui.input.keyDown(Input.Keys.ENTER) }
+            ui.render()
+            assertEquals("Held Enter from $modal must not submit after mouse close", beforeModalPress, ends())
+            ui.input.keyUp(Input.Keys.ENTER)
+            ui.render()
+            assertEquals(beforeModalPress, ends())
+            freshPress()
+        }
     }
 
     private fun withoutSettings(assets: GameAssets) {
@@ -300,6 +354,7 @@ object MatchSettingsUiSmoke {
         })
         failure?.let { throw it }
         println("MATCH_SETTINGS_UI_OK: local/sandbox and fake-online preserve Stage/session/matchId; " +
-            "settings persist; modal input; background clocks/events; Back/Escape/resume; 3 aspect ratios")
+            "settings persist; modal input; Enter hold/release across menu/settings; background clocks/events; " +
+            "Back/Escape/resume; 3 aspect ratios")
     }
 }
