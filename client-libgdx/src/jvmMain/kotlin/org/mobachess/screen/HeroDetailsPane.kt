@@ -1,16 +1,19 @@
 package org.mobachess.screen
 
 import com.badlogic.gdx.graphics.Color
+import com.badlogic.gdx.graphics.g2d.BitmapFont
 import com.badlogic.gdx.scenes.scene2d.ui.Label
 import com.badlogic.gdx.scenes.scene2d.ui.ScrollPane
 import com.badlogic.gdx.scenes.scene2d.ui.Skin
 import com.badlogic.gdx.scenes.scene2d.ui.Table
 import org.mobachess.assets.setUiFontScale
 import org.mobachess.presentation.HeroGuideEntry
+import org.mobachess.screen.menu.MenuDecoration
 
 /** Одна справка и точная прокрутка для каталога героев и окна поверх драфта. */
-class HeroDetailsPane(entry: HeroGuideEntry, skin: Skin, showTitle: Boolean = false) :
-    ScrollPane(content(entry, skin, showTitle), ScrollPaneStyle()) {
+class HeroDetailsPane(entry: HeroGuideEntry, skin: Skin, showTitle: Boolean = false,
+                      font: BitmapFont? = null, scrollStyle: ScrollPaneStyle = ScrollPaneStyle()) :
+    ScrollPane(content(entry, skin, showTitle, font), scrollStyle) {
 
     init {
         setScrollingDisabled(true, false)
@@ -26,29 +29,26 @@ class HeroDetailsPane(entry: HeroGuideEntry, skin: Skin, showTitle: Boolean = fa
     override fun getMouseWheelY() = 36f
 
     companion object {
-        private fun content(entry: HeroGuideEntry, skin: Skin, showTitle: Boolean): Table =
-            Table().top().left().pad(14f).apply {
+        private fun content(entry: HeroGuideEntry, skin: Skin, showTitle: Boolean, font: BitmapFont?): Table =
+            Table().top().left().pad(10f, 4f, 20f, 24f).apply {
+                val textFont = font ?: skin.get("default", Label.LabelStyle::class.java).font
+                val textScale = if (font == null) .84f else 1.16f
+                fun text(value: String, heading: Boolean = false) = Label(value,
+                    Label.LabelStyle(textFont, if (heading) MenuDecoration.BURGUNDY else Color.valueOf("3B3030"))).apply {
+                    setWrap(true)
+                    setUiFontScale(if (heading) textScale * 1.08f else textScale)
+                }
                 if (showTitle) {
-                    add(Label(entry.name, skin).apply {
-                        color = Color.valueOf("E5C88B")
-                        setUiFontScale(1.65f)
-                    }).left().padBottom(28f).row()
+                    add(text(entry.name, true)).growX().minWidth(0f).left().padBottom(28f).row()
                 }
                 entry.paragraphs.forEach { paragraph ->
-                    add(Label(paragraph.substringBefore(" — "), skin).apply {
-                        color = Color.valueOf("E5C88B")
-                        setWrap(true)
-                        setUiFontScale(.95f)
-                    }).width(620f).left().padBottom(10f).row()
-                    add(Label(paragraph.substringAfter(" — ", paragraph), skin).apply {
-                        setWrap(true)
-                        setUiFontScale(.85f)
-                    }).width(620f).left().padBottom(24f).row()
+                    add(text(paragraph.substringBefore(" — "), true)).growX().minWidth(0f).left().padBottom(10f).row()
+                    add(text(paragraph.substringAfter(" — ", paragraph))).growX().minWidth(0f).left().padBottom(28f).row()
                 }
-                add(Label("КД — собственные ходы. Стоимость — собственные взятия, включая пешек.\nХод применения не входит в срок эффекта.", skin, "small").apply {
-                    setWrap(true)
-                    color = Color.valueOf("ABB2B5")
-                }).width(620f).left().padTop(8f).row()
+                add(text("КД — собственные ходы. Стоимость — собственные взятия, включая пешек.\nХод применения не входит в срок эффекта.").apply {
+                    color = Color.valueOf("806B65")
+                    setUiFontScale(textScale * .9f)
+                }).growX().minWidth(0f).left().padTop(12f).row()
             }
     }
 }
