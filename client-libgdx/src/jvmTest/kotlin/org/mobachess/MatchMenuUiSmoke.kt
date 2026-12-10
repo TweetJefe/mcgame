@@ -127,6 +127,8 @@ object MatchMenuUiSmoke {
             assertTrue(ui.stage.root.findActor<Label>("online-clocks").text.toString().contains("1:32"))
             if (!sandbox) {
                 capture(ui, "online-1600x900")
+                capture(ui, "online-retina-3200x1800", 3200, 1800)
+                capture(ui, "online-4k-3840x2160", 3840, 2160)
                 capture(ui, "online-narrow-1100x900", 1100, 900)
                 capture(ui, "online-wide-2100x900", 2100, 900)
                 repeat(12) {

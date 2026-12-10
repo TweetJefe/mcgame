@@ -16,7 +16,7 @@ import org.mobachess.assets.MenuArt
 internal class MenuAppearance(private val assets: GameAssets) : AutoCloseable {
     val fonts = MenuFonts()
     val decoration = MenuDecoration(assets.pixel)
-    private val controls = ControlAppearance(assets.pixel)
+    private val controls = ControlAppearance(assets)
 
     fun label(text: String, subdued: Boolean = false) = Label(text,
         Label.LabelStyle(fonts.body, if (subdued) MenuDecoration.MUTED else MenuDecoration.IVORY))

@@ -386,3 +386,14 @@ tasks.register<JavaExec>("matchSettingsUiSmoke") {
         kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
     workingDir(rootProject.projectDir)
 }
+
+// Покрытие края измеряется в GL на прозрачном framebuffer отдельно от обычных JVM-тестов.
+tasks.register<JavaExec>("uiShapesUiSmoke") {
+    group = "verification"
+    description = "Сглаживание контуров UI, Retina, tint и восстановление Batch"
+    dependsOn("jvmTestClasses")
+    mainClass.set("org.mobachess.UiShapesUiSmoke")
+    classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
+        kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+}

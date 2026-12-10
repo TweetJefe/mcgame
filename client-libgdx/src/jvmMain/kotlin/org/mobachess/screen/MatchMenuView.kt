@@ -50,13 +50,15 @@ class MatchMenuView(
                 fun paint(hex: String, px: Float, py: Float, w: Float, h: Float, alpha: Float = 1f) {
                     val color = Color.valueOf(hex)
                     batch.setColor(color.r, color.g, color.b, alpha * this@MatchMenuView.color.a)
-                    batch.draw(assets.pixel, px, py, w, h)
+                    assets.uiShapes.rectangle(batch, px, py, w, h)
                 }
-                paint("171019", x - 8f, y - 10f, width + 16f, height + 12f, .22f)
-                paint("C1A69B", x, y, width, height)
-                paint("F4EBDD", x + 1f, y + 1f, width - 2f, height - 2f)
-                paint("FFF9ED", x + 2f, y + height - 3f, width - 4f, 1f)
-                paint("9F5D62", x + 32f, y + height - 3f, 48f, 3f)
+                assets.uiShapes.draw(batch) {
+                    paint("171019", x - 8f, y - 10f, width + 16f, height + 12f, .22f)
+                    paint("C1A69B", x, y, width, height)
+                    paint("F4EBDD", x + 1f, y + 1f, width - 2f, height - 2f)
+                    paint("FFF9ED", x + 2f, y + height - 3f, width - 4f, 1f)
+                    paint("9F5D62", x + 32f, y + height - 3f, 48f, 3f)
+                }
                 batch.packedColor = saved
             }
         }

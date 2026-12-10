@@ -48,7 +48,7 @@ class HeroDetailsDialog(private val assets: GameAssets, private val skin: Skin) 
                 .width(portraitWidth).height(bodyHeight).padRight(30f)
         }
         dialog.contentTable.add(scroll).width(width - portraitWidth - 90f).height(bodyHeight)
-        val close = TextButton("Закрыть", ControlAppearance(assets.pixel)
+        val close = TextButton("Закрыть", ControlAppearance(assets)
             .textButtonStyle(assets.small, ControlAppearance.Emphasis.PRIMARY)).apply { name = "hero-details-close" }
         dialog.buttonTable.padTop(20f).defaults().width(180f).height(46f)
         dialog.button(close).key(Input.Keys.ESCAPE, false)

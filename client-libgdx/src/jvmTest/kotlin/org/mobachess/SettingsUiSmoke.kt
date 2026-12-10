@@ -72,6 +72,12 @@ object SettingsUiSmoke {
                 assertTrue(panel.height in 400f..600f)
                 println("SETTINGS_PANEL_SIZE ${panel.width} x ${panel.height}; prefHeight=${panel.prefHeight}")
                 capture("settings-default")
+                println("SETTINGS_BACKBUFFER logical=${Gdx.graphics.width}x${Gdx.graphics.height} physical=${Gdx.graphics.backBufferWidth}x${Gdx.graphics.backBufferHeight}")
+                val backbuffer = Pixmap.createFromFrameBuffer(0, 0, Gdx.graphics.backBufferWidth, Gdx.graphics.backBufferHeight)
+                try { PixmapIO.writePNG(Gdx.files.absolute("build/reports/settings-ui/settings-backbuffer.png"), backbuffer, 6, true) }
+                finally { backbuffer.dispose() }
+                capture("settings-retina-3200x1800", 3200, 1800)
+                capture("settings-4k-3840x2160", 3840, 2160)
 
                 key(Input.Keys.TAB)
                 assertEquals("setting-master", screen!!.stage.keyboardFocus.name)
@@ -136,7 +142,7 @@ object SettingsUiSmoke {
                 click(actor("server-change"))
                 assertEquals(1, nav.servers)
 
-                val appearance = ControlAppearance(assets.pixel)
+                val appearance = ControlAppearance(assets)
                 val modal = Window("Настройки", appearance.windowStyle(assets.font)).apply {
                     isModal = true
                     isMovable = false
