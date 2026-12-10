@@ -1,18 +1,19 @@
-package org.mobachess.auth
+package org.mobachess.screen.menu
 
 import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.graphics.g2d.Batch
 import com.badlogic.gdx.scenes.scene2d.ui.CheckBox
+import com.badlogic.gdx.scenes.scene2d.ui.ScrollPane
 import com.badlogic.gdx.scenes.scene2d.ui.Label
 import com.badlogic.gdx.scenes.scene2d.ui.TextButton
 import com.badlogic.gdx.scenes.scene2d.ui.TextField
 import com.badlogic.gdx.scenes.scene2d.utils.BaseDrawable
 import org.mobachess.assets.GameAssets
 import org.mobachess.assets.MenuFonts
-import org.mobachess.screen.menu.MenuDecoration
+import org.mobachess.assets.MenuArt
 
-/** Авторизация использует палитру и геометрию меню, не меняя общую тему игровых экранов. */
-internal class AuthAppearance(private val assets: GameAssets) : AutoCloseable {
+/** Общий визуальный язык аккаунта, друзей и истории; игровые экраны используют собственную тему. */
+internal class MenuAppearance(private val assets: GameAssets) : AutoCloseable {
     val fonts = MenuFonts()
     val decoration = MenuDecoration(assets.pixel)
 
@@ -74,6 +75,42 @@ internal class AuthAppearance(private val assets: GameAssets) : AutoCloseable {
     fun divider() = object : BaseDrawable() {
         override fun draw(batch: Batch, x: Float, y: Float, width: Float, height: Float) {
             decoration.divider(batch, x, y + height / 2f, width, .75f, 4f)
+        }
+    }
+
+    fun secondaryStyle() = primaryStyle().apply {
+        font = fonts.body
+        up = decoration.button(MenuDecoration.INK, MenuDecoration.CORAL)
+        over = decoration.button(MenuDecoration.BURGUNDY, MenuDecoration.IVORY)
+    }
+
+    fun navigationStyle(danger: Boolean = false) = linkStyle().apply {
+        font = fonts.control
+        fontColor = if (danger) MenuDecoration.CORAL else MenuDecoration.IVORY
+        up = line()
+        over = decoration.button(MenuDecoration.BURGUNDY, MenuDecoration.CORAL)
+    }
+
+    fun line() = object : BaseDrawable() {
+        override fun draw(batch: Batch, x: Float, y: Float, width: Float, height: Float) {
+            val saved = batch.packedColor
+            decoration.fill(batch, MenuDecoration.CORAL, x, y, width, 1.3f, .35f * batch.color.a)
+            batch.packedColor = saved
+        }
+    }
+
+    fun scrollStyle() = ScrollPane.ScrollPaneStyle().apply {
+        vScroll = solid(MenuDecoration.INK).apply { minWidth = 6f }
+        vScrollKnob = solid(MenuDecoration.BURGUNDY).apply { minWidth = 6f; minHeight = 32f }
+    }
+
+    fun drawBackground(batch: Batch, wide: Boolean = false) {
+        batch.draw(assets.texture(MenuArt.BACKGROUND), 0f, 0f, 1600f, 900f)
+        if (wide) decoration.fill(batch, MenuDecoration.INK, 0f, 0f, 1600f, 900f, .65f)
+        else for (i in 0 until 50) {
+            val t = (i + .5f) / 50f
+            decoration.fill(batch, MenuDecoration.INK, i * 16f, 0f, 16f, 900f,
+                .78f * (1f - t * t * t))
         }
     }
 

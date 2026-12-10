@@ -3,10 +3,15 @@ package org.mobachess.screen
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.scenes.scene2d.ui.Table
+import com.badlogic.gdx.scenes.scene2d.ui.ScrollPane
+import com.badlogic.gdx.scenes.scene2d.ui.Label
 import com.badlogic.gdx.scenes.scene2d.ui.TextButton
 import com.badlogic.gdx.scenes.scene2d.ui.TextField
-import org.mobachess.assets.setUiFontScale
 import org.mobachess.assets.GameAssets
+import org.mobachess.screen.menu.MenuAppearance
+import org.mobachess.screen.menu.MenuDecoration
+import com.badlogic.gdx.scenes.scene2d.Actor
+import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener
 import org.mobachess.session.account.AccountSession
 import org.mobachess.transport.platform.FriendRequest
 import org.mobachess.transport.platform.MatchInvite
@@ -31,11 +36,13 @@ class FriendsScreen(
         INVITES("Приглашения в матч", "friends-invites")
     }
 
+    private val appearance = MenuAppearance(assets)
+    private val controls = mutableListOf<TextButton>()
     private val owner = account.identity?.sessionId
     private val body = Table().top()
     private val pager = Table()
     private val tabs = mutableMapOf<Tab, TextButton>()
-    private val status = label("", true).apply { name = "friends-status"; setWrap(true) }
+    private val status = appearance.label("", true).apply { name = "friends-status"; setWrap(true) }
     private val username: TextField
     private val clock = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.systemDefault())
     private var tab = Tab.FRIENDS
@@ -59,10 +66,12 @@ class FriendsScreen(
                 else -> Tab.FRIENDS
             }
         }
-        installTextFieldStyle()
+        skin.add("default", appearance.fieldStyle())
+        root.pad(42f, 72f, 42f, 72f)
+        root.add(appearance.label("CURSED GRID")).left().padBottom(14f).row()
         val header = Table()
-        header.add(label("Друзья").apply { color = gold; setUiFontScale(1.3f) }).left().expandX()
-        header.add(button(if (fromProfile) "В профиль" else "В меню", "back", ::back)).width(180f).height(46f)
+        header.add(Label("Друзья", Label.LabelStyle(appearance.fonts.display, MenuDecoration.IVORY))).left().expandX()
+        header.add(control(if (fromProfile) "В профиль" else "В меню", "back", work = ::back)).width(180f).height(46f)
         root.add(header).growX().padBottom(18f).row()
 
         username = TextField("", skin).apply {
@@ -73,11 +82,11 @@ class FriendsScreen(
         }
         val search = Table().left()
         search.add(username).width(460f).height(50f).padRight(12f)
-        search.add(button("Добавить в друзья", "friend-add", ::addFriend)).width(260f).height(50f)
+        search.add(control("Добавить в друзья", "friend-add", primary = true, work = ::addFriend)).width(260f).height(50f)
         root.add(search).growX().padBottom(20f).row()
         val sections = Table().left()
         Tab.entries.forEach { section ->
-            val control = button(section.title, section.id) {
+            val control = control(section.title, section.id, tabControl = true) {
                 if (!busy) {
                     tab = section
                     page = 0
@@ -87,12 +96,19 @@ class FriendsScreen(
                 }
             }
             tabs[section] = control
-            sections.add(control).width(if (section == Tab.INVITES) 295f else 185f).height(48f).padRight(8f)
+            sections.add(control).width(if (section == Tab.INVITES) 400f else 220f).height(48f).padRight(8f)
         }
         sections.add().expandX()
-        sections.add(button("Обновить", "friends-refresh") { notice = ""; feed.refresh() }).width(160f).height(46f)
+        sections.add(control("Обновить", "friends-refresh") { notice = ""; feed.refresh() }).width(160f).height(46f)
         root.add(sections).growX().padBottom(15f).row()
-        root.add(body).grow().row()
+        body.background = appearance.decoration.panel()
+        body.pad(18f)
+        val scroll = ScrollPane(body, appearance.scrollStyle()).apply {
+            name = "friends-scroll"
+            setScrollingDisabled(true, false)
+            setFadeScrollBars(false)
+        }
+        root.add(scroll).grow().minHeight(0f).row()
         root.add(pager).growX().row()
         root.add(status).growX().minHeight(38f).row()
         showRows()
@@ -116,6 +132,7 @@ class FriendsScreen(
         rendered = snapshot
         body.clearChildren()
         pager.clearChildren()
+        controls.removeAll { it.stage == null }
         tabs.forEach { (section, button) ->
             val count = when (section) {
                 Tab.FRIENDS -> snapshot?.friends?.size
@@ -144,7 +161,7 @@ class FriendsScreen(
                 Tab.REQUESTS -> "Нет заявок в друзья."
                 Tab.INVITES -> "Нет приглашений в матч."
             }
-            body.add(label(empty).apply { color = muted }).padTop(36f)
+            body.add(appearance.label(empty, true).apply { setWrap(true) }).growX().pad(36f, 18f, 36f, 18f)
             return
         }
         val pages = (count - 1) / PAGE_SIZE + 1
@@ -155,34 +172,39 @@ class FriendsScreen(
                 Tab.REQUESTS -> requestRow(snapshot.friendRequests[index])
                 Tab.INVITES -> inviteRow(snapshot.matchInvites[index])
             }
-            body.add(row).growX().height(78f).padBottom(8f).row()
+            body.add(row).growX().minHeight(78f).row()
         }
         if (pages > 1) {
-            pager.add(button("Назад", "friends-prev") { page--; showRows() }.apply { isDisabled = page == 0 }).size(140f, 42f)
-            pager.add(label("${page + 1} / $pages", true)).pad(0f, 20f, 0f, 20f)
-            pager.add(button("Далее", "friends-next") { page++; showRows() }.apply { isDisabled = page == pages - 1 }).size(140f, 42f)
+            pager.add(control("Назад", "friends-prev") { page--; showRows() }.apply { isDisabled = page == 0 }).size(140f, 42f)
+            pager.add(appearance.label("${page + 1} / $pages", true)).pad(0f, 20f, 0f, 20f)
+            pager.add(control("Далее", "friends-next") { page++; showRows() }.apply { isDisabled = page == pages - 1 }).size(140f, 42f)
         }
     }
 
     private fun row(name: String): Table = Table().apply {
-        background = this@FriendsScreen.background("202B35")
-        pad(9f, 18f, 9f, 16f)
-        add(label(name).apply { setEllipsis(true) }).left().width(560f)
+        background = appearance.line()
+        pad(12f, 18f, 12f, 16f)
+        add(Label(name, Label.LabelStyle(appearance.fonts.control, MenuDecoration.IVORY)).apply {
+            setWrap(true)
+        }).left().width(390f).padRight(22f)
     }
 
     private fun Table.action(text: String, id: String, width: Float = 175f, work: () -> Unit) {
-        add(button(text, id) { if (!blocked()) work() }.apply { isDisabled = busy || waitForList })
+        add(control(text, id, primary = id.startsWith("friend-invite-") || id.startsWith("match-join-"),
+            link = text in listOf("Удалить", "Отклонить", "Отменить", "Отмена")) {
+            if (!blocked()) work()
+        }.apply { isDisabled = busy || waitForList })
             .width(width).height(46f).padLeft(8f)
     }
 
     private fun friendRow(friend: SocialFriend, invites: List<MatchInvite>): Table = row(friend.username).apply {
         val (text, tint) = when (friend.status) {
-            "online" -> "Онлайн" to "9AD4A5"
-            "away" -> "Отошёл" to "E5C88B"
-            else -> "Оффлайн" to "ABB2B5"
+            "online" -> "•  Онлайн" to "E9D9BE"
+            "away" -> "•  Отошёл" to "D57567"
+            else -> "•  Оффлайн" to "AC9A98"
         }
-        add(label(text, true).apply {
-            name = "friend-status-${friend.playerId}"; color = Color.valueOf(tint)
+        add(Label(text, Label.LabelStyle(appearance.fonts.body, Color.valueOf(tint))).apply {
+            name = "friend-status-${friend.playerId}"
         }).left().expandX()
         val invite = invites.firstOrNull { it.playerId == friend.playerId }
         if (invite == null) {
@@ -202,8 +224,8 @@ class FriendsScreen(
     }
 
     private fun showRemoval(friend: SocialFriend) {
-        val box = Table().apply { background = this@FriendsScreen.background("202B35"); pad(28f) }
-        box.add(label("Удалить ${friend.username} из друзей?")).colspan(2).padBottom(18f).row()
+        val box = Table().apply { background = appearance.decoration.panel(); pad(28f) }
+        box.add(appearance.label("Удалить ${friend.username} из друзей?").apply { setWrap(true) }).width(600f).colspan(2).padBottom(18f).row()
         box.action("Удалить", "friend-confirm-remove") {
             mutate({ account.removeFriend(friend.playerId) }, "Игрок удалён из друзей.", Tab.FRIENDS)
         }
@@ -213,7 +235,7 @@ class FriendsScreen(
 
     private fun requestRow(request: FriendRequest): Table = row(request.username).apply {
         val incoming = request.direction == "incoming"
-        add(label(if (incoming) "Хочет добавить вас в друзья" else "Ожидаем ответа", true)).left().expandX()
+        add(appearance.label(if (incoming) "Хочет добавить вас в друзья" else "Ожидаем ответа", true).apply { setWrap(true) }).minWidth(0f).growX()
         if (incoming) action("Принять", "friend-accept-${request.id}") {
             mutate({ account.acceptFriend(request.id) }, "${request.username} теперь у вас в друзьях.", Tab.FRIENDS)
         }
@@ -230,7 +252,7 @@ class FriendsScreen(
             incoming -> "Приглашает вас сыграть"
             else -> "Ожидаем ответа"
         }
-        add(label("$title • до ${clock.format(invite.expiresAt)}", true)).left().expandX()
+        add(appearance.label("$title • до ${clock.format(invite.expiresAt)}", true).apply { setWrap(true) }).minWidth(0f).growX()
         if (accepted) {
             action("Войти в матч", "match-join-${invite.id}", 215f) {
                 leaving = true
@@ -297,6 +319,19 @@ class FriendsScreen(
         }
         if (rendered != feed.snapshot || refreshCompleted) showRows()
         username.isDisabled = busy || waitForList
+        controls.forEach { actor ->
+            actor.isDisabled = when (actor.name) {
+                "back" -> false
+                "friends-prev" -> busy || waitForList || page == 0
+                "friends-next" -> busy || waitForList || page >= ((when (tab) {
+                    Tab.FRIENDS -> feed.snapshot?.friends?.size
+                    Tab.REQUESTS -> feed.snapshot?.friendRequests?.size
+                    Tab.INVITES -> feed.snapshot?.matchInvites?.size
+                } ?: 0) - 1) / PAGE_SIZE
+                "friends-refresh" -> busy || waitForList || feed.loading
+                else -> busy || waitForList
+            }
+        }
         status.setText(when {
             busy -> "Отправляем запрос…"
             feed.error != null -> listOf(notice, feed.error).filterNot { it.isNullOrBlank() }.joinToString(" ")
@@ -316,7 +351,29 @@ class FriendsScreen(
         }
     }
 
-    override fun dispose() { disposed = true; super.dispose() }
+    private fun control(text: String, id: String, primary: Boolean = false, link: Boolean = false,
+        tabControl: Boolean = false, work: () -> Unit): TextButton {
+        val style = when {
+            tabControl -> appearance.tabStyle()
+            primary -> appearance.primaryStyle().apply { font = appearance.fonts.body }
+            link -> appearance.linkStyle()
+            else -> appearance.secondaryStyle()
+        }
+        return TextButton(text, style).apply {
+            name = id
+            setProgrammaticChangeEvents(false)
+            label.setWrap(true)
+            addListener(object : ChangeListener() {
+                override fun changed(event: ChangeEvent?, actor: Actor?) {
+                    if (!isDisabled) work()
+                }
+            })
+            controls.add(this)
+        }
+    }
+
+    override fun drawBackground() { appearance.drawBackground(batch, wide = true) }
+    override fun dispose() { disposed = true; super.dispose(); appearance.close() }
 
     private companion object { const val PAGE_SIZE = 5 }
 }
