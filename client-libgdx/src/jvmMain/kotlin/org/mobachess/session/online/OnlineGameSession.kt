@@ -99,6 +99,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
     private var retryTask: AutoCloseable? = null
     private data class PendingCommand(val requestId: String, val matchId: String, val version: Long,
         val type: String, val appliedVersion: Long? = null) {
+        fun matches(message: GameServerMessage) = requestId == message.requestId && matchId == message.matchId
         fun accepted(message: GameServerMessage) = copy(appliedVersion =
             message.payload.getLong("applied_version", message.version ?: (version + 1)))
         fun confirmed(current: ClientGameState?) = current != null && current.matchId == matchId &&
@@ -301,7 +302,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
                 if(message.requestId != null && message.requestId == moveRequest) {
                     moveReceipt = OnlineMoveReceipt(message.requestId,accepted,message.payload.getString("code","UNKNOWN"))
                 }
-                pendingBuy?.takeIf { it.requestId == message.requestId && it.matchId == message.matchId }?.let { pending ->
+                pendingBuy?.takeIf { it.matches(message) }?.let { pending ->
                     if (!accepted) {
                         purchaseError = message.payload.getString("code", "COMMAND_REJECTED")
                         pendingBuy = null
@@ -310,7 +311,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
                         pendingBuy = if (applied.confirmed(state)) null else applied
                     }
                 }
-                pendingSandboxEdit?.takeIf { it.requestId == message.requestId && it.matchId == message.matchId }?.let { pending ->
+                pendingSandboxEdit?.takeIf { it.matches(message) }?.let { pending ->
                     if (accepted) {
                         pendingSandboxEdit = pending.accepted(message)
                         confirmSandboxEdit()
@@ -332,8 +333,13 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
                 status = "ProtocolError: ${message.payload.getString("code", "UNKNOWN")}"; transport?.close()
             }
             "Error" -> {
-                status = "Ошибка игрового сервера: ${message.payload.getString("code", "UNKNOWN")}"
-                pendingSandboxEdit?.takeIf { message.requestId == it.requestId && (message.matchId == null || message.matchId == it.matchId) }?.let {
+                val code = message.payload.getString("code", "UNKNOWN")
+                status = "Ошибка игрового сервера: $code"
+                pendingBuy?.takeIf { it.matches(message) }?.let {
+                    pendingBuy = null
+                    purchaseError = code
+                }
+                pendingSandboxEdit?.takeIf { it.matches(message) }?.let {
                     pendingSandboxEdit = null
                     sandboxEditorStatus = status
                 }
