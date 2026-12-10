@@ -354,3 +354,14 @@ tasks.register<JavaExec>("commonControlsUiSmoke") {
         kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
     workingDir(rootProject.projectDir)
 }
+
+// Настройки проверяются настоящими Scene2D-контролами и повторным открытием поверх Stage.
+tasks.register<JavaExec>("settingsUiSmoke") {
+    group = "verification"
+    description = "Настройки: ползунки, клавиатура, сохранение, переиспользуемое окно и размеры"
+    dependsOn("jvmTestClasses")
+    mainClass.set("org.mobachess.SettingsUiSmoke")
+    classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
+        kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+}
