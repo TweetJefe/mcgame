@@ -40,6 +40,7 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry,
     private val coordinates = BoardCoordinatesRenderer(assets)
     private val kingHighlight = BoardCellHighlightRenderer(assets)
     private val statuses = FigureStatusRenderer(assets)
+    private val wanted = CrowWantedRenderer(assets)
     private val portraitRenderer = CircularPortraitRenderer()
     val hudLayout = HudLayout(assets.texture(assets.hudPath).width, assets.texture(assets.hudPath).height)
     private val shapes = ShapeRenderer()
@@ -94,6 +95,8 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry,
 
     fun draw(batch: SpriteBatch, matrix: Matrix4, controller: MatchController, drag: PieceDragState, flashes: CastFlashTimeline) {
         val state = controller.session.snapshot()
+        wanted.update(Gdx.graphics.deltaTime)
+        val wantedTargets = state.economy().marks().map { it.targetId() }.toSet()
         threatNotice = org.mobachess.presentation.KingThreatPresentation.local(state)
         statuses.update(controller.session,state.pieces().values.filter {
             it.position() != null && VisibilityRules.pieceVisible(state,it)
@@ -226,6 +229,7 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry,
                         }
                     }
                     if (previousTransform != null) batch.transformMatrix = previousTransform
+                    if (actual.id() in wantedTargets) wanted.draw(batch, anchor, scale * pose.sizeScale, opacity)
                 }
             }
         yarn.drawWraps(batch, state, geometry, front = true)

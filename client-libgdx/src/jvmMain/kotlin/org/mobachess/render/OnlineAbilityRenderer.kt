@@ -17,6 +17,7 @@ import org.mobachess.presentation.animation.OnlineAbilityTimeline
 class OnlineAbilityRenderer(private val assets: GameAssets,
                             private val settings: ClientSettings? = null) {
     private val pieceTypeBadges = PieceTypeBadgeRenderer(assets)
+    private val wanted = CrowWantedRenderer(assets)
     private val shadows = PieceShadowRenderer()
     private val clipping = PieceClipRenderer()
     private val glows = PieceGlowRenderer()
@@ -45,6 +46,7 @@ class OnlineAbilityRenderer(private val assets: GameAssets,
     }
     fun updateStatuses(state: org.mobachess.match.state.ClientGameState?, delta: Float, suppressReadiness: Set<Int> = emptySet()) {
         currentState = state
+        wanted.update(delta)
         if (state == null) return
         statuses.update(state.matchId, state.pieces.associate { piece ->
             piece.id.toLong() to org.mobachess.presentation.animation.FigureStatusAnimation.active(piece.stunned,piece.blindTurns > 0,piece.silenced,piece.magicImmune,
@@ -56,6 +58,15 @@ class OnlineAbilityRenderer(private val assets: GameAssets,
               anchor: Point = geometry.anchor(Position(piece.position.row, piece.position.column)), scale: Float = 1f, opacity: Float = 1f, treeGrowth: Float = 1f,
               depth: Float = BoardFigureLayout.depth(geometry.display(Position(piece.position.row,piece.position.column)).row.toFloat()),
               ground: Point = anchor, rotation: Float = 0f) {
+        drawModel(batch, geometry, piece, selected, anchor, scale, opacity, treeGrowth, depth, ground, rotation)
+        if (currentState?.economy?.marks?.any { it.targetId == piece.id } == true) {
+            wanted.draw(batch, anchor, depth * scale, opacity * visibility(piece.id))
+        }
+    }
+
+    private fun drawModel(batch: SpriteBatch, geometry: BoardGeometry, piece: OnlinePiece, selected: Boolean,
+                          anchor: Point, scale: Float, opacity: Float, treeGrowth: Float,
+                          depth: Float, ground: Point, rotation: Float) {
         val visibleOpacity = opacity * visibility(piece.id)
         if (visibleOpacity <= 0f) return
         val modelScale = depth*scale

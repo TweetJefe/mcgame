@@ -697,7 +697,6 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         val terrainAnimated = session.visuals.terrainActive.filter { it.ability in setOf("BOG_CAPTURE", "PLANT_MINE", org.mobachess.presentation.animation.BolotnikArt.VOLLEY) }.mapNotNull { it.actor?.id }.toSet()
         val draggedIds = drag.pieceId?.takeIf(drag::isFloating)?.let { setOf(it) } ?: emptySet()
         val movementIds = session.movements.active.map { it.piece.id }.toSet()
-        val movementAnchors = session.movements.active.associate { it.piece.id to it.pose(geometry).anchor }
         val heroHidden = lifeRenderer.hidden(session.visuals) +
             (session.state?.let { finalRenderer.hidden(it,session.visuals) } ?: emptySet())
         val animated = session.visuals.active.filter { it.animatedPiece }.map { it.target.id }.toSet()
@@ -707,10 +706,6 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         session.state?.let { state ->
             moveRenderer.draw(batch,geometry,state,session.movements,abilityRenderer,animated + terrainAnimated + heroHidden + draggedIds)
             boardItemsRenderer.draw(batch, geometry, state, foreground = true, opacity = session.sightPulses::sightAlpha)
-            state.pieces.filter { session.sightPulses.pieceAlpha(it.id) > 0f }.forEach { piece ->
-                val anchor = (if(drag.isFloating(piece.id)) drag.pose(piece).anchor else null) ?: session.visuals.terrainActive.firstOrNull { it.event.actorId == piece.id && it.volley != null }?.let { it.volley!!.pose(it.age,geometry).anchor } ?: movementAnchors[piece.id] ?: geometry.anchor(Position(piece.position.row, piece.position.column))
-                if (state.economy.marks.any { it.targetId == piece.id }) { batch.setColor(1f, .25f, .2f, .9f); batch.draw(assets.pixel, anchor.x + 20f, anchor.y + 90f, 12f, 12f) }
-            }
         }
         abilityRenderer.draw(batch, geometry, session.visuals)
         terrainRenderer.effects(batch, geometry, session.visuals, abilityRenderer)
