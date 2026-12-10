@@ -16,6 +16,7 @@ interface DraftSession {
     fun choose(hero: HeroType): MatchDraft.Result
     fun placementTargets(side: FigureColor, hero: HeroType): List<Position>
     fun place(side: FigureColor, hero: HeroType, square: Position): MatchDraft.Result
+    fun clear(side: FigureColor, hero: HeroType): MatchDraft.Result
     fun startMatch(): GameSession
 }
 
@@ -30,5 +31,6 @@ class LocalDraftSession(clock: LongSupplier = LongSupplier { System.nanoTime() }
     }
     override fun placementTargets(side: FigureColor, hero: HeroType) = draft.placementTargets(side, hero)
     override fun place(side: FigureColor, hero: HeroType, square: Position) = draft.place(side, hero, square)
+    override fun clear(side: FigureColor, hero: HeroType) = draft.clearPlacement(side, hero)
     override fun startMatch(): GameSession = LocalGameSession(Game.mobaFromDraft(draft, 600, System::nanoTime))
 }

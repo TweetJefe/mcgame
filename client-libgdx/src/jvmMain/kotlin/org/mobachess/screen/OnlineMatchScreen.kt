@@ -47,6 +47,7 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
     private val coordinates = org.mobachess.render.BoardCoordinatesRenderer(assets)
     private val drag = org.mobachess.presentation.OnlineBoardDrag(session,geometry)
     private val castFlashes = org.mobachess.render.CastFlashRenderer()
+    private val boardSoundPlayer = org.mobachess.audio.BoardSoundPlayer(settings)
     private val rootConsumptionRenderer = org.mobachess.render.GinsengRootRenderer(assets)
     private val cellHighlights = org.mobachess.render.BoardCellHighlightRenderer(assets)
     private val moveHighlight = Color(.35f,.95f,.64f,.30f)
@@ -292,10 +293,12 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         session.visuals.update(delta)
         if(shop.isVisible || pauseMenu.isVisible || sandboxEditor?.isVisible==true || session.selectedAbility!=null || session.selectedItemSlot!=null || session.destroyingSight) drag.cancel()
         drag.update(delta)
-        session.movements.update(delta)
+        val landed = session.movements.update(delta)
         session.rootConsumption.update(delta)
         session.bountyCoins.update(delta,session.movements,session.visuals,session.state)
         terrainRenderer.update(delta)
+        session.boardSounds.update(landed, session.movements, session.visuals.busy || session.rootConsumption.active.isNotEmpty())
+            .forEach(boardSoundPlayer::play)
         val state = session.state
         kingThreat.refresh(org.mobachess.presentation.KingThreatPresentation.online(state))
         shop.refresh()
@@ -676,7 +679,7 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         navigation.menu()
     }
     override fun drawBackground() {
-        batch.draw(assets.texture(assets.backgroundPath), 0f, 0f, 1600f, 900f)
+        batch.draw(assets.texture(assets.matchBackgroundPath), 0f, 0f, 1600f, 900f)
         batch.draw(assets.texture(assets.boardPath), geometry.x, geometry.y, geometry.width, geometry.height)
         coordinates.draw(batch, geometry)
         session.targets.filter(session.sightPulses::canTargetSquare).forEach { square ->
@@ -733,7 +736,7 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         batch.color = Color.WHITE
     }
     override fun hide() { heroHud.hideHelp(); super.hide() }
-    override fun dispose() { heroHud.hideHelp(); castFlashes.dispose(); rootConsumptionRenderer.dispose(); if (!transferred) session.close(); finalRenderer.dispose(); lifeRenderer.dispose(); terrainRenderer.dispose(); abilityRenderer.dispose(); super.dispose() }
+    override fun dispose() { boardSoundPlayer.dispose(); heroHud.hideHelp(); castFlashes.dispose(); rootConsumptionRenderer.dispose(); if (!transferred) session.close(); finalRenderer.dispose(); lifeRenderer.dispose(); terrainRenderer.dispose(); abilityRenderer.dispose(); super.dispose() }
 }
 
 internal class OnlineMatchInput(

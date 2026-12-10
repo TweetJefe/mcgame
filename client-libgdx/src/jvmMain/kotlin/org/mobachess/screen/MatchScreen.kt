@@ -194,6 +194,9 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
         }
     }
 
+    private val boardSoundPlayer = org.mobachess.audio.BoardSoundPlayer(settings)
+    private val boardSounds = org.mobachess.audio.LocalBoardSoundTimeline()
+
     override fun render(delta: Float) {
         Gdx.gl.glClearColor(.025f,.018f,.012f,1f); Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT)
         viewport.apply()
@@ -205,6 +208,8 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
         flashes.update(controller.session,controller.session.snapshot(),delta)
         renderer.draw(batch,viewport.camera.combined,controller,drag,flashes)
         kingThreat.refresh(renderer.threatNotice)
+        boardSounds.update(controller.session, controller.session.snapshot(), renderer.threatNotice, drag::isFloating)
+            ?.let(boardSoundPlayer::play)
         stage.act(delta.coerceAtMost(.1f)); stage.draw()
         renderer.drawOverlay(batch, viewport.camera.combined, viewport.worldWidth, viewport.worldHeight)
         frames++
@@ -383,5 +388,5 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
     override fun resize(width: Int, height: Int) { drag.cancel(); viewport.update(width,height,true) }
     override fun pause() { drag.cancel() }
     override fun hide() { skillHud.hideHelp(); drag.cancel(); Gdx.input.inputProcessor=null }
-    override fun dispose() { skillHud.hideHelp(); stage.dispose(); skin.dispose(); renderer.dispose(); batch.dispose(); if(ownsAssets) assets.dispose() }
+    override fun dispose() { boardSoundPlayer.dispose(); skillHud.hideHelp(); stage.dispose(); skin.dispose(); renderer.dispose(); batch.dispose(); if(ownsAssets) assets.dispose() }
 }

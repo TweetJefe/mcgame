@@ -75,6 +75,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
     val goldIncome = org.mobachess.presentation.animation.OnlineGoldIncomeTimeline()
     val bountyCoins = org.mobachess.presentation.animation.OnlineBountyCoinTimeline()
     val movements = org.mobachess.presentation.animation.OnlineMoveTimeline()
+    val boardSounds = org.mobachess.presentation.animation.OnlineBoardSoundTimeline()
     val rootConsumption = org.mobachess.presentation.animation.GinsengRootAnimation()
     val visuals = org.mobachess.presentation.animation.OnlineAbilityTimeline()
     var destroyingSight = false; private set
@@ -109,7 +110,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
         presence.clear(); draftSnapshotReady = false; draftError = null
         moveRequest = null; moveReceipt = null
         val attempt = ++generation
-        transport?.close(); visuals.reset(); movements.reset(); bountyCoins.reset(); goldIncome.reset(); sightPulses.reset(); rootConsumption.reset(); connected = false; pendingBuy = null; clearSelection(); status = "Подключение…"
+        transport?.close(); visuals.reset(); movements.reset(); boardSounds.reset(); bountyCoins.reset(); goldIncome.reset(); sightPulses.reset(); rootConsumption.reset(); connected = false; pendingBuy = null; clearSelection(); status = "Подключение…"
         fun deliver(action: () -> Unit) = dispatch {
             if (!disposed && generation == attempt) {
                 try { action() } catch (error: Exception) { disconnected("Invalid server message: ${error.message}") }
@@ -157,7 +158,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
             }
             "MatchFound" -> {
                 val id = requireNotNull(message.matchId)
-                if (id != matchId) { playerNames = emptyMap(); presence.clear(); draftSnapshotReady = false; draftError = null; draftResignPending = false; draftResignRequest = null; state = null; draftState = null; matchStart = null; storageStatus = null; completionStatus = null; pendingBuy = null; purchaseError = null; clearSelection(); visuals.reset(); movements.reset(); bountyCoins.reset(); goldIncome.reset(); sightPulses.reset(); rootConsumption.reset() }
+                if (id != matchId) { playerNames = emptyMap(); presence.clear(); draftSnapshotReady = false; draftError = null; draftResignPending = false; draftResignRequest = null; state = null; draftState = null; matchStart = null; storageStatus = null; completionStatus = null; pendingBuy = null; purchaseError = null; clearSelection(); visuals.reset(); movements.reset(); boardSounds.reset(); bountyCoins.reset(); goldIncome.reset(); sightPulses.reset(); rootConsumption.reset() }
                 matchId = id
                 onMatchFound?.let { complete ->
                     onMatchFound = null
@@ -228,6 +229,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
                 val confirmed = ClientStateReducer.apply(previous, incoming).state
                 visuals.accept(previous, confirmed)
                 movements.accept(previous, confirmed)
+                boardSounds.accept(previous, confirmed, movements)
                 rootConsumption.accept(previous, confirmed)
                 bountyCoins.accept(previous, confirmed)
                 goldIncome.accept(previous, confirmed)
@@ -330,6 +332,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
         }
     }
     private fun disconnected(error: String) {
+        boardSounds.reset()
         connected = false; pendingBuy = null; draftResignPending = false; draftResignRequest = null; clearSelection()
         if (disposed || draftCancellation != null || retryTask != null) return
         val delay = retryPolicy.nextDelay(error)
@@ -548,6 +551,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
         transport?.send(GameProtocol.encode(type, requestId, matchId, expectedVersion, payload))
     }
     override fun close() {
+        boardSounds.reset()
         val finalMessage = if (!sandbox && connected && matchId == null) GameProtocol.encode("QueueLeave") else null
         disposed = true; generation++; pendingBuy = null; purchaseError = null; retryTask?.close(); retryTask = null
         (retryScheduler as? AutoCloseable)?.close(); transport?.close(finalMessage)
