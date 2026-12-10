@@ -103,10 +103,14 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
     private val menuButton = button("Меню", "online-menu", ::openPauseMenu)
     private val pauseMenu = MatchMenuView(assets, controlAppearance, "online",
         onResume = { pauseMenuClose() },
+        onSettings = settings?.let { { openMatchSettings() } },
         onLeave = ::leaveMatch,
         onReconnect = { session.connect(); pauseMenuClose() },
         onResign = if (session.sandbox) null else { { session.resign(); Unit } },
         onPromotion = { promotionBody = it })
+    private val settingsOverlay = settings?.let {
+        MatchSettingsOverlay(assets, it, controlAppearance) { pauseMenu.open() }
+    }
     private val heroHud = OnlineHeroHud(assets, skin, session, ::background)
     private val endTurn = MatchEndTurnButton(assets) {
         if (session.canEndTurn()) { drag.cancel(); session.endTurn() }
@@ -184,6 +188,7 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
             setBounds(24f, 822f, 150f, 54f)
         })
         stage.addActor(pauseMenu)
+        settingsOverlay?.let(stage::addActor)
         if (connect) session.connect()
     }
     override fun show() {
@@ -191,23 +196,25 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         if (threeHeroesSmokeEnabled) { Gdx.input.inputProcessor = null; return }
         Gdx.input.inputProcessor = OnlineMatchInput(session, object : InputAdapter() {
             override fun keyDown(keycode: Int): Boolean {
-                if (!pauseMenu.isVisible) return false
-                if (keycode == Input.Keys.ESCAPE) pauseMenu.back() else stage.keyDown(keycode)
+                if (!matchModalOpen()) return false
+                if (keycode == Input.Keys.ESCAPE) {
+                    if (settingsOverlay?.isVisible == true) settingsOverlay.back() else pauseMenu.back()
+                } else stage.keyDown(keycode)
                 return true
             }
             override fun keyUp(keycode: Int): Boolean {
-                if (!pauseMenu.isVisible) return false
+                if (!matchModalOpen()) return false
                 stage.keyUp(keycode)
                 return true
             }
             override fun keyTyped(character: Char): Boolean {
-                if (!pauseMenu.isVisible) return false
+                if (!matchModalOpen()) return false
                 stage.keyTyped(character)
                 return true
             }
         }, EndTurnShortcut(
             blocked = {
-                pauseMenu.isVisible || shop.isVisible || sandboxEditor?.isVisible == true ||
+                matchModalOpen() || shop.isVisible || sandboxEditor?.isVisible == true ||
                     sandboxEditor?.placementHint != null ||
                     stage.keyboardFocus is com.badlogic.gdx.scenes.scene2d.ui.TextField ||
                     stage.actors.any { it is com.badlogic.gdx.scenes.scene2d.ui.Window && it.isVisible && it.isModal }
@@ -216,7 +223,7 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
             override fun touchDown(screenX: Int, screenY: Int, pointer: Int, button: Int): Boolean {
                 if(pointer!=0 || button!=Input.Buttons.LEFT) return false
                 drag.cancel()
-                if (shop.isVisible || pauseMenu.isVisible || sandboxEditor?.isVisible == true) return true
+                if (shop.isVisible || matchModalOpen() || sandboxEditor?.isVisible == true) return true
                 val point = viewport.unproject(Vector2(screenX.toFloat(), screenY.toFloat()))
                 val square = geometry.cell(point.x, point.y) ?: return false
                 val destination = OnlineSquare(square.row, square.column)
@@ -240,11 +247,13 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
                 return true
             }
             override fun touchDragged(screenX: Int, screenY: Int, pointer: Int): Boolean {
+                if (matchModalOpen()) return true
                 if(pointer!=0 || drag.pieceId==null) return false
                 val p = viewport.unproject(Vector2(screenX.toFloat(),screenY.toFloat()))
                 drag.move(org.mobachess.render.Point(p.x,p.y)); return true
             }
             override fun touchUp(screenX: Int, screenY: Int, pointer: Int, button: Int): Boolean {
+                if (matchModalOpen()) return true
                 if(pointer!=0 || button!=Input.Buttons.LEFT || drag.pieceId==null) return false
                 val p = viewport.unproject(Vector2(screenX.toFloat(),screenY.toFloat()))
                 val square = geometry.cell(p.x,p.y)?.let { OnlineSquare(it.row,it.column) }
@@ -257,12 +266,12 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
             override fun keyDown(keycode: Int): Boolean {
                 if (keycode == Input.Keys.ESCAPE) { back(); return true }
                 val slot = when (keycode) { Input.Keys.Q -> 0; Input.Keys.W -> 1; else -> return false }
-                if (shop.isVisible || pauseMenu.isVisible || sandboxEditor?.isVisible == true ||
+                if (shop.isVisible || matchModalOpen() || sandboxEditor?.isVisible == true ||
                     sandboxEditor?.placementHint != null) return true
                 if (heroHud.activateSkill(slot)) drag.cancel()
                 return true
             }
-        }, modalOpen = { pauseMenu.isVisible },
+        }, modalOpen = ::matchModalOpen,
             onDeselect = { drag.cancel(); shop.close(); sandboxEditor?.cancelPlacement() })
     }
     override fun update(delta: Float) {
@@ -279,9 +288,9 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         abilityRenderer.updateStatuses(session.state, delta, readinessCovered)
         session.goldIncome.update(delta)
         session.sightPulses.update(delta)
-        sightPulseRenderer.update(delta, Gdx.input.isKeyPressed(Input.Keys.ALT_LEFT) || Gdx.input.isKeyPressed(Input.Keys.ALT_RIGHT))
+        sightPulseRenderer.update(delta, !matchModalOpen() && (Gdx.input.isKeyPressed(Input.Keys.ALT_LEFT) || Gdx.input.isKeyPressed(Input.Keys.ALT_RIGHT)))
         session.visuals.update(delta)
-        if(shop.isVisible || pauseMenu.isVisible || sandboxEditor?.isVisible==true || session.selectedAbility!=null || session.selectedItemSlot!=null || session.destroyingSight) drag.cancel()
+        if(shop.isVisible || matchModalOpen() || sandboxEditor?.isVisible==true || session.selectedAbility!=null || session.selectedItemSlot!=null || session.destroyingSight) drag.cancel()
         drag.update(delta)
         session.movements.update(delta)
         session.rootConsumption.update(delta)
@@ -646,7 +655,21 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         pauseMenu.open()
     }
 
+    private fun openMatchSettings() {
+        val overlay = settingsOverlay ?: return
+        heroHud.hideHelp()
+        drag.cancel()
+        shop.close()
+        sandboxEditor?.cancelPlacement()
+        sandboxEditor?.isVisible = false
+        pauseMenu.close()
+        overlay.open()
+    }
+
+    private fun matchModalOpen() = pauseMenu.isVisible || settingsOverlay?.isVisible == true
+
     override fun back() {
+        if (settingsOverlay?.isVisible == true) { settingsOverlay.back(); return }
         drag.cancel()
         if(sandboxEditor?.isVisible == true) { sandboxEditor.isVisible=false; return }
         if (shop.isVisible) {

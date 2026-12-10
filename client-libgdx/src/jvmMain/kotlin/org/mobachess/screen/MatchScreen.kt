@@ -58,7 +58,12 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
     private val skin=Skin()
     private val controlAppearance = ControlAppearance(assets.pixel)
     private val pauseMenu = MatchMenuView(assets, controlAppearance, "local",
-        onResume = { closePauseMenu() }, onLeave = navigation?.let { { it.menu() } })
+        onResume = { closePauseMenu() },
+        onSettings = settings?.let { { openMatchSettings() } },
+        onLeave = navigation?.let { { it.menu() } })
+    private val settingsOverlay = settings?.let {
+        MatchSettingsOverlay(assets, it, controlAppearance) { pauseMenu.open() }
+    }
     private val controls=Table()
     private val kingThreat = KingThreatView(assets)
     private lateinit var heading: Label
@@ -118,6 +123,7 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
         stage.addActor(skillHud)
         stage.addActor(kingThreat)
         stage.addActor(pauseMenu)
+        settingsOverlay?.let(stage::addActor)
     }
 
     private fun button(text: String, action: () -> Unit): TextButton = TextButton(text,skin).apply {
@@ -134,26 +140,39 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
 
     private fun closePauseMenu() { pauseMenu.close() }
 
+    private fun openMatchSettings() {
+        val overlay = settingsOverlay ?: return
+        drag.cancel()
+        skillHud.hideHelp()
+        sandboxPanel?.cancelPlacement()
+        pauseMenu.close()
+        overlay.open()
+    }
+
+    private fun matchModalOpen() = pauseMenu.isVisible || settingsOverlay?.isVisible == true
+
     override fun show() {
         Gdx.input.inputProcessor=InputMultiplexer(object : InputAdapter() {
             override fun keyDown(keycode: Int): Boolean {
-                if (!pauseMenu.isVisible) return false
-                if (keycode == Input.Keys.ESCAPE) pauseMenu.back() else stage.keyDown(keycode)
+                if (!matchModalOpen()) return false
+                if (keycode == Input.Keys.ESCAPE) {
+                    if (settingsOverlay?.isVisible == true) settingsOverlay.back() else pauseMenu.back()
+                } else stage.keyDown(keycode)
                 return true
             }
             override fun keyUp(keycode: Int): Boolean {
-                if (!pauseMenu.isVisible) return false
+                if (!matchModalOpen()) return false
                 stage.keyUp(keycode)
                 return true
             }
             override fun keyTyped(character: Char): Boolean {
-                if (!pauseMenu.isVisible) return false
+                if (!matchModalOpen()) return false
                 stage.keyTyped(character)
                 return true
             }
         }, stage,object:InputAdapter() {
             override fun touchDown(screenX: Int, screenY: Int, pointer: Int, button: Int): Boolean {
-                if (pauseMenu.isVisible) return true
+                if (matchModalOpen()) return true
                 if(button==Input.Buttons.RIGHT) { drag.cancel(); controller.clear(); return true }
                 if(button!=Input.Buttons.LEFT || pointer!=0) return false
                 val p=viewport.unproject(Vector2(screenX.toFloat(),screenY.toFloat()))
@@ -173,12 +192,14 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
                 return false
             }
             override fun touchDragged(screenX: Int, screenY: Int, pointer: Int): Boolean {
+                if (matchModalOpen()) return true
                 if(pointer!=0 || drag.pieceId==null) return false
                 val p=viewport.unproject(Vector2(screenX.toFloat(),screenY.toFloat()))
                 drag.move(Point(p.x,p.y))
                 return true
             }
             override fun touchUp(screenX: Int, screenY: Int, pointer: Int, button: Int): Boolean {
+                if (matchModalOpen()) return true
                 if(pointer!=0 || button!=Input.Buttons.LEFT || drag.pieceId==null) return false
                 val p=viewport.unproject(Vector2(screenX.toFloat(),screenY.toFloat()))
                 drag.move(Point(p.x,p.y))
