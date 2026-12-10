@@ -20,7 +20,7 @@ import java.time.format.DateTimeFormatter
 
 /** Страницы ограничены 20 записями; повторная загрузка заменяет страницу, не удваивая историю. */
 class AccountHistoryScreen(assets: GameAssets, navigation: ScreenNavigation, private val account: AccountSession,
-    private val pendingMatchId: String? = null) : SimpleScreen(assets, navigation) {
+    private val pendingMatchId: String? = null, private val fromProfile: Boolean = false) : SimpleScreen(assets, navigation) {
     private val appearance = MenuAppearance(assets)
     private val statsStatus = appearance.label("Статистика загружается…", true).apply { name = "history-stats-status"; setWrap(true) }
     private val statValues = List(5) { Label("—", Label.LabelStyle(appearance.fonts.display, MenuDecoration.IVORY)) }
@@ -46,6 +46,7 @@ class AccountHistoryScreen(assets: GameAssets, navigation: ScreenNavigation, pri
         val header = Table()
         header.add(Label("История и статистика", Label.LabelStyle(appearance.fonts.display, MenuDecoration.IVORY)))
             .minWidth(0f).growX().left()
+        header.add(control("В профиль", "history-profile", navigation::account)).width(170f).height(44f).padRight(12f)
         header.add(control("В меню", "back", navigation::menu)).width(170f).height(44f)
         root.add(header).growX().padBottom(8f).row()
         root.add(appearance.label("Игрок: ${account.identity?.username.orEmpty()}").apply { setWrap(true) })
@@ -189,6 +190,7 @@ class AccountHistoryScreen(assets: GameAssets, navigation: ScreenNavigation, pri
         })
     }
 
+    override fun back() { if (fromProfile) navigation.account() else navigation.menu() }
     override fun drawBackground() { appearance.drawBackground(batch, wide = true) }
     override fun dispose() { disposed = true; generation++; poll?.stop(); super.dispose(); appearance.close() }
     companion object {

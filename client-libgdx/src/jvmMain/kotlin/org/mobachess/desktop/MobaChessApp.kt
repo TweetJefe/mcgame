@@ -184,10 +184,13 @@ class MobaChessApp(private val settingsStorage: Preferences? = null) : Game(), S
         if (account == null) { showBackendError(); return }
         navigate { AccountScreen(assets, this, account) }
     }
-    override fun history() {
+    override fun history() = showHistory(fromProfile = false)
+    override fun historyFromProfile() = showHistory(fromProfile = true)
+
+    private fun showHistory(fromProfile: Boolean) {
         val account = accountSession
         if (account == null) { showBackendError(); return }
-        navigate { if (account.identity == null) AccountScreen(assets, this, account) else AccountHistoryScreen(assets, this, account, pendingResultMatchId) }
+        navigate { if (account.identity == null) AccountScreen(assets, this, account) else AccountHistoryScreen(assets, this, account, pendingResultMatchId, fromProfile) }
     }
     override fun sessions() {
         val account = accountSession

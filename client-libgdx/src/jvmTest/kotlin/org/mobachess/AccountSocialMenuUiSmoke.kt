@@ -68,6 +68,7 @@ object AccountSocialMenuUiSmoke {
         override fun sessions() { calls.add("sessions") }
         override fun friends() { calls.add("friends") }
         override fun history() { calls.add("history") }
+        override fun historyFromProfile() { calls.add("history-profile") }
         override fun account() { calls.add("account") }
         override fun logout() { calls.add("logout") }
         override fun serverAddress() { calls.add("server") }
@@ -112,7 +113,7 @@ object AccountSocialMenuUiSmoke {
                     assertTrue(actor<Actor>("account-storage-warning").isVisible)
                     capture("profile")
                     for (id in listOf("account-play", "account-history", "account-sessions", "account-friends", "server-change")) click(id)
-                    assertEquals(listOf("play", "history", "sessions", "friends", "server"), nav.calls)
+                    assertEquals(listOf("play", "history-profile", "sessions", "friends", "server"), nav.calls)
                     click("account-rotate")
                     assertTrue(actor<TextField>("account-password").isPasswordMode)
                     click("back")
@@ -193,7 +194,7 @@ object AccountSocialMenuUiSmoke {
             }
             private fun historySteps() {
                 step {
-                    open(AccountHistoryScreen(assets, nav, account))
+                    open(AccountHistoryScreen(assets, nav, account, fromProfile = true))
                     capture("history-loading")
                     assertTrue(actor<TextButton>("history-next").isDisabled)
                     wire.reply("/v1/me/stats", stats())
@@ -249,7 +250,21 @@ object AccountSocialMenuUiSmoke {
                 step {
                     assertTrue(actor<Label>("history-status").text.isNotBlank())
                     capture("history-error")
+                    click("history-profile"); assertEquals("account", nav.calls.last())
                     click("back"); assertEquals("menu", nav.calls.last())
+                    Gdx.input.inputProcessor.keyDown(Input.Keys.ESCAPE)
+                    assertEquals("account", nav.calls.last())
+                    open(AccountScreen(assets, nav, account))
+                    assertNotNull(actor<Actor>("account-play"))
+                    click("account-history"); assertEquals("history-profile", nav.calls.last())
+                    open(AccountHistoryScreen(assets, nav, account))
+                    wire.reply("/v1/me/stats", stats())
+                    wire.reply("/v1/me/matches", history(3))
+                }
+                step {
+                    Gdx.input.inputProcessor.keyDown(Input.Keys.ESCAPE)
+                    assertEquals("menu", nav.calls.last())
+                    click("history-profile"); assertEquals("account", nav.calls.last())
                 }
             }
             private inline fun <reified T : Actor> actor(id: String): T =
@@ -267,7 +282,7 @@ object AccountSocialMenuUiSmoke {
                 try {
                     HdpiUtils.setMode(HdpiMode.Pixels)
                     buffer.begin(); screen.resize(width, height); screen.render(.05f)
-                    for (id in listOf("back", "friend-add", "friends-invites", "history-retry", "history-stat-0")) {
+                    for (id in listOf("back", "history-profile", "friend-add", "friends-invites", "history-retry", "history-stat-0")) {
                         val actor = screen.stage.root.findActor<Actor>(id) ?: continue
                         val origin = actor.localToStageCoordinates(Vector2())
                         assertTrue("$name $id outside viewport horizontally", origin.x >= 20f && origin.x + actor.width <= 1580f)
