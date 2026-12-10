@@ -43,7 +43,10 @@ class HeroDetailsDialog(private val assets: GameAssets, private val skin: Skin) 
                 setWrap(true); setUiFontScale(.85f)
             }).width(620f).left().padBottom(24f).row()
         }
-        val scroll = ScrollPane(text, ScrollPane.ScrollPaneStyle()).apply {
+        val scroll = object : ScrollPane(text, ScrollPane.ScrollPaneStyle()) {
+            // Шаг по высоте окна слишком велик для частых дробных событий трекпада.
+            override fun getMouseWheelY() = 36f
+        }.apply {
             name = "hero-details-scroll"
             setScrollingDisabled(true, false)
             setFadeScrollBars(false)
