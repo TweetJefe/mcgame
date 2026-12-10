@@ -274,3 +274,62 @@ tasks.register<JavaExec>("brandMenuUiSmoke") {
         kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
     workingDir(rootProject.projectDir)
 }
+
+
+// Оба пользовательских пути справки: каталог и окно героя поверх онлайн-драфта.
+tasks.register<JavaExec>("heroDetailsUiSmoke") {
+    group = "verification"
+    description = "Точная прокрутка справки героя: дробные жесты, остановка, wheel и drag"
+    dependsOn("jvmTestClasses")
+    mainClass.set("org.junit.runner.JUnitCore")
+    args("org.mobachess.OnlineDraftUiSmoke")
+    classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
+        kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+    systemProperty("mobachess.draftUiSmoke", "true")
+    systemProperty("mobachess.draftUiCapture", layout.buildDirectory.dir("reports/hero-details-ui").get().asFile.absolutePath)
+}
+
+// Снимки и интерактивная проверка авторизации запускаются отдельно от JVM-тестов.
+tasks.register<JavaExec>("authMenuUiSmoke") {
+    group = "verification"
+    description = "Формы авторизации в стиле меню: вкладки, ввод, восстановление и размеры окна"
+    dependsOn("jvmTestClasses")
+    mainClass.set("org.mobachess.auth.AuthMenuUiSmoke")
+    classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
+        kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+}
+
+// Настоящие экраны аккаунта/социальных функций с безопасным подменным транспортом.
+tasks.register<JavaExec>("accountSocialMenuUiSmoke") {
+    group = "verification"
+    description = "Профиль, друзья и история: состояния, действия, прокрутка и размеры окна"
+    dependsOn("jvmTestClasses")
+    mainClass.set("org.mobachess.AccountSocialMenuUiSmoke")
+    classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
+        kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+}
+
+// Ограничения ввода проверяются отдельно от визуальной темы авторизации.
+tasks.register<JavaExec>("accountInputUiSmoke") {
+    group = "verification"
+    description = "ASCII-ввод, атомарная вставка и валидация форм аккаунта в настоящем GL"
+    dependsOn("jvmTestClasses")
+    mainClass.set("org.mobachess.auth.AccountInputUiSmoke")
+    classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
+        kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+}
+
+// Защита конца хода проверяется мышью и клавиатурой на локальном и онлайн-экранах.
+tasks.register<JavaExec>("endTurnUiSmoke") {
+    group = "verification"
+    description = "Графическая проверка блокировки конца хода кнопкой и Enter"
+    dependsOn("jvmTestClasses")
+    mainClass.set("org.mobachess.EndTurnUiSmoke")
+    classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
+        kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+}
