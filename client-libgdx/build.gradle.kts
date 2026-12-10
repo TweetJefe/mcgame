@@ -333,3 +333,14 @@ tasks.register<JavaExec>("endTurnUiSmoke") {
         kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
     workingDir(rootProject.projectDir)
 }
+
+// Общая тема: ввод сервера, состояния кнопок, расстановка и подтверждение сессий.
+tasks.register<JavaExec>("commonControlsUiSmoke") {
+    group = "verification"
+    description = "Общие контролы: мышь, Tab/Enter, disabled, драфт и сессии"
+    dependsOn("jvmTestClasses")
+    mainClass.set("org.mobachess.CommonControlsUiSmoke")
+    classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
+        kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+}

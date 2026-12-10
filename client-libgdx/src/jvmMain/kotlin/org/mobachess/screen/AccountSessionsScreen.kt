@@ -3,6 +3,7 @@ package org.mobachess.screen
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.scenes.scene2d.ui.Label
 import com.badlogic.gdx.scenes.scene2d.ui.Table
+import com.badlogic.gdx.scenes.scene2d.ui.TextButton
 import org.mobachess.assets.setUiFontScale
 import org.mobachess.assets.GameAssets
 import org.mobachess.session.account.AccountSession
@@ -91,7 +92,7 @@ class AccountSessionsScreen(
 
     private fun card(session: AccountDeviceSession): Table {
         val panel = Table().apply {
-            background = this@AccountSessionsScreen.background("202B35")
+            background = controlAppearance.panel()
             pad(14f, 20f, 14f, 20f)
         }
         val info = Table()
@@ -122,7 +123,7 @@ class AccountSessionsScreen(
         confirming = true
         root.clearChildren()
         val panel = Table().apply {
-            background = this@AccountSessionsScreen.background("202B35")
+            background = controlAppearance.panel()
             pad(32f)
             defaults().width(700f).spaceBottom(12f)
         }
@@ -144,7 +145,7 @@ class AccountSessionsScreen(
         panel.add(label(consequence, true).apply { setWrap(true) }).padBottom(8f).left().row()
         panel.add(button(if (target == null) "Выйти везде" else "Завершить сессию", "sessions-confirm") {
             revoke(target)
-        }).height(48f).row()
+        }.apply { style = skin.get("danger", TextButton.TextButtonStyle::class.java) }).height(48f).row()
         panel.add(button("Отмена", "sessions-cancel", ::back)).height(48f)
         root.add(panel)
     }

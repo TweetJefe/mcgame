@@ -16,6 +16,7 @@ import org.mobachess.assets.MenuArt
 internal class MenuAppearance(private val assets: GameAssets) : AutoCloseable {
     val fonts = MenuFonts()
     val decoration = MenuDecoration(assets.pixel)
+    private val controls = ControlAppearance(assets.pixel)
 
     fun label(text: String, subdued: Boolean = false) = Label(text,
         Label.LabelStyle(fonts.body, if (subdued) MenuDecoration.MUTED else MenuDecoration.IVORY))
@@ -33,16 +34,7 @@ internal class MenuAppearance(private val assets: GameAssets) : AutoCloseable {
         selection = solid(MenuDecoration.BURGUNDY)
     }
 
-    fun primaryStyle() = TextButton.TextButtonStyle().apply {
-        font = fonts.control
-        fontColor = MenuDecoration.IVORY
-        overFontColor = MenuDecoration.IVORY
-        disabledFontColor = MenuDecoration.MUTED
-        up = decoration.button(MenuDecoration.BURGUNDY, MenuDecoration.CORAL)
-        over = decoration.button(Color.valueOf("743940"), MenuDecoration.IVORY)
-        down = decoration.button(Color.valueOf("38202B"), MenuDecoration.CORAL)
-        disabled = decoration.button(MenuDecoration.INK, MenuDecoration.BURGUNDY)
-    }
+    fun primaryStyle() = controls.textButtonStyle(fonts.control, ControlAppearance.Emphasis.PRIMARY)
 
     fun linkStyle() = TextButton.TextButtonStyle().apply {
         font = fonts.body
@@ -78,11 +70,7 @@ internal class MenuAppearance(private val assets: GameAssets) : AutoCloseable {
         }
     }
 
-    fun secondaryStyle() = primaryStyle().apply {
-        font = fonts.body
-        up = decoration.button(MenuDecoration.INK, MenuDecoration.CORAL)
-        over = decoration.button(MenuDecoration.BURGUNDY, MenuDecoration.IVORY)
-    }
+    fun secondaryStyle() = controls.textButtonStyle(fonts.body)
 
     fun navigationStyle(danger: Boolean = false) = linkStyle().apply {
         font = fonts.control
