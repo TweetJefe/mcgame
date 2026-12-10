@@ -289,3 +289,14 @@ tasks.register<JavaExec>("heroDetailsUiSmoke") {
     systemProperty("mobachess.draftUiSmoke", "true")
     systemProperty("mobachess.draftUiCapture", layout.buildDirectory.dir("reports/hero-details-ui").get().asFile.absolutePath)
 }
+
+// Снимки и интерактивная проверка авторизации запускаются отдельно от JVM-тестов.
+tasks.register<JavaExec>("authMenuUiSmoke") {
+    group = "verification"
+    description = "Формы авторизации в стиле меню: вкладки, ввод, восстановление и размеры окна"
+    dependsOn("jvmTestClasses")
+    mainClass.set("org.mobachess.auth.AuthMenuUiSmoke")
+    classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
+        kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+}

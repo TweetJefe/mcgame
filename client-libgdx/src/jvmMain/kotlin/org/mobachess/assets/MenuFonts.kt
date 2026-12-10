@@ -8,7 +8,7 @@ import com.badlogic.gdx.utils.Disposable
 /** Шрифты брендбука принадлежат меню и не меняют типографику игровых экранов. */
 class MenuFonts : Disposable {
     private val chars = FreeTypeFontGenerator.DEFAULT_CHARS +
-        (0x400..0x45f).map(Int::toChar).joinToString("") + "—…•→"
+        (0x400..0x45f).map(Int::toChar).joinToString("") + "–—…•→"
     private fun font(path: String, size: Int): BitmapFont {
         val generator = FreeTypeFontGenerator(Gdx.files.internal("fonts/brand/$path"))
         return try { UiFonts.generate(generator, size, chars) } finally { generator.dispose() }
