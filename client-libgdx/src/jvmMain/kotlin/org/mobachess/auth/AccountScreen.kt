@@ -9,13 +9,14 @@ import com.badlogic.gdx.scenes.scene2d.Actor
 import com.badlogic.gdx.scenes.scene2d.ui.CheckBox
 import com.badlogic.gdx.scenes.scene2d.ui.Label
 import com.badlogic.gdx.scenes.scene2d.ui.Image
+import com.badlogic.gdx.scenes.scene2d.ui.ScrollPane
 import com.badlogic.gdx.scenes.scene2d.ui.Table
 import com.badlogic.gdx.scenes.scene2d.ui.TextButton
 import com.badlogic.gdx.scenes.scene2d.ui.TextField
 import com.badlogic.gdx.utils.Align
 import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener
 import org.mobachess.assets.GameAssets
-import org.mobachess.assets.MenuArt
+import org.mobachess.screen.menu.MenuAppearance
 import org.mobachess.screen.menu.MenuDecoration
 import org.mobachess.session.account.AccountSession
 import java.util.concurrent.CompletableFuture
@@ -31,7 +32,7 @@ class AccountScreen(
     private enum class Form { LOGIN, REGISTER, RECOVER, PROFILE, ROTATE, KEY }
     private var form = Form.LOGIN
     private var keySource = Form.REGISTER
-    private val appearance = AuthAppearance(assets)
+    private val appearance = MenuAppearance(assets)
     private val panel = Table()
     private val status = appearance.label("", true).apply { name = "account-status"; setWrap(true) }
     private val displayedKey = appearance.label("").apply {
@@ -47,6 +48,8 @@ class AccountScreen(
     private var requestBusy = false
     private var disposed = false
     private var notice = ""
+    private var profileBack: TextButton? = null
+    private var warningBox: Table? = null
 
     init {
         skin.add("default", appearance.fieldStyle())
@@ -88,14 +91,33 @@ class AccountScreen(
         password.text = ""
         recoveryKey.text = ""
         displayedKey.setText("")
+        status.setText("")
+        status.color = if (next == Form.PROFILE) MenuDecoration.IVORY else com.badlogic.gdx.graphics.Color.WHITE
         panel.clearChildren()
         buttons.clear()
+        profileBack?.remove()
+        profileBack = null
+        warningBox = null
         val entry = next == Form.LOGIN || next == Form.REGISTER
-        val width = if (entry) 510f else 580f
-        root.getCell(panel).width(width)
+        val width = if (entry) 510f else if (next == Form.PROFILE) 600f else 580f
+        root.clearChildren()
+        root.padTop(if (next == Form.PROFILE) 42f else 84f)
+        if (next == Form.PROFILE) {
+            val scroll = ScrollPane(panel, appearance.scrollStyle()).apply {
+                name = "account-profile-scroll"
+                setScrollingDisabled(true, false)
+                setFadeScrollBars(false)
+            }
+            root.add(scroll).width(width + 12f).growY().top().left()
+            panel.top().left()
+        } else root.add(panel).width(width).top().left()
         panel.defaults().width(width).spaceBottom(0f)
         panel.add(Label("CURSED GRID", Label.LabelStyle(appearance.fonts.heading, MenuDecoration.IVORY)))
             .left().padBottom(24f).row()
+        if (next == Form.PROFILE) {
+            showProfile(width)
+            return
+        }
         val heading = when (next) {
             Form.LOGIN -> "Вход в аккаунт"
             Form.REGISTER -> "Создать аккаунт"
@@ -132,16 +154,7 @@ class AccountScreen(
                 input(password, "Новый пароль", "От 12 до 128 символов")
                 action("Сбросить пароль", "account-submit", ::submit)
             }
-            Form.PROFILE -> {
-                action("Играть онлайн", "account-play", navigation::play)
-                action("История и статистика", "account-history", navigation::history, true)
-                action("Активные сессии", "account-sessions", navigation::sessions, true)
-                action("Друзья", "account-friends", navigation::friends, true)
-                action("Получить новый ключ восстановления", "account-rotate", {
-                    showForm(Form.ROTATE)
-                }, true)
-                action("Выйти из аккаунта", "account-logout", navigation::logout, true)
-            }
+            Form.PROFILE -> Unit // Профиль собирается отдельно выше.
             Form.ROTATE -> {
                 note("Подтвердите пароль аккаунта. При выдаче нового ключа прежний сразу перестанет действовать.")
                 password.messageText = "Текущий пароль"
@@ -172,6 +185,52 @@ class AccountScreen(
             panel.add(footer).row()
         }
         focusFirstField()
+    }
+
+    private fun showProfile(width: Float) {
+        panel.add(Label("Аккаунт", Label.LabelStyle(appearance.fonts.display, MenuDecoration.IVORY)))
+            .left().padBottom(12f).row()
+        divider()
+        panel.add(Label(account.identity?.username.orEmpty(), Label.LabelStyle(appearance.fonts.control, MenuDecoration.IVORY)).apply {
+            name = "account-profile-name"
+            setWrap(true)
+        }).left().padBottom(22f).row()
+        action("Играть онлайн", "account-play", navigation::play)
+        divider()
+        profileRow("История и статистика", "account-history", navigation::history)
+        profileRow("Активные сессии", "account-sessions", navigation::sessions)
+        profileRow("Друзья", "account-friends", navigation::friends)
+        divider()
+        profileRow("Получить новый ключ восстановления", "account-rotate", { showForm(Form.ROTATE) })
+        profileRow("Выйти из аккаунта", "account-logout", navigation::logout, danger = true)
+        status.width = width - 32f
+        val warning = Table().apply {
+            name = "account-storage-warning"
+            isVisible = false
+            background = appearance.decoration.panel()
+            pad(16f)
+            add(status).width(width - 32f).growX()
+        }
+        warningBox = warning
+        panel.add(warning).height(0f).row()
+        divider()
+        panel.add(control("Изменить сервер", "server-change", true, navigation::serverAddress).apply {
+            label.setAlignment(Align.left)
+        }).left().height(38f).row()
+        profileBack = control("В меню", "back", true, ::back).apply {
+            setBounds(1320f, 797f, 180f, 44f)
+            this@AccountScreen.stage.addActor(this)
+        }
+    }
+
+    private fun profileRow(text: String, id: String, run: () -> Unit, danger: Boolean = false) {
+        val actor = control("›  $text", id, true, run).apply {
+            style = appearance.navigationStyle(danger)
+            label.setAlignment(Align.left)
+            label.setWrap(true)
+            pad(10f, 16f, 10f, 12f)
+        }
+        panel.add(actor).minHeight(52f).growX().row()
     }
 
     private fun tabs(selected: Form) {
@@ -316,18 +375,18 @@ class AccountScreen(
         password.isDisabled = busy
         recoveryKey.isDisabled = busy
         remember.isDisabled = busy
-        status.setText(if (busy) "Подождите…" else listOfNotNull(notice.takeIf { it.isNotBlank() }, account.state.storageWarning).joinToString("\n"))
-    }
-
-    override fun drawBackground() {
-        batch.draw(assets.texture(MenuArt.BACKGROUND), 0f, 0f, 1600f, 900f)
-        // Подложка плавно исчезает до центра, чтобы доска не снижала контраст подписей.
-        for (i in 0 until 50) {
-            val t = (i + .5f) / 50f
-            appearance.decoration.fill(batch, MenuDecoration.INK, i * 16f, 0f, 16f, 900f,
-                .78f * (1f - t * t * t))
+        val message = if (busy) "Подождите…" else listOfNotNull(notice.takeIf { it.isNotBlank() }, account.state.storageWarning).joinToString("\n")
+        if (status.text.toString() != message) {
+            status.setText(message)
+            warningBox?.let { box ->
+                box.isVisible = message.isNotBlank()
+                panel.getCell(box).height(if (box.isVisible) box.prefHeight else 0f).padTop(if (box.isVisible) 16f else 0f)
+                panel.invalidateHierarchy()
+            }
         }
     }
+
+    override fun drawBackground() { appearance.drawBackground(batch) }
 
     override fun dispose() {
         disposed = true

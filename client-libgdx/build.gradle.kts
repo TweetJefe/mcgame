@@ -300,3 +300,14 @@ tasks.register<JavaExec>("authMenuUiSmoke") {
         kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
     workingDir(rootProject.projectDir)
 }
+
+// Настоящие экраны аккаунта/социальных функций с безопасным подменным транспортом.
+tasks.register<JavaExec>("accountSocialMenuUiSmoke") {
+    group = "verification"
+    description = "Профиль, друзья и история: состояния, действия, прокрутка и размеры окна"
+    dependsOn("jvmTestClasses")
+    mainClass.set("org.mobachess.AccountSocialMenuUiSmoke")
+    classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
+        kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+}
