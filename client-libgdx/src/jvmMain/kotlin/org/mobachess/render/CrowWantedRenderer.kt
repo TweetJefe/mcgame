@@ -29,9 +29,9 @@ class CrowWantedRenderer(private val assets: GameAssets) {
         val width = 24f * scale
         val height = 30f * scale
         val sway = MathUtils.sin(age / 2.8f * MathUtils.PI2)
-        // Плакат крепится к реальному левому краю модели ниже лица.
-        val x = model.x + 2f * scale
-        val y = model.y + model.height * .52f - height / 2f + .75f * sway * scale
+        // Зазор от верхнего левого края спрайта сохраняется даже при крайнем наклоне плаката.
+        val x = model.x - width - 3f * scale
+        val y = model.y + model.height - height * .6f + .75f * sway * scale
         val previous = batch.packedColor
         try {
             batch.setColor(1f, 1f, 1f, opacity)
