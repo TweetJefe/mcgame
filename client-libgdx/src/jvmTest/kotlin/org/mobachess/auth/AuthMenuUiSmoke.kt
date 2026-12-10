@@ -57,6 +57,20 @@ object AuthMenuUiSmoke {
                     assertTrue(password.isPasswordMode)
                     assertSame(username, screen.stage.keyboardFocus)
                     capture(screen, "login")
+                    click(screen, "account-playtest")
+                    assertEquals("Закрытый плейтест", screen.stage.root.findActor<Label>("account-heading").text.toString())
+                    val playtestKey = screen.stage.root.findActor<TextField>("account-playtest-key")
+                    assertTrue(playtestKey.isPasswordMode)
+                    assertSame(playtestKey, screen.stage.keyboardFocus)
+                    playtestKey.text = "invalid"
+                    click(screen, "account-submit")
+                    assertFalse(account.busy)
+                    assertTrue(screen.stage.root.findActor<Label>("account-status").text.contains("целиком"))
+                    playtestKey.text = "CG" + "A".repeat(32)
+                    capture(screen, "playtest")
+                    capture(screen, "playtest-compact", 1280, 720)
+                    click(screen, "account-password-login")
+                    assertEquals("", playtestKey.text)
                     click(screen, "account-tab-active")
                     assertTrue(screen.stage.root.findActor<TextButton>("account-tab-active").isChecked)
                     click(screen, "account-toggle")
@@ -93,6 +107,19 @@ object AuthMenuUiSmoke {
                     assertEquals("Создать аккаунт", registration.stage.root.findActor<Label>("account-heading").text.toString())
                     assertEquals("Выйти из игры", registration.stage.root.findActor<TextButton>("back").text.toString())
                 } finally { registration.dispose(); registrationAccount.close() }
+                val playtestAccount = AccountSession(PlatformAccountApi("https://localhost:8443"))
+                val playtest = AccountScreen(assets, nav, playtestAccount, requiredSignIn = true,
+                    playtestMode = true, telegramBotUrl = "https://t.me/cursedgrid_test?start=wave-2")
+                try {
+                    playtest.resize(1600, 900); playtest.show(); playtest.render(.1f)
+                    assertEquals("Закрытый плейтест", playtest.stage.root.findActor<Label>("account-heading").text.toString())
+                    assertNotNull(playtest.stage.root.findActor<TextField>("account-playtest-key"))
+                    assertNotNull(playtest.stage.root.findActor<TextButton>("account-open-bot"))
+                    assertNull(playtest.stage.root.findActor<Actor>("account-remember"))
+                    assertNull(playtest.stage.root.findActor<Actor>("account-password-login"))
+                    capture(playtest, "playtest-mode")
+                    capture(playtest, "playtest-mode-compact", 1280, 720)
+                } finally { playtest.dispose(); playtestAccount.close() }
             }
 
             private fun click(screen: AccountScreen, id: String) {
@@ -108,7 +135,7 @@ object AuthMenuUiSmoke {
                 try {
                     HdpiUtils.setMode(HdpiMode.Pixels)
                     buffer.begin(); screen.resize(width, height); screen.render(.05f)
-                    for (id in listOf("account-username", "account-password", "account-submit", "back")) {
+                    for (id in listOf("account-username", "account-password", "account-playtest-key", "account-playtest", "account-submit", "back")) {
                         val actor = screen.stage.root.findActor<Actor>(id) ?: continue
                         val p = actor.localToStageCoordinates(Vector2())
                         assertTrue("$name: $id clipped below screen", p.y >= 24f)
@@ -126,6 +153,6 @@ object AuthMenuUiSmoke {
             setPauseWhenLostFocus(false); setPauseWhenMinimized(false); disableAudio(true)
         })
         failure?.let { throw it }
-        println("AUTH_MENU_UI_OK: login, registration, recovery, validation, masking, navigation and four aspect ratios")
+        println("AUTH_MENU_UI_OK: login, registration, playtest, recovery, validation, masking, navigation and four aspect ratios")
     }
 }

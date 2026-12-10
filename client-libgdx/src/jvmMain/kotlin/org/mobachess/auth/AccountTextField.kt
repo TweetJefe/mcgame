@@ -7,12 +7,14 @@ import com.badlogic.gdx.utils.Clipboard
 internal enum class AccountInputRules(val limit: Int, val hint: String) {
     USERNAME(32, "Для имени используйте английские буквы A-Z, a-z, цифры и знак _. Переключите раскладку на EN."),
     PASSWORD(128, "Для пароля используйте английские буквы, цифры, пробелы и символы английской раскладки (ASCII). Переключите раскладку на EN."),
-    RECOVERY_KEY(43, "В ключе допустимы только английские буквы, цифры, знаки _ и -.");
+    RECOVERY_KEY(43, "В ключе допустимы только английские буквы, цифры, знаки _ и -."),
+    PLAYTEST(80, "Вставьте персональный ключ или код входа из Telegram-бота.");
 
     fun accepts(character: Char): Boolean = when (this) {
         USERNAME -> character in 'A'..'Z' || character in 'a'..'z' || character in '0'..'9' || character == '_'
         PASSWORD -> character in ' '..'~'
         RECOVERY_KEY -> USERNAME.accepts(character) || character == '-'
+        PLAYTEST -> USERNAME.accepts(character) || character == '-' || character == ' '
     }
 
     fun accepts(text: String): Boolean = text.all(::accepts)

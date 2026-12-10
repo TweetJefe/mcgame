@@ -36,6 +36,11 @@ tasks.register<JavaExec>("run") {
 }
 
 tasks.withType<JavaExec>().configureEach {
+    providers.gradleProperty("clientConfig").orNull?.let {
+        systemProperty("mobachess.clientConfig", rootProject.file(it).absolutePath)
+    }
+    providers.gradleProperty("playtest").orNull?.let { systemProperty("mobachess.playtest", it) }
+    providers.gradleProperty("telegramBotUrl").orNull?.let { systemProperty("mobachess.telegramBotUrl", it) }
     // GLFW на macOS должен работать на первом потоке процесса (AppKit).
     if (providers.systemProperty("os.name").get().startsWith("Mac", ignoreCase = true)) {
         jvmArgs("-XstartOnFirstThread")

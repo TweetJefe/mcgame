@@ -94,7 +94,8 @@ jobs:
         env:
           BUILD_TARGET: ${{ matrix.target }}
           APP_VERSION: ${{ needs.resolve.outputs.app_version }}
-        run: python scripts/package_client.py --target "$BUILD_TARGET" --app-version "$APP_VERSION" --java-home "$JAVA_HOME" --runtime-smoke
+          CLIENT_CONFIG_FILE: ${{ vars.CLIENT_CONFIG_FILE || 'config/client-playtest.properties' }}
+        run: python scripts/package_client.py --target "$BUILD_TARGET" --app-version "$APP_VERSION" --java-home "$JAVA_HOME" --client-config "$CLIENT_CONFIG_FILE" --runtime-smoke
       - name: Retain release archives
         uses: actions/upload-artifact@v7
         with:

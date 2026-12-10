@@ -7,12 +7,15 @@ import org.lwjgl.glfw.GLFW
 import java.nio.file.Files
 import java.nio.file.Path
 import javax.net.ssl.SSLContext
+import org.mobachess.settings.ClientLaunchConfig
 
 /** Проверка настоящего launcher и JNI без окна: стандартный CI может не предоставлять OpenGL. */
 object PackagedRuntimeSmoke {
     const val SUCCESS = "PACKAGED_RUNTIME_SMOKE_PASSED"
 
     fun run() {
+        val launchConfig = ClientLaunchConfig.load()
+        println("PACKAGED_RUNTIME: client mode = " + launchConfig.mode)
         check(Runtime.version().feature() == 21) { "Expected bundled Java 21" }
         check(Files.isRegularFile(Path.of(System.getProperty("java.home"), "lib", "modules")))
         GdxNativesLoader.load()

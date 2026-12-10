@@ -28,8 +28,10 @@ class AccountScreen(
     private val playAfterLogin: Boolean = false,
     private val initialRegistration: Boolean = false,
     private val requiredSignIn: Boolean = false,
+    private val playtestMode: Boolean = false,
+    private val telegramBotUrl: String? = null,
 ) : SimpleScreen(assets, navigation) {
-    private enum class Form { LOGIN, REGISTER, RECOVER, PROFILE, ROTATE, KEY }
+    private enum class Form { LOGIN, REGISTER, PLAYTEST, RECOVER, PROFILE, ROTATE, KEY }
     private var form = Form.LOGIN
     private var keySource = Form.REGISTER
     private val appearance = MenuAppearance(assets)
@@ -43,6 +45,7 @@ class AccountScreen(
     private lateinit var username: TextField
     private lateinit var password: TextField
     private lateinit var recoveryKey: TextField
+    private lateinit var playtestKey: TextField
     private lateinit var remember: CheckBox
     private val buttons = mutableListOf<TextButton>()
     private var requestBusy = false
@@ -57,10 +60,12 @@ class AccountScreen(
         username = field("account-username", "Имя игрока · EN", AccountInputRules.USERNAME)
         password = field("account-password", "Пароль · EN", AccountInputRules.PASSWORD, masked = true)
         recoveryKey = field("account-recovery-key", "Ключ восстановления", AccountInputRules.RECOVERY_KEY, masked = true)
+        playtestKey = field("account-playtest-key", "Ключ или код из Telegram", AccountInputRules.PLAYTEST, masked = true)
+        playtestKey.setTextFieldListener { _, character -> if (character == '\n' || character == '\r') submit() }
         password.setTextFieldListener { _, character -> if (character == '\n' || character == '\r') submit() }
         remember = CheckBox("  Запомнить вход", skin).apply {
             name = "account-remember"
-            isChecked = true
+            isChecked = !playtestMode
             imageCell.size(22f)
         }
         root.top().left().pad(84f, 92f, 48f, 0f)
@@ -68,6 +73,7 @@ class AccountScreen(
         val initial = when {
             account.pendingRecoveryKey != null -> Form.KEY
             account.identity != null -> Form.PROFILE
+            playtestMode -> Form.PLAYTEST
             initialRegistration -> Form.REGISTER
             else -> Form.LOGIN
         }
@@ -91,6 +97,7 @@ class AccountScreen(
         stage.keyboardFocus = null
         password.text = ""
         recoveryKey.text = ""
+        playtestKey.text = ""
         displayedKey.setText("")
         status.setText("")
         status.color = if (next == Form.PROFILE) MenuDecoration.IVORY else com.badlogic.gdx.graphics.Color.WHITE
@@ -122,6 +129,7 @@ class AccountScreen(
         val heading = when (next) {
             Form.LOGIN -> "Вход в аккаунт"
             Form.REGISTER -> "Создать аккаунт"
+            Form.PLAYTEST -> "Закрытый плейтест"
             Form.RECOVER -> "Восстановление пароля"
             Form.PROFILE -> account.identity?.username ?: "Аккаунт"
             Form.ROTATE -> "Новый ключ восстановления"
@@ -146,6 +154,18 @@ class AccountScreen(
                 }).right().height(38f)
                 panel.add(options).height(42f).padBottom(16f).row()
                 action(if (next == Form.LOGIN) "Войти" else "Создать аккаунт", "account-submit", ::submit)
+                action("Закрытый плейтест · вход по ключу", "account-playtest", { showForm(Form.PLAYTEST) }, true)
+            }
+            Form.PLAYTEST -> {
+                note("Ваше место в раннем CursedGrid. Получите персональный ключ у Telegram-бота и введите его здесь — регистрация не нужна.")
+                input(playtestKey, "Ключ или одноразовый код входа")
+                if (!playtestMode) panel.add(remember).height(42f).padBottom(16f).row()
+                action("Войти в плейтест", "account-submit", ::submit)
+                note("Для повторного входа откройте свой пропуск у Telegram-бота и получите одноразовый код. Ник и место останутся прежними.")
+                if (telegramBotUrl != null) action("Открыть приглашение в Telegram", "account-open-bot", {
+                    if (!Gdx.net.openURI(telegramBotUrl)) notice = "Не удалось открыть Telegram. Откройте бота вручную."
+                }, true)
+                if (!playtestMode) action("Войти по логину и паролю", "account-password-login", { showForm(Form.LOGIN) }, true)
             }
             Form.RECOVER -> {
                 note("Введите имя игрока, сохранённый ключ и новый пароль. После сброса потребуется снова войти на всех устройствах.")
@@ -202,7 +222,11 @@ class AccountScreen(
         profileRow("Активные сессии", "account-sessions", navigation::sessions)
         profileRow("Друзья", "account-friends", navigation::friends)
         divider()
-        profileRow("Получить новый ключ восстановления", "account-rotate", { showForm(Form.ROTATE) })
+        if (account.identity?.authMethod == "playtest") {
+            note("Участник закрытого плейтеста. Для входа на другом устройстве используйте /login <этап> у Telegram-бота. Профилю не нужен пароль.")
+        } else {
+            profileRow("Получить новый ключ восстановления", "account-rotate", { showForm(Form.ROTATE) })
+        }
         profileRow("Выйти из аккаунта", "account-logout", navigation::logout, danger = true)
         status.width = width - 32f
         val warning = Table().apply {
@@ -286,6 +310,7 @@ class AccountScreen(
         stage.keyboardFocus = when (form) {
             Form.LOGIN, Form.RECOVER, Form.REGISTER -> username
             Form.ROTATE -> password
+            Form.PLAYTEST -> playtestKey
             else -> null
         }
     }
@@ -293,6 +318,25 @@ class AccountScreen(
     private fun submit() {
         if (requestBusy || account.busy) return
         val source = form
+        if (source == Form.PLAYTEST) {
+            val code = playtestKey.text.trim().uppercase(java.util.Locale.ROOT).replace("-", "").replace(" ", "")
+            if (!Regex("(?:CG|CL)[A-Z2-7]{32}").matches(code)) {
+                notice = "Вставьте ключ или код целиком из сообщения Telegram-бота."
+                return
+            }
+            requestBusy = true
+            notice = ""
+            account.playtest(code, remember.isChecked).whenComplete { _, failure ->
+                Gdx.app.postRunnable {
+                    if (!disposed) {
+                        requestBusy = false
+                        if (failure != null) notice = account.error ?: "Не удалось войти. Повторите попытку."
+                        else { playtestKey.text = ""; afterSignIn() }
+                    }
+                }
+            }
+            return
+        }
         val name = username.text
         val secret = password.text
         if (source != Form.ROTATE && !USERNAME.matches(name)) {
@@ -368,6 +412,9 @@ class AccountScreen(
         when (form) {
             Form.KEY -> return
             Form.RECOVER -> showForm(Form.LOGIN)
+            Form.PLAYTEST -> if (playtestMode) {
+                if (requiredSignIn && account.identity == null) Gdx.app.exit() else navigation.menu()
+            } else showForm(Form.LOGIN)
             Form.ROTATE -> showForm(Form.PROFILE)
             else -> if (requiredSignIn && account.identity == null) Gdx.app.exit() else navigation.menu()
         }
@@ -379,6 +426,7 @@ class AccountScreen(
         username.isDisabled = busy
         password.isDisabled = busy
         recoveryKey.isDisabled = busy
+        playtestKey.isDisabled = busy
         remember.isDisabled = busy
         val message = if (busy) "Подождите…" else listOfNotNull(notice.takeIf { it.isNotBlank() }, account.state.storageWarning).joinToString("\n")
         if (status.text.toString() != message) {
@@ -397,6 +445,7 @@ class AccountScreen(
         disposed = true
         password.text = ""
         recoveryKey.text = ""
+        playtestKey.text = ""
         displayedKey.setText("")
         super.dispose()
         appearance.close()

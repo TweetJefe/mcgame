@@ -14,7 +14,8 @@ import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionException
 
-data class AccountIdentity(val playerId: String, val username: String, val sessionId: String)
+data class AccountIdentity(val playerId: String, val username: String, val sessionId: String,
+                           val authMethod: String = "password")
 data class AccountDeviceSession(
     val sessionId: String,
     val createdAt: Instant,
@@ -96,6 +97,10 @@ class PlatformAccountApi(val backendUrl: String, private val transport: Platform
     }
 
     fun login(username: String, password: String) = credentials("login", username, password).thenApply(::tokens)
+    fun playtest(code: String, attemptSecret: String): CompletableFuture<AccountTokens> =
+        json("POST", "v1/auth/playtest", body = encode(mapOf(
+            "code" to code, "attempt_secret" to attemptSecret, "device_name" to desktopDeviceName()
+        ))).thenApply(::tokens)
     fun register(username: String, password: String): CompletableFuture<RegisteredAccount> =
         credentials("register", username, password).thenApply { RegisteredAccount(tokens(it), recoveryKey(it)) }
 
@@ -190,7 +195,8 @@ class PlatformAccountApi(val backendUrl: String, private val transport: Platform
         GameAdmission(it.getString("ticket"), it.getString("expires_at"), server.toString(), it.getString("player_id"))
     }
 
-    private fun identity(value: JsonValue) = AccountIdentity(value.getString("player_id"), value.getString("username"), value.getString("session_id"))
+    private fun identity(value: JsonValue) = AccountIdentity(value.getString("player_id"), value.getString("username"),
+        value.getString("session_id"), value.getString("auth_method", "password"))
     private fun tokens(value: JsonValue): AccountTokens = AccountTokens(value.getString("access_token"), value.getString("refresh_token"),
         now().plusSeconds(value.getLong("expires_in")), value.getString("refresh_expires_at"), identity(value))
 
@@ -209,14 +215,13 @@ class PlatformAccountApi(val backendUrl: String, private val transport: Platform
                 throw PlatformFailure(response.status, socialError(response))
             }
             if (response.status !in 200..299) throw PlatformFailure(response.status, when (response.status) {
-                401 -> when (path) {
-                    "v1/auth/recover" -> "Проверьте имя игрока и ключ восстановления"
-                    else -> "Сессия истекла или данные входа неверны"
+                401, 403, 404, 409, 422 -> if (path == "v1/auth/playtest") playtestError(response) else when (response.status) {
+                    401 -> if (path == "v1/auth/recover") "Проверьте имя игрока и ключ восстановления" else "Сессия истекла или данные входа неверны"
+                    403 -> if (path == "v1/auth/recovery-key") "Проверьте текущий пароль" else "Доступ запрещён"
+                    404 -> if (path.startsWith("v1/auth/sessions/")) "Сессия не найдена. Обновите список." else "Ошибка платформы (404)"
+                    409 -> "Это имя пользователя уже занято"
+                    else -> "Проверьте имя и пароль: имя 3–32 латинских символа, цифры или _, пароль 12–128 символов"
                 }
-                403 -> if (path == "v1/auth/recovery-key") "Проверьте текущий пароль" else "Доступ запрещён"
-                404 -> if (path.startsWith("v1/auth/sessions/")) "Сессия не найдена. Обновите список." else "Ошибка платформы (404)"
-                409 -> "Это имя пользователя уже занято"
-                422 -> "Проверьте имя и пароль: имя 3–32 латинских символа, цифры или _, пароль 12–128 символов"
                 429 -> "Слишком много запросов. Повторите позже"
                 503 -> "Платформа временно недоступна"
                 else -> "Ошибка платформы (${response.status})"
@@ -228,6 +233,18 @@ class PlatformAccountApi(val backendUrl: String, private val transport: Platform
     override fun close() = transport.close()
 
     companion object {
+        private fun playtestError(response: PlatformResponse): String {
+            val detail = runCatching { JsonReader().parse(response.body).getString("detail", "") }.getOrNull()
+            return when (detail) {
+                "code_already_used" -> "Код уже использован. Получите код повторного входа командой /login у Telegram-бота."
+                "code_expired" -> "Код входа истёк. Получите новый командой /login у Telegram-бота."
+                "playtest_not_started" -> "Плейтест ещё не начался. Проверьте дату в Telegram-боте."
+                "playtest_ended" -> "Этот плейтест завершён. Следите за следующими этапами в Telegram."
+                else -> if (response.status == 404) "Плейтесты на этом сервере недоступны."
+                    else "Проверьте ключ плейтеста или одноразовый код входа."
+            }
+        }
+
         private fun socialError(response: PlatformResponse): String {
             val detail = runCatching { JsonReader().parse(response.body).getString("detail", "") }.getOrNull()
             return when (detail) {
