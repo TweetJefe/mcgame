@@ -274,3 +274,13 @@ tasks.register<JavaExec>("brandMenuUiSmoke") {
         kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
     workingDir(rootProject.projectDir)
 }
+
+tasks.register<JavaExec>("accountInputUiSmoke") {
+    group = "verification"
+    description = "ASCII-ввод, атомарная вставка и валидация форм аккаунта в настоящем GL"
+    dependsOn("jvmTestClasses")
+    mainClass.set("org.mobachess.auth.AccountInputUiSmoke")
+    classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
+        kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+}

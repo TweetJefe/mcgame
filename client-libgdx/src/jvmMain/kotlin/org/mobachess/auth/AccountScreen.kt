@@ -6,6 +6,8 @@ import org.mobachess.screen.ScreenNavigation
 
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.graphics.Color
+import com.badlogic.gdx.scenes.scene2d.Actor
+import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener
 import com.badlogic.gdx.scenes.scene2d.ui.CheckBox
 import com.badlogic.gdx.scenes.scene2d.ui.Table
 import com.badlogic.gdx.scenes.scene2d.ui.TextButton
@@ -28,7 +30,7 @@ class AccountScreen(
     private var form = Form.LOGIN
     private var keySource = Form.REGISTER
     private val panel = Table()
-    private val status = label("", true).apply { setWrap(true) }
+    private val status = label("", true).apply { name = "account-status"; setWrap(true) }
     private val displayedKey = label("").apply {
         name = "account-issued-key"
         setAlignment(Align.center)
@@ -51,9 +53,9 @@ class AccountScreen(
             checkboxOff = this@AccountScreen.background("586570")
             checkboxOn = this@AccountScreen.background("E5C88B")
         })
-        username = field("account-username", "Имя игрока", 32)
-        password = field("account-password", "Пароль", 256, masked = true)
-        recoveryKey = field("account-recovery-key", "Ключ восстановления", 43, masked = true)
+        username = field("account-username", "Имя игрока · EN", AccountInputRules.USERNAME)
+        password = field("account-password", "Пароль · EN", AccountInputRules.PASSWORD, masked = true)
+        recoveryKey = field("account-recovery-key", "Ключ восстановления", AccountInputRules.RECOVERY_KEY, masked = true)
         password.setTextFieldListener { _, character -> if (character == '\n' || character == '\r') submit() }
         remember = CheckBox("  Запомнить вход на этом устройстве", skin).apply {
             name = "account-remember"
@@ -73,14 +75,15 @@ class AccountScreen(
         showForm(initial, account.error.orEmpty())
     }
 
-    private fun field(id: String, hint: String, limit: Int, masked: Boolean = false) =
-        TextField("", skin).apply {
+    private fun field(id: String, hint: String, rules: AccountInputRules, masked: Boolean = false) =
+        AccountTextField(skin, rules) { notice = it }.apply {
             name = id
             messageText = hint
-            maxLength = limit
             isPasswordMode = masked
             if (masked) setPasswordCharacter('•')
-            setOnlyFontChars(false)
+            addListener(object : ChangeListener() {
+                override fun changed(event: ChangeEvent?, actor: Actor?) { notice = "" }
+            })
         }
 
     private fun showForm(next: Form, message: String = "") {
@@ -102,11 +105,14 @@ class AccountScreen(
             Form.KEY -> "Сохраните ключ восстановления"
         }
         panel.add(label(heading).apply { color = gold; setUiFontScale(1.25f) }).padBottom(10f).row()
+        if (next in listOf(Form.LOGIN, Form.REGISTER, Form.RECOVER, Form.ROTATE)) {
+            note("Раскладка EN: имя — A-Z, a-z, 0-9 и _; пароль — английские буквы, цифры, пробелы и символы ASCII.")
+        }
         when (next) {
             Form.LOGIN, Form.REGISTER -> {
-                if (next == Form.REGISTER) note("Для имени подойдут 3–32 латинские буквы, цифры и знак _. Длина пароля — от 12 до 128 символов.")
+                if (next == Form.REGISTER) note("Для имени подойдут 3-32 латинские буквы, цифры и знак _. Длина пароля — от 12 до 128 символов.")
                 panel.add(username).height(48f).row()
-                password.messageText = if (next == Form.REGISTER) "Придумайте пароль" else "Пароль"
+                password.messageText = if (next == Form.REGISTER) "Придумайте пароль · EN" else "Пароль · EN"
                 panel.add(password).height(48f).row()
                 panel.add(remember).height(38f).left().row()
                 action(if (next == Form.LOGIN) "Войти" else "Создать аккаунт", "account-submit", ::submit)
@@ -116,10 +122,10 @@ class AccountScreen(
                 } else action("Уже есть аккаунт", "account-toggle") { showForm(Form.LOGIN) }
             }
             Form.RECOVER -> {
-                note("Введите имя игрока, сохранённый ключ и новый пароль длиной от 12 символов. После сброса потребуется снова войти на всех устройствах.")
+                note("Введите имя игрока, сохранённый ключ и новый пароль длиной от 12 до 128 символов. После сброса потребуется снова войти на всех устройствах.")
                 panel.add(username).height(48f).row()
                 panel.add(recoveryKey).height(48f).row()
-                password.messageText = "Новый пароль"
+                password.messageText = "Новый пароль · EN"
                 panel.add(password).height(48f).row()
                 action("Сбросить пароль", "account-submit", ::submit)
             }
@@ -133,7 +139,7 @@ class AccountScreen(
             }
             Form.ROTATE -> {
                 note("Подтвердите пароль аккаунта. При выдаче нового ключа прежний сразу перестанет действовать.")
-                password.messageText = "Текущий пароль"
+                password.messageText = "Текущий пароль · EN"
                 panel.add(password).height(48f).row()
                 action("Выдать новый ключ", "account-submit", ::submit)
             }
@@ -179,13 +185,17 @@ class AccountScreen(
     private fun submit() {
         if (requestBusy || account.busy) return
         val source = form
-        val name = username.text.trim()
+        val name = username.text
         val secret = password.text
         if (source != Form.ROTATE && !USERNAME.matches(name)) {
-            notice = "Введите имя игрока: 3–32 латинские буквы, цифры или знак _."
+            notice = "Введите имя игрока: 3-32 латинские буквы, цифры или знак _."
             return
         }
-        if (secret.isEmpty() || (source in listOf(Form.REGISTER, Form.RECOVER) && secret.codePointCount(0, secret.length) !in 12..128)) {
+        if (!AccountInputRules.PASSWORD.accepts(secret)) {
+            notice = AccountInputRules.PASSWORD.hint
+            return
+        }
+        if (secret.length !in 12..128) {
             notice = if (secret.isEmpty()) "Введите пароль." else "Длина пароля — от 12 до 128 символов."
             return
         }
