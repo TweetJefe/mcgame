@@ -15,6 +15,9 @@ import org.mobachess.match.state.OnlineSide
 import org.mobachess.match.state.OnlineSquare
 import org.mobachess.match.state.SandboxCatalogEntry
 import org.mobachess.session.online.OnlineGameSession
+import org.mobachess.screen.menu.ControlCard
+import org.mobachess.screen.menu.bindCommand
+import org.mobachess.screen.menu.bindSelection
 
 /** Модальное меню инструментов. Расстановка и сброс исполняются только сервером. */
 class OnlineSandboxPanel(private val session: OnlineGameSession, private val assets: GameAssets, private val skin: Skin) : Table() {
@@ -25,6 +28,10 @@ class OnlineSandboxPanel(private val session: OnlineGameSession, private val ass
     private var group="FIGURES"
     private var catalog: List<SandboxCatalogEntry> = emptyList()
     private var tool: SandboxCatalogEntry? = null
+    private val colorButtons=mutableMapOf<OnlineSide,TextButton>()
+    private val groupButtons=mutableMapOf<String,TextButton>()
+    private val commands=mutableListOf<TextButton>()
+    private val mutationCommands=setOf("sandbox-next","sandbox-resources","sandbox-clear")
     val placementHint: String? get() = tool?.let { "Поставить: ${it.title} • ${if(side==OnlineSide.WHITE) "белые" else "чёрные"} • ПКМ — отмена" }
 
     init {
@@ -44,15 +51,16 @@ class OnlineSandboxPanel(private val session: OnlineGameSession, private val ass
         panel.add(actions).colspan(2).padBottom(8f).row()
         val colors=Table()
         OnlineSide.entries.forEach { color ->
-            colors.add(button(if(color==OnlineSide.WHITE) "Белые" else "Чёрные","sandbox-color-${color.name}") {
+            colors.add(selectionButton(if(color==OnlineSide.WHITE) "Белые" else "Чёрные","sandbox-color-${color.name}") {
                 side=color; session.clearSelection(); rebuild()
-            }).width(140f).height(34f).pad(3f)
+            }.also { colorButtons[color]=it }).width(140f).height(34f).pad(3f)
         }
         colors.add(button("Выбор / ход","sandbox-play") { cancelPlacement(); isVisible=false }).width(180f).height(34f).pad(3f)
         panel.add(colors).colspan(2).padBottom(8f).row()
         val tabs=Table()
         listOf("FIGURES" to "Фигуры","PAWN" to "Пешки","KNIGHT" to "Кони","BISHOP" to "Слоны","ROOK" to "Ладьи","SPECIAL" to "Особые").forEach { (id,title) ->
-            tabs.add(button(title,"sandbox-group-$id") { group=id; rebuild() }).width(90f).height(32f).pad(3f)
+            tabs.add(selectionButton(title,"sandbox-group-$id") { group=id; rebuild() }
+                .also { groupButtons[id]=it }).width(90f).height(32f).pad(3f)
         }
         panel.add(tabs).colspan(2).padBottom(8f).row()
         panel.add(ScrollPane(choices,ScrollPane.ScrollPaneStyle()).apply {
@@ -60,13 +68,25 @@ class OnlineSandboxPanel(private val session: OnlineGameSession, private val ass
         }).colspan(2).width(600f).height(400f).row()
         panel.add(hint).colspan(2).width(600f).minHeight(50f).padTop(8f)
         add(panel)
+        syncSelection()
     }
     private fun button(title: String,id: String,action: () -> Unit)=TextButton(title,skin).apply {
-        name=id; label.setUiFontScale(.75f); setProgrammaticChangeEvents(false)
-        addListener(object:ChangeListener() { override fun changed(event: ChangeEvent?,actor: Actor?) { if(session.connected) action() } })
+        name=id; label.setUiFontScale(.75f)
+        commands+=this
+    }.bindCommand { if(session.connected) action() }
+    private fun selectionButton(title: String,id: String,action: () -> Unit)=TextButton(title,skin).apply {
+        name=id; label.setUiFontScale(.75f)
+    }.bindSelection { if(session.connected) action(); syncSelection() }
+    private fun syncSelection() {
+        colorButtons.forEach { (color,button) -> button.isChecked=side==color; button.isDisabled=!session.connected }
+        groupButtons.forEach { (id,button) -> button.isChecked=group==id; button.isDisabled=!session.connected }
+        commands.forEach {
+            it.isChecked=false
+            it.isDisabled=!session.connected || (session.sandboxEditorPending && it.name in mutationCommands)
+        }
     }
-    fun open() { session.clearSelection(); refresh(); isVisible=true; toFront() }
-    fun cancelPlacement() { tool=null; hint.setText("Выберите фигуру, затем свободную клетку на доске.") }
+    fun open() { session.clearSelection(); refresh(); rebuild(); isVisible=true; toFront() }
+    fun cancelPlacement() { tool=null; hint.setText("Выберите фигуру, затем свободную клетку на доске."); rebuild() }
     fun place(square: OnlineSquare): Boolean {
         val entry=tool ?: return false
         session.sandboxPlace(entry,side,square)
@@ -74,26 +94,31 @@ class OnlineSandboxPanel(private val session: OnlineGameSession, private val ass
     }
     fun refresh() {
         val entries=session.sandboxState?.catalog.orEmpty()
-        if(entries!=catalog) { catalog=entries; rebuild() }
+        if(entries!=catalog) { catalog=entries; tool=tool?.takeIf { it in catalog }; rebuild() }
+        syncSelection()
+        choices.children.filterIsInstance<Button>().forEach { it.isDisabled=!session.connected }
         val current=session.state
-        status.setText(if(current==null) session.status else "Ход ${current.turnNumber}: ${if(current.activeSide==OnlineSide.WHITE) "белые" else "чёрные"}. Ульты готовы, КД и лимит кастов отключены.")
+        val turn=if(current==null) session.status else "Ход ${current.turnNumber}: ${if(current.activeSide==OnlineSide.WHITE) "белые" else "чёрные"}. Ульты готовы, КД и лимит кастов отключены."
+        status.setText(listOfNotNull(turn,session.sandboxEditorStatus).joinToString("\n"))
     }
     private fun rebuild() {
+        syncSelection()
         choices.clearChildren()
         catalog.filter { if(group=="FIGURES") it.heroId==null else it.heroId!=null && if(group=="SPECIAL") it.body !in setOf("PAWN","KNIGHT","BISHOP","ROOK") else it.body==group }.forEachIndexed { index,entry ->
-            val card=Button(skin.get(TextButton.TextButtonStyle::class.java)).apply {
+            val card=ControlCard(skin).apply {
                 name=entry.heroId?.let { "sandbox-hero-$it" } ?: "sandbox-piece-${entry.body}"
-                pad(6f); setProgrammaticChangeEvents(false)
+                pad(6f); setProgrammaticChangeEvents(false); isChecked=entry==tool; isDisabled=!session.connected
             }
             val hero=HeroType.entries.firstOrNull { it.name==entry.heroId }
             val color=if(side==OnlineSide.WHITE) FigureColor.WHITE else FigureColor.BLACK
             val region=hero?.let(assets::heroSprite) ?: assets.regularSprite(entry.body.lowercase(),color)
             if(region!=null) card.add(Image(region).apply { setScaling(Scaling.fit); touchable=Touchable.disabled }).size(54f)
             val title=if(entry.heroId==null) mapOf("PAWN" to "Пешка","KNIGHT" to "Конь","BISHOP" to "Слон","ROOK" to "Ладья","QUEEN" to "Ферзь","KING" to "Король")[entry.body] ?: entry.title else entry.title
-            card.add(Label(title,skin).apply { setUiFontScale(.78f); setWrap(true) }).width(210f).left().padLeft(8f)
+            card.add(card.caption(Label(title,skin).apply { setUiFontScale(.78f); setWrap(true) })).width(210f).left().padLeft(8f)
             card.addListener(object:ChangeListener() { override fun changed(event: ChangeEvent?,actor: Actor?) {
-                if(!session.connected) return
+                if(card.isDisabled || !session.connected) return
                 tool=entry; session.clearSelection(); hint.setText("$title: выберите свободную клетку. ПКМ отменяет инструмент."); isVisible=false
+                rebuild()
             } })
             choices.add(card).width(290f).height(70f).pad(4f)
             if(index%2==1) choices.row()

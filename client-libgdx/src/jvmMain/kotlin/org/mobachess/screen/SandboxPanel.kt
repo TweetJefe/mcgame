@@ -15,6 +15,9 @@ import org.mobachess.assets.setUiFontScale
 import org.mobachess.assets.GameAssets
 import org.mobachess.presentation.*
 import org.mobachess.session.SandboxSession
+import org.mobachess.screen.menu.ControlCard
+import org.mobachess.screen.menu.bindCommand
+import org.mobachess.screen.menu.bindSelection
 
 /** Панель редактора компонуется с тем же игровым экраном и HUD. */
 class SandboxPanel(private val session: SandboxSession, private val assets: GameAssets, private val skin: Skin,
@@ -25,7 +28,8 @@ class SandboxPanel(private val session: SandboxSession, private val assets: Game
     private val abilities = Table()
     private val status = Label("",skin).apply { setUiFontScale(.68f); setWrap(true) }
     private val info = Label("Выберите фигуру справа и нажмите на пустую клетку.",skin).apply { setUiFontScale(.65f); setWrap(true) }
-    private val mode = TextButton("Выбор / ход",skin)
+    private val colorButtons = mutableMapOf<FigureColor, TextButton>()
+    private val groupButtons = mutableMapOf<SandboxGroup, TextButton>()
     private var color = FigureColor.WHITE
     private var group = SandboxGroup.FIGURES
     private var tool: SandboxPiece? = null
@@ -46,21 +50,17 @@ class SandboxPanel(private val session: SandboxSession, private val assets: Game
         add(button("Главное меню","sandbox-menu",onMenu)).width(250f).height(32f).padBottom(10f).row()
         val colors=Table()
         listOf(FigureColor.WHITE,FigureColor.BLACK).forEach { side ->
-            colors.add(button(if(side==FigureColor.WHITE) "Белые" else "Чёрные","sandbox-color-${side.name}") {
+            colors.add(selectionButton(if(side==FigureColor.WHITE) "Белые" else "Чёрные","sandbox-color-${side.name}") {
                 color=side; resetSelection(); rebuildPalette()
-            }).width(122f).height(30f).pad(2f)
+            }.also { colorButtons[side]=it }).width(122f).height(30f).pad(2f)
         }
         add(colors).padBottom(5f).row()
-        mode.name="sandbox-play"
-        mode.label.setUiFontScale(.72f)
-        mode.setProgrammaticChangeEvents(false)
-        mode.addListener(object:ChangeListener() {
-            override fun changed(event:ChangeEvent?,actor:Actor?) { cancelPlacement(); resetSelection() }
-        })
-        add(mode).width(250f).height(30f).padBottom(7f).row()
+        add(button("Выбор / ход","sandbox-play") { cancelPlacement(); resetSelection() })
+            .width(250f).height(30f).padBottom(7f).row()
         val tabs=Table()
         SandboxGroup.entries.forEachIndexed { index,value ->
-            tabs.add(button(value.title,"sandbox-group-${value.name}") { group=value; rebuildPalette() })
+            tabs.add(selectionButton(value.title,"sandbox-group-${value.name}") { group=value; rebuildPalette() }
+                .also { groupButtons[value]=it })
                 .width(80f).height(28f).pad(2f)
             if(index%3==2) tabs.row()
         }
@@ -73,22 +73,29 @@ class SandboxPanel(private val session: SandboxSession, private val assets: Game
     }
 
     private fun button(text:String,name:String,action:()->Unit):TextButton = TextButton(text,skin).apply {
-        this.name=name; label.setUiFontScale(.68f); setProgrammaticChangeEvents(false)
-        addListener(object:ChangeListener() { override fun changed(event:ChangeEvent?,actor:Actor?) { action() } })
+        this.name=name; label.setUiFontScale(.68f)
+    }.bindCommand(action)
+    private fun selectionButton(text:String,name:String,action:()->Unit):TextButton = TextButton(text,skin).apply {
+        this.name=name; label.setUiFontScale(.68f)
+    }.bindSelection { action(); syncSelection() }
+    private fun syncSelection() {
+        colorButtons.forEach { (side,button) -> button.isChecked=color==side }
+        groupButtons.forEach { (value,button) -> button.isChecked=group==value }
     }
     private fun rebuildPalette() {
+        syncSelection()
         choices.clearChildren(); choices.top()
         palette.pieces(group).forEach { piece ->
-            val card=Button(skin.get(TextButton.TextButtonStyle::class.java)).apply {
+            val card=ControlCard(skin).apply {
                 name=if(piece.hero==HeroType.NONE) "sandbox-piece-${piece.body.simpleName}" else "sandbox-hero-${piece.hero.name}"
                 pad(3f); setProgrammaticChangeEvents(false); isChecked=piece==tool
             }
             val region=if(piece.hero==HeroType.NONE) assets.regularSprite(piece.body.simpleName.lowercase(),color) else assets.heroSprite(piece.hero)
             if(region!=null) card.add(Image(TextureRegionDrawable(region)).apply { setScaling(Scaling.fit) }).size(37f)
-            card.add(Label(piece.title,skin).apply { setUiFontScale(.63f); setWrap(true) }).width(183f).left().padLeft(6f)
+            card.add(card.caption(Label(piece.title,skin).apply { setUiFontScale(.63f); setWrap(true) })).width(183f).left().padLeft(6f)
             card.addListener(object:ChangeListener() {
                 override fun changed(event:ChangeEvent?,actor:Actor?) {
-                    tool=piece; resetSelection(); info.setText("${piece.title}: выберите пустую клетку."); rebuildPalette()
+                    if(!card.isDisabled) { tool=piece; resetSelection(); info.setText("${piece.title}: выберите пустую клетку."); rebuildPalette() }
                 }
             })
             choices.add(card).width(242f).height(46f).padBottom(4f).row()
@@ -107,7 +114,7 @@ class SandboxPanel(private val session: SandboxSession, private val assets: Game
         val state=session.snapshot()
         status.setText("Ход ${state.turn().number()}: ${if(state.active()==FigureColor.WHITE) "белые" else "чёрные"}\nКД и цена ульт: 0 • без лимита кастов\nОбычный ход: ${if(state.turn().moveUsed()) "сделан" else "доступен"}")
         if(tool==null) info.setText(controller.message)
-        mode.isChecked=tool==null
+        syncSelection()
         val key="${state.version()}:${controller.selected}:${controller.promotion}:${controller.spell}"
         if(signature==key) return
         signature=key; abilities.clearChildren()

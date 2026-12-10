@@ -9,16 +9,16 @@ import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.graphics.GL20
 import com.badlogic.gdx.graphics.g2d.SpriteBatch
 import com.badlogic.gdx.graphics.g2d.TextureRegion
-import com.badlogic.gdx.scenes.scene2d.Actor
 import com.badlogic.gdx.scenes.scene2d.Stage
 import com.badlogic.gdx.scenes.scene2d.ui.*
-import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener
 import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable
 import com.badlogic.gdx.utils.viewport.FitViewport
 import org.mobachess.assets.setUiFontScale
 import org.mobachess.assets.GameAssets
 import org.mobachess.session.GameSession
 import org.mobachess.screen.menu.ControlAppearance
+import org.mobachess.screen.menu.bindCommand
+import org.mobachess.screen.menu.bindSelection
 import org.mobachess.screen.menu.MenuDecoration
 import org.mobachess.screen.menu.installControlKeyboard
 
@@ -80,12 +80,13 @@ abstract class SimpleScreen(protected val assets: GameAssets, protected val navi
     protected fun label(text: String, small: Boolean = false): Label = Label(text, skin, if (small) "small" else "default")
     protected fun button(text: String, name: String = text, action: () -> Unit): TextButton = TextButton(text, skin).apply {
         this.name = name
-        setProgrammaticChangeEvents(false)
         label.setUiFontScale(.84f)
-        addListener(object : ChangeListener() {
-            override fun changed(event: ChangeEvent?, actor: Actor?) { if (!isDisabled) action() }
-        })
-    }
+    }.bindCommand(action)
+
+    protected fun selectionButton(text: String, name: String, action: () -> Unit): TextButton = TextButton(text, skin).apply {
+        this.name = name
+        label.setUiFontScale(.84f)
+    }.bindSelection(action)
 
     protected open fun update(delta: Float) {}
     protected open fun back() { navigation.menu() }
