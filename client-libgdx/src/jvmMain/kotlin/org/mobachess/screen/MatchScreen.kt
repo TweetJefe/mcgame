@@ -18,7 +18,6 @@ import com.badlogic.gdx.scenes.scene2d.ui.Skin
 import com.badlogic.gdx.scenes.scene2d.ui.Table
 import com.badlogic.gdx.scenes.scene2d.ui.TextButton
 import com.badlogic.gdx.scenes.scene2d.ui.Window
-import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener
 import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable
 import com.badlogic.gdx.scenes.scene2d.Actor
 import com.badlogic.gdx.utils.Align
@@ -40,6 +39,7 @@ import org.mobachess.session.LocalGameSession
 import org.mobachess.session.GameSession
 import org.mobachess.session.SandboxSession
 import org.mobachess.screen.menu.ControlAppearance
+import org.mobachess.screen.menu.bindCommand
 import org.mobachess.screen.menu.installControlKeyboard
 
 /** Экран управляет жизненным циклом графики, не содержит игровых правил. */
@@ -128,8 +128,7 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
 
     private fun button(text: String, action: () -> Unit): TextButton = TextButton(text,skin).apply {
         label.setUiFontScale(.78f)
-        addListener(object:ChangeListener() { override fun changed(event: ChangeEvent?, actor: Actor?) { drag.cancel(); action() } })
-    }
+    }.bindCommand { drag.cancel(); action() }
 
     private fun openPauseMenu() {
         drag.cancel()

@@ -3,7 +3,6 @@ package org.mobachess.screen
 import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.graphics.g2d.TextureRegion
 import com.badlogic.gdx.math.Rectangle
-import com.badlogic.gdx.scenes.scene2d.Actor
 import com.badlogic.gdx.scenes.scene2d.Group
 import com.badlogic.gdx.scenes.scene2d.Touchable
 import com.badlogic.gdx.scenes.scene2d.actions.Actions
@@ -12,7 +11,6 @@ import com.badlogic.gdx.scenes.scene2d.ui.Label
 import com.badlogic.gdx.scenes.scene2d.ui.ScrollPane
 import com.badlogic.gdx.scenes.scene2d.ui.Table
 import com.badlogic.gdx.scenes.scene2d.ui.TextButton
-import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener
 import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable
 import game.draft.DraftRole
 import game.heroes.HeroType
@@ -21,6 +19,7 @@ import org.mobachess.assets.MenuFonts
 import org.mobachess.presentation.HeroCatalog
 import org.mobachess.presentation.HeroGuide
 import org.mobachess.screen.menu.MenuDecoration
+import org.mobachess.screen.menu.bindCommand
 
 class HeroesScreen(assets: GameAssets, navigation: ScreenNavigation, private val catalog: HeroCatalog) : SimpleScreen(assets, navigation) {
     private val fonts = MenuFonts()
@@ -172,11 +171,7 @@ class HeroesScreen(assets: GameAssets, navigation: ScreenNavigation, private val
     private fun control(value: String, id: String, action: () -> Unit) = TextButton(value,
         controlAppearance.textButtonStyle(fonts.control)).apply {
         name = id
-        setProgrammaticChangeEvents(false)
-        addListener(object : ChangeListener() {
-            override fun changed(event: ChangeEvent?, actor: Actor?) { if (!isDisabled) action() }
-        })
-    }
+    }.bindCommand(action)
 
     override fun drawBackground() {
         decoration.fill(batch, Color.valueOf("EDE1CE"), 0f, 0f, viewport.worldWidth, 900f)

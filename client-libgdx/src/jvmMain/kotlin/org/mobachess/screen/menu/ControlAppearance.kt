@@ -32,11 +32,11 @@ class ControlAppearance(private val pixel: Texture) {
             val primary = emphasis != Emphasis.SECONDARY
             val base = if (primary) MenuDecoration.BURGUNDY else cream
             val hover = if (primary) Color.valueOf("713D44") else creamHover
-            val pressed = if (primary) Color.valueOf("3E202B") else creamPressed
+            val pressed = if (primary) Color.valueOf("3E202B") else MenuDecoration.BURGUNDY
             val edge = if (primary) MenuDecoration.CORAL else line
             fontColor = if (primary) MenuDecoration.IVORY else text
             overFontColor = fontColor
-            downFontColor = fontColor
+            downFontColor = if (primary) fontColor else MenuDecoration.IVORY
             focusedFontColor = fontColor
             checkedFontColor = MenuDecoration.IVORY
             checkedOverFontColor = MenuDecoration.IVORY

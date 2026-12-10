@@ -10,6 +10,7 @@ import game.heroes.HeroType
 import org.mobachess.assets.setUiFontScale
 import org.mobachess.assets.GameAssets
 import org.mobachess.presentation.HeroCatalog
+import org.mobachess.screen.menu.ControlCard
 
 data class HeroCardState(val enabled: Boolean = true, val selected: Boolean = false, val caption: String = "")
 
@@ -24,10 +25,11 @@ class HeroGrid(assets: GameAssets, catalog: HeroCatalog, skin: Skin,
                 .colspan(2).left().padBottom(18f).row()
             catalog.heroes(role).forEachIndexed { index, hero ->
                 val view = state(hero)
-                val card = Button(skin, "card").apply {
+                val card = ControlCard(skin).apply {
                     name = "hero-${hero.name}"
                     isDisabled = !view.enabled
                     isChecked = view.selected
+                    setProgrammaticChangeEvents(false)
                     pad(6f)
                 }
                 val region = assets.heroSprite(hero)
@@ -35,12 +37,11 @@ class HeroGrid(assets: GameAssets, catalog: HeroCatalog, skin: Skin,
                     setScaling(Scaling.fit)
                     if (!view.enabled) color.a = .28f
                 }).width(128f).height(84f).row()
-                else card.add(Label("?", skin)).height(84f).row()
-                card.add(Label(catalog.name(hero), skin, "small").apply {
+                else card.add(card.caption(Label("?", skin))).height(84f).row()
+                card.add(card.caption(Label(catalog.name(hero), skin, "small").apply {
                     setUiFontScale(.94f)
-                    if (!view.enabled) color = Color.valueOf("737C83")
-                }).padTop(4f).row()
-                card.add(Label(view.caption.ifBlank { " " }, skin, "small").apply { setUiFontScale(.78f) })
+                })).padTop(4f).row()
+                card.add(card.caption(Label(view.caption.ifBlank { " " }, skin, "small").apply { setUiFontScale(.78f) }))
                     .padTop(3f).row()
                 card.addListener(object : ChangeListener() {
                     override fun changed(event: ChangeEvent?, actor: Actor?) { if (!card.isDisabled) choose(hero) }

@@ -6,7 +6,6 @@ import com.badlogic.gdx.graphics.glutils.ShaderProgram
 import com.badlogic.gdx.scenes.scene2d.Actor
 import com.badlogic.gdx.scenes.scene2d.Group
 import com.badlogic.gdx.scenes.scene2d.ui.*
-import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener
 import com.badlogic.gdx.scenes.scene2d.utils.ClickListener
 import com.badlogic.gdx.scenes.scene2d.InputEvent
 import com.badlogic.gdx.utils.Disposable
@@ -14,6 +13,7 @@ import com.badlogic.gdx.utils.Align
 import game.heroes.HeroType
 import org.mobachess.assets.setUiFontScale
 import org.mobachess.assets.GameAssets
+import org.mobachess.screen.menu.bindCommand
 
 data class DraftArtHero(val id: String, val title: String, val role: String,
                         val available: Boolean, val banned: Boolean, val picked: Boolean)
@@ -74,10 +74,7 @@ class DraftArtView(private val assets: GameAssets, private val skin: Skin,
         showHelp?.let { help ->
             val info = TextButton("О герое (ПКМ)", skin).apply {
                 name = "draft-hero-help"; label.setUiFontScale(.72f)
-                addListener(object : ChangeListener() {
-                    override fun changed(event: ChangeEvent?, actor: Actor?) { helpHeroId?.let(help) }
-                })
-            }
+            }.bindCommand { helpHeroId?.let(help) }
             place(info, 1085f, 842f, 215f, 40f)
         }
         place(title, 205f, 55f, 320f, 35f)
@@ -88,22 +85,15 @@ class DraftArtView(private val assets: GameAssets, private val skin: Skin,
         reconnect?.let { action ->
             val retry = TextButton("Переподключиться", skin).apply {
                 name = "online-reconnect"; label.setUiFontScale(.72f)
-                addListener(object : ChangeListener() {
-                    override fun changed(event: ChangeEvent?, actor: Actor?) { action() }
-                })
-            }
+            }.bindCommand(action)
             place(retry, 825f, 842f, 225f, 40f)
         }
 
         confirmButton.name = confirmName
-        confirmButton.setProgrammaticChangeEvents(false)
-        confirmButton.addListener(object : ChangeListener() {
-            override fun changed(event: ChangeEvent?, actor: Actor?) { if (!confirmButton.isDisabled) confirm() }
-        })
-        val menu = TextButton(backLabel, skin).apply { name = "draft-exit"; if (backLabel != "Меню") label.setUiFontScale(.72f) }
-        menu.addListener(object : ChangeListener() {
-            override fun changed(event: ChangeEvent?, actor: Actor?) { back() }
-        })
+        confirmButton.bindCommand(confirm)
+        val menu = TextButton(backLabel, skin).apply {
+            name = "draft-exit"; if (backLabel != "Меню") label.setUiFontScale(.72f)
+        }.bindCommand(back)
         if (backLabel == "Меню") place(menu, 85f, 64f, 105f, 40f)
         else place(menu, 85f, 115f, 205f, 40f)
     }

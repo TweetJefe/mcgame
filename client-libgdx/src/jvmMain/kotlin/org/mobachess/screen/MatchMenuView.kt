@@ -8,10 +8,11 @@ import com.badlogic.gdx.scenes.scene2d.ui.Table
 import com.badlogic.gdx.scenes.scene2d.ui.TextButton
 import com.badlogic.gdx.scenes.scene2d.ui.Window
 import com.badlogic.gdx.scenes.scene2d.utils.BaseDrawable
-import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener
 import org.mobachess.assets.GameAssets
 import org.mobachess.assets.setUiFontScale
 import org.mobachess.screen.menu.ControlAppearance
+import org.mobachess.screen.menu.bindCommand
+import org.mobachess.screen.menu.bindSelection
 
 /** Модальная поверхность поверх живого матча. Ресурсы принадлежат экрану и GameAssets. */
 class MatchMenuView(
@@ -76,16 +77,18 @@ class MatchMenuView(
     private fun text(value: String, scale: Float, color: Color = ink) =
         Label(value, Label.LabelStyle(assets.font, color)).apply { setUiFontScale(scale) }
 
-    private fun button(title: String, suffix: String,
-                       emphasis: ControlAppearance.Emphasis = ControlAppearance.Emphasis.SECONDARY,
-                       action: () -> Unit) = TextButton(title, appearance.textButtonStyle(assets.font, emphasis)).apply {
+    private fun control(title: String, suffix: String, emphasis: ControlAppearance.Emphasis) =
+        TextButton(title, appearance.textButtonStyle(assets.font, emphasis)).apply {
         name = "$namePrefix-$suffix"
         label.setUiFontScale(.79f)
-        setProgrammaticChangeEvents(false)
-        addListener(object : ChangeListener() {
-            override fun changed(event: ChangeEvent?, actor: Actor?) { if (!isDisabled) action() }
-        })
     }
+
+    private fun button(title: String, suffix: String,
+                       emphasis: ControlAppearance.Emphasis = ControlAppearance.Emphasis.SECONDARY,
+                       action: () -> Unit) = control(title, suffix, emphasis).bindCommand(action)
+
+    private fun selectionButton(title: String, suffix: String, action: () -> Unit) =
+        control(title, suffix, ControlAppearance.Emphasis.SECONDARY).bindSelection(action)
 
     private fun rebuild() {
         card.clearChildren()
@@ -112,7 +115,7 @@ class MatchMenuView(
                 card.add(text("ПРЕВРАЩЕНИЕ ПЕШКИ", .54f, muted)).left().padTop(14f).padBottom(9f).row()
                 val choices = Table()
                 listOf("QUEEN" to "Ферзь", "ROOK" to "Ладья", "BISHOP" to "Слон", "KNIGHT" to "Конь").forEach { (id, title) ->
-                    choices.add(button(title, "promotion-${id.lowercase()}") {
+                    choices.add(selectionButton(title, "promotion-${id.lowercase()}") {
                         promotionBody = id; action(id); rebuild(); focusDefault("$namePrefix-promotion-${id.lowercase()}")
                     }.apply { isChecked = promotionBody == id; label.setUiFontScale(.68f) })
                         .growX().uniformX().height(42f).padRight(if (id == "KNIGHT") 0f else 6f)

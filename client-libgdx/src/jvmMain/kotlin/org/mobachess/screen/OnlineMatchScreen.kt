@@ -318,7 +318,7 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         if (nextKey != panelKey) {
             panelKey = nextKey; abilityPanel.clearChildren()
             if (selected?.side == state?.viewerSide && state?.items?.sights?.any { it.owner != state.viewerSide } == true) {
-                val strike = button("Срубить Pirate's Sight", "online-destroy-sight") { session.selectSightAttack() }
+                val strike = selectionButton("Срубить Pirate's Sight", "online-destroy-sight") { session.selectSightAttack() }
                 strike.isDisabled = !session.canSelectSightAttack()
                 strike.isChecked = session.destroyingSight
                 abilityPanel.add(strike).width(270f).height(42f).pad(3f).row()
