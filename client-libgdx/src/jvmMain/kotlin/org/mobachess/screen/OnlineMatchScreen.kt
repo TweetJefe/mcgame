@@ -679,7 +679,7 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         navigation.menu()
     }
     override fun drawBackground() {
-        batch.draw(assets.texture(assets.backgroundPath), 0f, 0f, 1600f, 900f)
+        batch.draw(assets.texture(assets.matchBackgroundPath), 0f, 0f, 1600f, 900f)
         batch.draw(assets.texture(assets.boardPath), geometry.x, geometry.y, geometry.width, geometry.height)
         coordinates.draw(batch, geometry)
         session.targets.filter(session.sightPulses::canTargetSquare).forEach { square ->
