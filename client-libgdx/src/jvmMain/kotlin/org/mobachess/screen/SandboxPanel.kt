@@ -83,7 +83,7 @@ class SandboxPanel(private val session: SandboxSession, private val assets: Game
                 name=if(piece.hero==HeroType.NONE) "sandbox-piece-${piece.body.simpleName}" else "sandbox-hero-${piece.hero.name}"
                 pad(3f); setProgrammaticChangeEvents(false); isChecked=piece==tool
             }
-            val region=if(piece.hero==HeroType.NONE) assets.regularSprite(piece.body.simpleName.lowercase(),color) else assets.heroSprite(piece.hero)
+            val region=if(piece.hero==HeroType.NONE) assets.regularSprite(piece.body.simpleName.lowercase(),color) else assets.heroSprite(piece.hero,color)
             if(region!=null) card.add(Image(TextureRegionDrawable(region)).apply { setScaling(Scaling.fit) }).size(37f)
             card.add(Label(piece.title,skin).apply { setUiFontScale(.63f); setWrap(true) }).width(183f).left().padLeft(6f)
             card.addListener(object:ChangeListener() {

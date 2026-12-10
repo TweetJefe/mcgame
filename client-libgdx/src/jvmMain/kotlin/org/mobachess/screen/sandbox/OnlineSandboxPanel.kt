@@ -87,7 +87,7 @@ class OnlineSandboxPanel(private val session: OnlineGameSession, private val ass
             }
             val hero=HeroType.entries.firstOrNull { it.name==entry.heroId }
             val color=if(side==OnlineSide.WHITE) FigureColor.WHITE else FigureColor.BLACK
-            val region=hero?.let(assets::heroSprite) ?: assets.regularSprite(entry.body.lowercase(),color)
+            val region=hero?.let { assets.heroSprite(it,color) } ?: assets.regularSprite(entry.body.lowercase(),color)
             if(region!=null) card.add(Image(region).apply { setScaling(Scaling.fit); touchable=Touchable.disabled }).size(54f)
             val title=if(entry.heroId==null) mapOf("PAWN" to "Пешка","KNIGHT" to "Конь","BISHOP" to "Слон","ROOK" to "Ладья","QUEEN" to "Ферзь","KING" to "Король")[entry.body] ?: entry.title else entry.title
             card.add(Label(title,skin).apply { setUiFontScale(.78f); setWrap(true) }).width(210f).left().padLeft(8f)

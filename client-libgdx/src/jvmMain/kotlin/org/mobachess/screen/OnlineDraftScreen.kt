@@ -207,7 +207,8 @@ class OnlineDraftScreen(assets: GameAssets, navigation: ScreenNavigation, val se
         val heroes = state.catalog.map { hero -> DraftArtHero(hero.id, hero.displayName, hero.role,
             !selection.pending && session.canDraftChoose(hero.id), hero.id in state.bans, hero.id in picked) }
         val mine = state.expected?.side == state.viewerSide
-        artView.refresh(heroes, state.actions.map { DraftArtAction(it.index, it.heroId, it.kind == OnlineDraftActionKind.BAN) },
+        artView.refresh(heroes, state.order.map { DraftArtStep(it.side == OnlineSide.WHITE, it.kind == OnlineDraftActionKind.BAN) },
+            state.actions.map { DraftArtAction(it.index, it.heroId) },
             selection.heroId, state.step, state.expected?.kind == OnlineDraftActionKind.BAN,
             session.connected && !session.draftPaused && mine && !selection.pending && !session.draftResignPending,
             selectionNotice(state))
@@ -282,5 +283,5 @@ class OnlineDraftScreen(assets: GameAssets, navigation: ScreenNavigation, val se
     private fun kindName(kind: OnlineDraftActionKind?) = if (kind == OnlineDraftActionKind.BAN) "БАН" else "ПИК"
     private fun seconds(ms: Long) = (ms.coerceAtLeast(0) + 999) / 1000
     override fun hide() { preparationView.cancelDrag(); super.hide() }
-    override fun dispose() { preparationView.cancelDrag(); artView.dispose(); if (!transferred) session.close(); super.dispose() }
+    override fun dispose() { preparationView.dispose(); artView.dispose(); if (!transferred) session.close(); super.dispose() }
 }

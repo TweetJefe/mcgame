@@ -15,6 +15,7 @@ import com.badlogic.gdx.scenes.scene2d.ui.Skin
 import com.badlogic.gdx.scenes.scene2d.ui.TextButton
 import com.badlogic.gdx.scenes.scene2d.ui.Tooltip
 import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener
+import com.badlogic.gdx.utils.Disposable
 import game.heroes.HeroType
 import model.FigureColor
 import model.Position
@@ -23,6 +24,8 @@ import org.mobachess.assets.setUiFontScale
 import org.mobachess.presentation.PreparationDragState
 import org.mobachess.render.BoardFigureLayout
 import org.mobachess.render.BoardGeometry
+import org.mobachess.render.PieceShadowRenderer
+import org.mobachess.render.Point
 
 data class PreparationHero(val id: String, val title: String, val role: String)
 data class PreparationAssignment(val heroId: String, val side: FigureColor, val square: Position)
@@ -42,7 +45,7 @@ class PreparationBoardView(
     private val heroPrefix: String = "placement-",
     private val cellPrefix: String = "cell-",
     backLabel: String = "В меню", reconnect: (() -> Unit)? = null
-) : Group() {
+) : Group(), Disposable {
     val geometry = BoardGeometry()
     val drag = PreparationDragState()
     private var state = PreparationBoardState(FigureColor.WHITE, emptyList(), emptyList(), false)
@@ -54,7 +57,9 @@ class PreparationBoardView(
     private val owner = Label("", skin)
     private val notice = Label("", skin, "small")
     private val instruction = Label("Зажмите героя ЛКМ и перетащите на подсвеченную клетку", skin, "small")
-    private val reserveTitle = Label("ГЕРОИ В ЗАПАСЕ", skin)
+    private val reserveArea = Rectangle(135f, 165f, 255f, 490f)
+    private val reservePositions = listOf(228f to 500f, 330f to 465f, 190f to 350f, 305f to 315f, 195f to 190f)
+    private val shadows = PieceShadowRenderer()
     private val clearButton = TextButton("Вернуть в запас", skin)
     private var selectedHero: String? = null
     private var grabU = .5f
@@ -78,7 +83,6 @@ class PreparationBoardView(
         position(title, 515f, 860f, 600f, 32f)
         position(clock, 1300f, 830f, 280f, 50f)
         position(owner, 42f, 785f, 270f, 40f)
-        position(reserveTitle, 45f, 650f, 270f, 35f)
         position(notice.apply { setWrap(true) }, 1300f, 470f, 250f, 300f)
         position(instruction.apply { setWrap(true) }, 410f, 30f, 810f, 45f)
         val menu = TextButton(backLabel, skin).apply {
@@ -124,13 +128,15 @@ class PreparationBoardView(
     fun notice(text: String) { notice.setText(text) }
 
     fun present(value: PreparationBoardState) {
-        if (value == state) return
+        val visible = value.copy(heroes = value.heroes.toList(),
+            assignments = value.assignments.filter { it.side == value.side })
+        if (visible == state) return
         val held = drag.heroId
-        val sourceChanged = held != null && value.assignments.firstOrNull { it.heroId == held && it.side == value.side } !=
+        val sourceChanged = held != null && visible.assignments.firstOrNull { it.heroId == held && it.side == value.side } !=
             state.assignments.firstOrNull { it.heroId == held && it.side == state.side }
         if (value.side != state.side || sourceChanged || !value.enabled ||
             held != null && value.heroes.none { it.id == held }) cancelDrag()
-        state = value.copy(heroes = value.heroes.toList(), assignments = value.assignments.toList())
+        state = visible
         geometry.flipped = value.side == FigureColor.BLACK
         if (value.heroes.none { it.id == selectedHero }) selectedHero = null
         owner.setText(if (value.side == FigureColor.WHITE) "Расставляют белые" else "Расставляют чёрные")
@@ -140,6 +146,8 @@ class PreparationBoardView(
     }
 
     fun cancelDrag() { drag.cancel() }
+
+    override fun dispose() { cancelDrag(); shadows.dispose() }
 
     override fun act(delta: Float) {
         super.act(delta)
@@ -159,7 +167,8 @@ class PreparationBoardView(
             state.assignments.none { it.heroId == selectedHero && it.side == state.side }
     }
 
-    private fun region(heroId: String): TextureRegion? = HeroType.entries.firstOrNull { it.name == heroId }?.let(assets::heroSprite)
+    private fun region(heroId: String, side: FigureColor = state.side): TextureRegion? =
+        HeroType.entries.firstOrNull { it.name == heroId }?.let { assets.heroSprite(it, side) }
     private fun body(row: Int, column: Int): String = if (row == 1 || row == 6) "pawn" else
         listOf("rook", "knight", "bishop", "queen", "king", "bishop", "knight", "rook")[column]
 
@@ -173,8 +182,7 @@ class PreparationBoardView(
     }
 
     private fun reserveBounds(hero: PreparationHero, index: Int, region: TextureRegion): Rectangle {
-        val points = listOf(102f to 500f, 225f to 485f, 102f to 355f, 225f to 340f, 160f to 200f)
-        val (x, y) = points[index % points.size]
+        val (x, y) = reservePositions[index % reservePositions.size]
         val size = BoardFigureLayout.fit(region.regionWidth, region.regionHeight, 1.35f,
             assets.boardHeightRatio(hero.role, state.side))
         return Rectangle(x - size.width * assets.spriteAnchorX(region), y, size.width, size.height)
@@ -230,7 +238,7 @@ class PreparationBoardView(
                         val result = drag.release(pointer, geometry.cell(event.stageX, event.stageY), targets(held), state.enabled && enabled())
                         if (drag.heroId != null) return
                         if (result != null) submit(result.heroId, result.square)
-                        else if (state.enabled && enabled() && event.stageX in 32f..302f && event.stageY in 165f..700f &&
+                        else if (state.enabled && enabled() && reserveArea.contains(event.stageX, event.stageY) &&
                             state.assignments.any { it.heroId == held && it.side == state.side }) {
                             if (clear(held)) selectedHero = null
                         }
@@ -269,7 +277,6 @@ class PreparationBoardView(
             drag.targets.forEach { highlight(batch, it, Color(.35f, .95f, .64f, .32f)) }
             geometry.cell(drag.x, drag.y)?.takeIf { it in drag.targets }?.let { highlight(batch, it, Color(1f, .8f, .3f, .4f)) }
             batch.setColor(.07f, .09f, .12f, .68f)
-            batch.draw(assets.pixel, 32f, 165f, 270f, 535f)
             batch.draw(assets.pixel, 400f, 22f, 830f, 65f)
             batch.draw(assets.pixel, 1290f, 445f, 280f, 365f)
             batch.draw(assets.pixel, 1290f, 825f, 280f, 60f)
@@ -282,7 +289,7 @@ class PreparationBoardView(
                 val assigned = assignments[square]
                 if (assigned?.heroId == drag.heroId && assigned?.side == state.side) continue
                 val color = if (square.row < 4) FigureColor.WHITE else FigureColor.BLACK
-                val sprite = assigned?.let { region(it.heroId) } ?: assets.regularSprite(body(square.row, square.column), color) ?: continue
+                val sprite = assigned?.let { region(it.heroId, it.side) } ?: assets.regularSprite(body(square.row, square.column), color) ?: continue
                 val r = boardBounds(sprite, square)
                 batch.draw(sprite, r.x, r.y, r.width, r.height)
             }
@@ -290,6 +297,9 @@ class PreparationBoardView(
                 if (hero.id == drag.heroId || state.assignments.any { it.heroId == hero.id && it.side == state.side }) return@forEachIndexed
                 val sprite = region(hero.id) ?: return@forEachIndexed
                 val r = reserveBounds(hero, index, sprite)
+                if (hero.role != "PAWN") {
+                    shadows.draw(batch, Point(r.x + r.width * assets.spriteAnchorX(sprite), r.y), r.width, 1.35f)
+                }
                 batch.draw(sprite, r.x, r.y, r.width, r.height)
             }
             drag.heroId?.let { hero -> region(hero)?.let { sprite ->

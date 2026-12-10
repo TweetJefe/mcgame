@@ -35,7 +35,7 @@ object PreparationUiSmoke {
                 assets = GameAssets(false)
                 assets.manager.clear()
                 val paths = mutableListOf(assets.backgroundPath, assets.matchBackgroundPath, assets.boardPath, DraftArtLayout.PATH)
-                paths += HeroArtCatalog.files.values
+                paths += HeroArtCatalog.paths
                 for (side in listOf("white", "black")) for (body in listOf("pawn", "rook", "bishop", "knight", "king", "queen")) {
                     val name = if (side == "black" && body == "bishop") "blockbishop" else side + body
                     paths += "art/defualt-figures/$side/$name.png"
@@ -127,7 +127,10 @@ object PreparationUiSmoke {
                 up(screen, anchor(view, Position(3, 3))); draw(screen)
                 check(wire.commands("PlaceHero").isEmpty())
                 down(screen, source(screen, "online-placement-ZEUS")); draw(screen)
+                val hiddenBoard = enemyFrame()
                 snapshot(11, enemyPlaced = true); draw(screen)
+                check(session.draftState!!.assignments.none { it.side.name == enemy })
+                check(enemyFrame().contentEquals(hiddenBoard)) { "Opponent placement changed the visible board" }
                 check(view.drag.heroId == "ZEUS") { "Opponent placement cancelled own drag" }
                 move(screen, anchor(view, target)); draw(screen); capture("online-${side.lowercase()}-held")
                 check(wire.commands("PlaceHero").isEmpty())
@@ -179,6 +182,11 @@ object PreparationUiSmoke {
             private fun up(screen: SimpleScreen, point: Vector2) = input(screen, point, 2)
             private fun click(screen: SimpleScreen, name: String) { val p = source(screen, name); down(screen, p); up(screen, p) }
             private fun draw(screen: SimpleScreen) = screen.render(1f / 60f)
+            private fun enemyFrame(): ByteArray {
+                val image = Pixmap.createFromFrameBuffer(420, 620, 760, 230)
+                return try { ByteArray(image.width * image.height * 4).also { image.pixels.get(it) } }
+                finally { image.dispose() }
+            }
             private fun capture(name: String) {
                 val pixmap = Pixmap.createFromFrameBuffer(0, 0, Gdx.graphics.backBufferWidth, Gdx.graphics.backBufferHeight)
                 PixmapIO.writePNG(Gdx.files.absolute(args[0]).child("$name.png"), pixmap, 6, true); pixmap.dispose()
