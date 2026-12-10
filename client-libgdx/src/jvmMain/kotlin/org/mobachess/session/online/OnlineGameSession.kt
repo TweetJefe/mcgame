@@ -23,6 +23,7 @@ import java.util.concurrent.CompletableFuture
 data class OnlineMoveReceipt(val requestId: String, val accepted: Boolean, val code: String)
 
 enum class OnlineMatchPhase { WAITING, DRAFT, MATCH, CANCELLED }
+enum class OnlineConnectionPhase { CONNECTING, CONNECTED, RETRYING, FAILED, CLOSED }
 data class OnlineDraftPresence(val connected: Boolean, val reconnectRemainingMs: Long?)
 data class OnlineDraftCancellation(val reason: String, val playerSide: org.mobachess.match.state.OnlineSide, val version: Long)
 enum class OnlineCompletionStatus { BACKEND_CONFIRMED, PENDING, BLOCKED, UNAVAILABLE, LOCAL_ONLY, UNKNOWN }
@@ -71,6 +72,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
     var matchStart: OnlineMatchStart? = null; private set
     var status = "Подключение…"; private set
     var connected = false; private set
+    var connectionPhase = OnlineConnectionPhase.CONNECTING; private set
     val sightPulses = org.mobachess.presentation.animation.OnlineSightPulseTimeline()
     val goldIncome = org.mobachess.presentation.animation.OnlineGoldIncomeTimeline()
     val bountyCoins = org.mobachess.presentation.animation.OnlineBountyCoinTimeline()
@@ -105,6 +107,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
     fun connect() { retryPolicy.reset(); connectAttempt() }
     private fun connectAttempt() {
         if (disposed || draftCancellation != null) return
+        connectionPhase = OnlineConnectionPhase.CONNECTING
         retryTask?.close(); retryTask = null
         presence.clear(); draftSnapshotReady = false; draftError = null
         moveRequest = null; moveReceipt = null
@@ -134,8 +137,12 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
                 if (failure == null) open(fresh.serverUrl, fresh.ticket)
                 else {
                     val error = PlatformAccountApi.failure(failure)
-                    if (error is PlatformFailure && error.status == 401) status = "Выполните вход в аккаунт для игры"
+                    if (error is PlatformFailure && error.status == 401) {
+                        connectionPhase = OnlineConnectionPhase.FAILED
+                        status = "Выполните вход в аккаунт для игры"
+                    }
                     else if (error is PlatformFailure && error.status in listOf(403, 404, 409)) {
+                        connectionPhase = OnlineConnectionPhase.FAILED
                         status = error.message ?: "Приглашение больше не действует"
                     } else disconnected("Не удалось получить игровой билет")
                 }
@@ -146,6 +153,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
         if (draftCancellation != null) return
         when (message.type) {
             "Authenticated" -> {
+                connectionPhase = OnlineConnectionPhase.CONNECTED
                 retryPolicy.reset(); connected = true; status = "Поиск соперника…"
                 if (sandbox) {
                     status = "Открытие песочницы…"
@@ -298,11 +306,13 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
                 storage(message.payload.getString("storage", "UNKNOWN"), message.payload.getString("delivery_state", null))
             }
             "ProtocolError" -> {
+                connectionPhase = OnlineConnectionPhase.FAILED; generation++
                 retryTask?.close(); retryTask = null; connected = false; pendingBuy = null; clearSelection()
                 status = "ProtocolError: ${message.payload.getString("code", "UNKNOWN")}"; transport?.close()
             }
             "Error" -> {
                 status = "Ошибка игрового сервера: ${message.payload.getString("code", "UNKNOWN")}"
+                if (matchId == null) { connectionPhase = OnlineConnectionPhase.FAILED; generation++ }
                 if (matchPhase == OnlineMatchPhase.DRAFT && (message.matchId == null || message.matchId == matchId)) {
                     draftError = status
                     if (message.requestId == null || message.requestId == draftResignRequest) {
@@ -331,9 +341,10 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
     }
     private fun disconnected(error: String) {
         connected = false; pendingBuy = null; draftResignPending = false; draftResignRequest = null; clearSelection()
-        if (disposed || draftCancellation != null || retryTask != null) return
+        if (disposed || draftCancellation != null || retryTask != null || connectionPhase == OnlineConnectionPhase.FAILED) return
         val delay = retryPolicy.nextDelay(error)
-        if (delay == null) { status = "$error. Автовосстановление остановлено"; return }
+        if (delay == null) { connectionPhase = OnlineConnectionPhase.FAILED; generation++; status = "$error. Автовосстановление остановлено"; return }
+        connectionPhase = OnlineConnectionPhase.RETRYING
         status = "$error. Переподключение через $delay сек…"
         val attempt = generation
         retryTask = retryScheduler.schedule(delay) {
@@ -554,7 +565,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
     }
     override fun close() {
         val finalMessage = if (!sandbox && connected && matchId == null) GameProtocol.encode("QueueLeave") else null
-        disposed = true; generation++; pendingBuy = null; purchaseError = null; retryTask?.close(); retryTask = null
+        disposed = true; connectionPhase = OnlineConnectionPhase.CLOSED; generation++; pendingBuy = null; purchaseError = null; retryTask?.close(); retryTask = null
         (retryScheduler as? AutoCloseable)?.close(); transport?.close(finalMessage)
     }
 }
