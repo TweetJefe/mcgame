@@ -36,8 +36,11 @@ class UiFlowSmoke(private val navigation: ScreenNavigation) {
         fun next() { step++; frames = 0 }
         when (step) {
             0 -> {
+                if (screen is ServerAddressScreen) {
+                    click(screen, "server-offline"); frames = 0; return
+                }
                 check(screen is MainMenuScreen)
-                check(screen.stage.root.findActor<MenuImageButton>("play") != null)
+                check(screen.stage.root.findActor<Actor>("play") is org.mobachess.screen.menu.BrandMenuButton)
                 capture("menu")
                 click(screen, "heroes"); next()
             }
@@ -46,14 +49,15 @@ class UiFlowSmoke(private val navigation: ScreenNavigation) {
                 val guide = HeroGuide()
                 HeroCatalog().draft.heroes().forEach { hero ->
                     val text = guide.entry(hero).paragraphs
-                    check(text.any { it.startsWith("Скилл") } && text.any { it.startsWith("Ульта") }) {
+                    check(text.any { it.startsWith("Навык") || it.startsWith("Пассивная способность") } &&
+                        text.any { it.startsWith("Ультимейт") || it.startsWith("Пассивный ультимейт") }) {
                         "Incomplete hero guide: $hero"
                     }
                 }
                 listOf("PAWN", "KNIGHT", "BISHOP", "ROOK").forEach {
                     check(screen.stage.root.findActor<Actor>("group-$it") != null)
                 }
-                click(screen, "hero-PUDGE"); next()
+                click(screen, "hero-${HeroCatalog().draft.heroes().first().name}"); next()
             }
             2 -> {
                 check(screen is HeroesScreen)

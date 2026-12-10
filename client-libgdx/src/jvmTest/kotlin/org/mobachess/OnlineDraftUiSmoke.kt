@@ -7,6 +7,9 @@ import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration
 import com.badlogic.gdx.graphics.Pixmap
 import com.badlogic.gdx.graphics.PixmapIO
+import com.badlogic.gdx.graphics.glutils.FrameBuffer
+import com.badlogic.gdx.graphics.glutils.HdpiMode
+import com.badlogic.gdx.graphics.glutils.HdpiUtils
 import com.badlogic.gdx.scenes.scene2d.Actor
 import com.badlogic.gdx.scenes.scene2d.Group
 import com.badlogic.gdx.scenes.scene2d.ui.Dialog
@@ -105,16 +108,51 @@ class OnlineDraftUiSmoke {
                 try {
                     heroes.resize(1600, 900); heroes.show()
                     fun drawHeroes() { heroes.render(1f / 60) }
+                    fun captureHeroes(name: String, width: Int = 1600, height: Int = 900) {
+                        val buffer = FrameBuffer(Pixmap.Format.RGBA8888, width, height, false)
+                        try {
+                            HdpiUtils.setMode(HdpiMode.Pixels)
+                            buffer.begin()
+                            heroes.resize(width, height)
+                            repeat(2) { drawHeroes() }
+                            val image = Pixmap.createFromFrameBuffer(0, 0, width, height)
+                            try { PixmapIO.writePNG(Gdx.files.absolute(System.getProperty("mobachess.draftUiCapture") + "/$name.png"), image, 6, true) }
+                            finally { image.dispose(); buffer.end() }
+                        } finally { buffer.dispose(); HdpiUtils.setMode(HdpiMode.Logical) }
+                        heroes.resize(1600, 900)
+                        drawHeroes()
+                    }
                     drawHeroes()
+                    assertNull(heroes.stage.root.findActor<Actor>("local"))
+                    captureHeroes("catalog-1600")
+                    val hovered = heroes.stage.root.findActor<Button>("hero-BOUNTY_CROW")
+                    val hoverPoint = hovered.localToStageCoordinates(Vector2(hovered.width / 2f, hovered.height / 2f))
+                    heroes.stage.stageToScreenCoordinates(hoverPoint)
+                    Gdx.input.inputProcessor.mouseMoved(hoverPoint.x.toInt(), hoverPoint.y.toInt())
+                    drawHeroes()
+                    assertTrue("Портрет реагирует на наведение", hovered.isOver)
+                    captureHeroes("catalog-hover-1600")
+                    captureHeroes("catalog-narrow", 1000, 800)
                     click(heroes.stage.root.findActor<Actor>("hero-SHIVA"))
                     repeat(40) { drawHeroes() }
                     assertTrue(heroes.detailOpen)
+                    val visibleBacks = all(heroes.stage.root).filter { it.name == "back" && generateSequence(it) { actor -> actor.parent }.all { actor -> actor.isVisible } }
+                    assertEquals("В описании один доступный возврат", 1, visibleBacks.size)
+                    captureHeroes("description-1600")
+                    captureHeroes("description-narrow", 1000, 800)
+                    val scrollBeforeResize = heroes.stage.root.findActor<HeroDetailsPane>("hero-description")
+                    scrollBeforeResize.scrollY = 108f
+                    scrollBeforeResize.updateVisualScroll()
+                    captureHeroes("description-narrow-scrolled", 1000, 800)
+                    assertEquals("Изменение размера сохраняет прокрутку", 108f, heroes.stage.root.findActor<HeroDetailsPane>("hero-description").scrollY, .01f)
                     verifyScroll(heroes.stage.root.findActor("hero-description"), ::drawHeroes)
                     screenshot("catalog-hero-details")
                     Gdx.input.inputProcessor.keyDown(Input.Keys.ESCAPE)
                     repeat(30) { drawHeroes() }
                     assertFalse(heroes.detailOpen)
                     assertNull(heroes.stage.scrollFocus)
+                    assertTrue(heroes.stage.root.findActor<Button>("hero-SHIVA").isChecked)
+                    captureHeroes("catalog-selected-1600")
                     click(heroes.stage.root.findActor<Actor>("hero-SHIVA"))
                     repeat(40) { drawHeroes() }
                     assertEquals(0f, heroes.stage.root.findActor<HeroDetailsPane>("hero-description").scrollY, .01f)
