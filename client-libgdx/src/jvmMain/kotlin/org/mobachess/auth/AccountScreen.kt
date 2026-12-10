@@ -54,9 +54,9 @@ class AccountScreen(
     init {
         skin.add("default", appearance.fieldStyle())
         skin.add("default", appearance.checkStyle())
-        username = field("account-username", "Имя игрока", 32)
-        password = field("account-password", "Пароль", 256, masked = true)
-        recoveryKey = field("account-recovery-key", "Ключ восстановления", 43, masked = true)
+        username = field("account-username", "Имя игрока · EN", AccountInputRules.USERNAME)
+        password = field("account-password", "Пароль · EN", AccountInputRules.PASSWORD, masked = true)
+        recoveryKey = field("account-recovery-key", "Ключ восстановления", AccountInputRules.RECOVERY_KEY, masked = true)
         password.setTextFieldListener { _, character -> if (character == '\n' || character == '\r') submit() }
         remember = CheckBox("  Запомнить вход", skin).apply {
             name = "account-remember"
@@ -74,14 +74,15 @@ class AccountScreen(
         showForm(initial, account.error.orEmpty())
     }
 
-    private fun field(id: String, hint: String, limit: Int, masked: Boolean = false) =
-        TextField("", skin).apply {
+    private fun field(id: String, hint: String, rules: AccountInputRules, masked: Boolean = false) =
+        AccountTextField(skin, rules) { notice = it }.apply {
             name = id
             messageText = hint
-            maxLength = limit
             isPasswordMode = masked
             if (masked) setPasswordCharacter('•')
-            setOnlyFontChars(false)
+            addListener(object : ChangeListener() {
+                override fun changed(event: ChangeEvent?, actor: Actor?) { notice = "" }
+            })
         }
 
     private fun showForm(next: Form, message: String = "") {
@@ -135,9 +136,9 @@ class AccountScreen(
         when (next) {
             Form.LOGIN, Form.REGISTER -> {
                 tabs(next)
-                input(username, "Имя игрока", if (next == Form.REGISTER) "3–32 символа: латиница, цифры и _" else null)
-                password.messageText = if (next == Form.REGISTER) "Придумайте пароль" else "Введите пароль"
-                input(password, "Пароль", if (next == Form.REGISTER) "От 12 до 128 символов" else null)
+                input(username, "Имя игрока · EN", if (next == Form.REGISTER) "3–32 символа: A–Z, a–z, 0–9 и _" else null)
+                password.messageText = if (next == Form.REGISTER) "Придумайте пароль · EN" else "Пароль · EN"
+                input(password, "Пароль · EN", "От 12 до 128 символов · ASCII")
                 val options = Table()
                 options.add(remember).left().expandX()
                 if (next == Form.LOGIN) options.add(control("Забыли пароль?", "account-forgot", link = true) {
@@ -148,17 +149,17 @@ class AccountScreen(
             }
             Form.RECOVER -> {
                 note("Введите имя игрока, сохранённый ключ и новый пароль. После сброса потребуется снова войти на всех устройствах.")
-                input(username, "Имя игрока")
+                input(username, "Имя игрока · EN")
                 input(recoveryKey, "Ключ восстановления")
-                password.messageText = "Новый пароль"
-                input(password, "Новый пароль", "От 12 до 128 символов")
+                password.messageText = "Новый пароль · EN"
+                input(password, "Новый пароль · EN", "От 12 до 128 символов · ASCII")
                 action("Сбросить пароль", "account-submit", ::submit)
             }
             Form.PROFILE -> Unit // Профиль собирается отдельно выше.
             Form.ROTATE -> {
                 note("Подтвердите пароль аккаунта. При выдаче нового ключа прежний сразу перестанет действовать.")
-                password.messageText = "Текущий пароль"
-                input(password, "Текущий пароль")
+                password.messageText = "Текущий пароль · EN"
+                input(password, "Текущий пароль · EN", "Английские буквы, цифры и символы ASCII")
                 action("Выдать новый ключ", "account-submit", ::submit)
             }
             Form.KEY -> {
@@ -292,13 +293,17 @@ class AccountScreen(
     private fun submit() {
         if (requestBusy || account.busy) return
         val source = form
-        val name = username.text.trim()
+        val name = username.text
         val secret = password.text
         if (source != Form.ROTATE && !USERNAME.matches(name)) {
-            notice = "Введите имя игрока: 3–32 латинские буквы, цифры или знак _."
+            notice = "Введите имя игрока: 3-32 латинские буквы, цифры или знак _."
             return
         }
-        if (secret.isEmpty() || (source in listOf(Form.REGISTER, Form.RECOVER) && secret.codePointCount(0, secret.length) !in 12..128)) {
+        if (!AccountInputRules.PASSWORD.accepts(secret)) {
+            notice = AccountInputRules.PASSWORD.hint
+            return
+        }
+        if (secret.length !in 12..128) {
             notice = if (secret.isEmpty()) "Введите пароль." else "Длина пароля — от 12 до 128 символов."
             return
         }

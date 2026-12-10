@@ -311,3 +311,14 @@ tasks.register<JavaExec>("accountSocialMenuUiSmoke") {
         kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
     workingDir(rootProject.projectDir)
 }
+
+// Ограничения ввода проверяются отдельно от визуальной темы авторизации.
+tasks.register<JavaExec>("accountInputUiSmoke") {
+    group = "verification"
+    description = "ASCII-ввод, атомарная вставка и валидация форм аккаунта в настоящем GL"
+    dependsOn("jvmTestClasses")
+    mainClass.set("org.mobachess.auth.AccountInputUiSmoke")
+    classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
+        kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+}
