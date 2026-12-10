@@ -75,22 +75,9 @@ class HeroesScreen(assets: GameAssets, navigation: ScreenNavigation, private val
             Rectangle(source.x, source.y, card.width - 4f, card.height - 4f), target))
 
         val entry = guide.entry(hero)
-        val panel = Table().top().left().pad(26f)
-        panel.add(label(entry.name).apply { setUiFontScale(1.65f); color = gold }).left().padBottom(28f).row()
-        entry.paragraphs.forEach { paragraph ->
-            val heading = paragraph.substringBefore(" — ")
-            val description = paragraph.substringAfter(" — ", paragraph)
-            panel.add(label(heading.uppercase()).apply { color = gold; setUiFontScale(.86f) }).left().padBottom(10f).row()
-            panel.add(label(description).apply { setWrap(true); setUiFontScale(.88f) })
-                .width(650f).left().padBottom(25f).row()
-        }
-        panel.add(label("КД — собственные ходы. Стоимость — собственные взятия, включая пешек.\nХод применения не входит в срок эффекта.", true)
-            .apply { setWrap(true); color = muted }).width(650f).left().padTop(8f).row()
-        val scroll = ScrollPane(panel, ScrollPane.ScrollPaneStyle()).apply {
+        val scroll = HeroDetailsPane(entry, skin, showTitle = true).apply {
             name = "hero-description"
             setBounds(760f, 65f, 730f, 680f)
-            setScrollingDisabled(true, false)
-            setFadeScrollBars(false)
             color.a = 0f
             addAction(Actions.sequence(Actions.delay(.18f), Actions.fadeIn(.32f)))
         }
