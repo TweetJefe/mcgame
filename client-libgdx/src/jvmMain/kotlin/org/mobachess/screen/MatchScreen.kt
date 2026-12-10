@@ -58,6 +58,7 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
     private lateinit var heading: Label
     private lateinit var status: Label
     private lateinit var message: Label
+    private lateinit var endTurn: TextButton
     private var controller=MatchController(initialSession)
     private val skillHud=SkillHud(assets,skin,renderer.hudLayout) { choice -> drag.cancel(); controller.choose(choice) }
     private var signature=""
@@ -91,7 +92,11 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
         panel.add(Label("MOBA CHESS",skin)).padBottom(20f).row()
         panel.add(heading).width(240f).padBottom(16f).row()
         panel.add(status).width(240f).padBottom(14f).row()
-        panel.add(button("Конец хода",{controller.endTurn()})).width(240f).height(52f).padBottom(14f).row()
+        endTurn = button("Конец хода", { controller.endTurn() }).apply {
+            name = "local-end-turn"
+            isDisabled = !controller.canEndTurn()
+        }
+        panel.add(endTurn).width(240f).height(52f).padBottom(14f).row()
         panel.add(controls).width(240f).padBottom(16f).row()
         panel.add(message).width(240f).minHeight(76f).padBottom(14f).row()
         panel.add(button("Повернуть доску",{geometry.flipped=!geometry.flipped})).width(240f).height(42f).padBottom(8f).row()
@@ -156,7 +161,10 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
             override fun keyDown(keycode: Int): Boolean = when(keycode) {
                 Input.Keys.Q -> { skillHud.activateSkill(controller, 0); true }
                 Input.Keys.W -> { skillHud.activateSkill(controller, 1); true }
-                Input.Keys.ENTER -> {drag.cancel();controller.endTurn();true}
+                Input.Keys.ENTER -> {
+                    if (controller.canEndTurn()) { drag.cancel(); controller.endTurn() }
+                    true
+                }
                 Input.Keys.ESCAPE -> {drag.cancel();sandboxPanel?.cancelPlacement();controller.clear();true}
                 Input.Keys.F -> {drag.cancel();geometry.flipped=!geometry.flipped;true}
                 else -> false
@@ -167,6 +175,7 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
     private fun refresh() {
         sandboxPanel?.let { it.refresh(controller); return }
         val state=controller.session.snapshot()
+        endTurn.isDisabled = !controller.canEndTurn()
         heading.setText(if(state.outcome().isFinished) "Партия завершена\n${state.outcome().reason()}" else
             "Ход ${state.turn().number()}\n${if(state.active()==FigureColor.WHITE) "Белые" else "Чёрные"}")
         fun gold(value: Long) = if(value%2L==0L) "${value/2}" else "${value/2},5"

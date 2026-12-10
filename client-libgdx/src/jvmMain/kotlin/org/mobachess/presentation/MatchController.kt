@@ -5,9 +5,11 @@ import game.heroes.AbilityRequest
 import game.heroes.HeroRegistry
 import game.moves.MoveResult
 import game.moves.Promotion
+import game.state.GameMode
 import model.Position
 import model.figures.Pawn
 import org.mobachess.session.GameSession
+import org.mobachess.session.SandboxSession
 
 data class AbilityChoice(val ability: Abilities, val borrowed: Boolean = false)
 
@@ -74,7 +76,12 @@ class MatchController(val session: GameSession) {
         finish(session.move(pending.first, pending.second, value))
     }
 
-    fun endTurn() { finish(session.endTurn()) }
+    fun canEndTurn(): Boolean {
+        val state = session.snapshot()
+        return promotion == null && state.mode() == GameMode.MOBA && !state.outcome().isFinished &&
+            (session is SandboxSession || state.turn().canEndTurn())
+    }
+    fun endTurn() { if (canEndTurn()) finish(session.endTurn()) }
     private fun finish(result: MoveResult) {
         message = if (result.isSuccess) "Действие выполнено" else result.message
         if (result.isSuccess) clear()

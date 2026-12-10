@@ -322,3 +322,14 @@ tasks.register<JavaExec>("accountInputUiSmoke") {
         kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
     workingDir(rootProject.projectDir)
 }
+
+// Защита конца хода проверяется мышью и клавиатурой на локальном и онлайн-экранах.
+tasks.register<JavaExec>("endTurnUiSmoke") {
+    group = "verification"
+    description = "Графическая проверка блокировки конца хода кнопкой и Enter"
+    dependsOn("jvmTestClasses")
+    mainClass.set("org.mobachess.EndTurnUiSmoke")
+    classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
+        kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+}

@@ -528,7 +528,12 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
     }
     fun sandboxClear() { if (sandbox && connected && state != null) { send("SandboxClear"); clearSelection() } }
     fun sandboxResetResources() { if (sandbox && connected && state != null) { send("SandboxResetResources"); clearSelection() } }
-    fun endTurn() { if (connected && state != null) { send("EndTurn"); clearSelection() } }
+    fun canEndTurn(): Boolean {
+        val current = state ?: return false
+        return connected && matchPhase == OnlineMatchPhase.MATCH && !current.outcome.finished &&
+            current.activeSide == current.viewerSide && (sandbox || current.moveUsed)
+    }
+    fun endTurn() { if (canEndTurn()) { send("EndTurn"); clearSelection() } }
     fun resign(): Boolean {
         if (!connected || draftCancellation != null) return false
         if (matchPhase == OnlineMatchPhase.DRAFT) {
