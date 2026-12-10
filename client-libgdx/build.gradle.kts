@@ -407,3 +407,13 @@ tasks.register<JavaExec>("sandboxWssSmoke") {
         kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
     workingDir(rootProject.projectDir)
 }
+
+// Контраст и семантика контролов проверяются на настоящих локальном и сетевом редакторах.
+tasks.register<JavaExec>("editorControlsUiSmoke") {
+    group = "verification"
+    dependsOn("jvmTestClasses")
+    mainClass.set("org.mobachess.EditorControlsUiSmoke")
+    classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
+        kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+}

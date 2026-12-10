@@ -1,13 +1,12 @@
 package org.mobachess.screen
 
-import com.badlogic.gdx.scenes.scene2d.Actor
 import com.badlogic.gdx.scenes.scene2d.ui.TextButton
 import com.badlogic.gdx.scenes.scene2d.ui.Window
-import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener
 import com.badlogic.gdx.utils.Align
 import org.mobachess.assets.GameAssets
 import org.mobachess.assets.setUiFontScale
 import org.mobachess.screen.menu.ControlAppearance
+import org.mobachess.screen.menu.bindCommand
 import org.mobachess.settings.ClientSettings
 
 /** Настройки живут в Stage матча: открытие окна не меняет экран и не пересоздаёт сессию. */
@@ -32,11 +31,7 @@ internal class MatchSettingsOverlay(
         add(TextButton("Назад в меню матча", appearance.textButtonStyle(assets.font)).apply {
             name = "match-settings-back"
             label.setUiFontScale(.84f)
-            setProgrammaticChangeEvents(false)
-            addListener(object : ChangeListener() {
-                override fun changed(event: ChangeEvent?, actor: Actor?) { back() }
-            })
-        }).width(320f).height(48f).padTop(20f)
+        }.bindCommand(::back)).width(320f).height(48f).padTop(20f)
         pack()
     }
 
