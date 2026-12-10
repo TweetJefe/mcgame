@@ -274,3 +274,18 @@ tasks.register<JavaExec>("brandMenuUiSmoke") {
         kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
     workingDir(rootProject.projectDir)
 }
+
+
+// Оба пользовательских пути справки: каталог и окно героя поверх онлайн-драфта.
+tasks.register<JavaExec>("heroDetailsUiSmoke") {
+    group = "verification"
+    description = "Точная прокрутка справки героя: дробные жесты, остановка, wheel и drag"
+    dependsOn("jvmTestClasses")
+    mainClass.set("org.junit.runner.JUnitCore")
+    args("org.mobachess.OnlineDraftUiSmoke")
+    classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
+        kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+    systemProperty("mobachess.draftUiSmoke", "true")
+    systemProperty("mobachess.draftUiCapture", layout.buildDirectory.dir("reports/hero-details-ui").get().asFile.absolutePath)
+}
