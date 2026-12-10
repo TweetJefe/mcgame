@@ -84,6 +84,10 @@ class OnlineDraftUiSmoke {
                     input.touchDown(position.x.toInt(), position.y.toInt(), 0, Input.Buttons.LEFT)
                     input.touchUp(position.x.toInt(), position.y.toInt(), 0, Input.Buttons.LEFT)
                 }
+                fun press(keycode: Int) {
+                    Gdx.input.inputProcessor.keyDown(keycode)
+                    Gdx.input.inputProcessor.keyUp(keycode)
+                }
                 fun screenshot(name: String) {
                     val pixmap = Pixmap.createFromFrameBuffer(0, 0, Gdx.graphics.backBufferWidth, Gdx.graphics.backBufferHeight)
                     try { PixmapIO.writePNG(Gdx.files.absolute(System.getProperty("mobachess.draftUiCapture") + "/$name.png"), pixmap, -1, true) }
@@ -104,7 +108,11 @@ class OnlineDraftUiSmoke {
                 assertFalse(ui.stage.root.findActor<Button>("online-confirm").isDisabled)
                 assertTrue(ui.stage.root.findActor<Label>("draft-art-opponent-name").text.contains("ТестовыйСоперник"))
                 // Каталог открывает тот же компонент через настоящий портрет, как пользователь.
-                val heroes = HeroesScreen(assets, navigation, HeroCatalog())
+                var catalogMenus = 0
+                val catalogNavigation = object : ScreenNavigation by navigation {
+                    override fun menu() { catalogMenus++ }
+                }
+                val heroes = HeroesScreen(assets, catalogNavigation, HeroCatalog())
                 try {
                     heroes.resize(1600, 900); heroes.show()
                     fun drawHeroes() { heroes.render(1f / 60) }
@@ -123,6 +131,14 @@ class OnlineDraftUiSmoke {
                         drawHeroes()
                     }
                     drawHeroes()
+                    press(Input.Keys.TAB)
+                    assertSame("Tab выбирает возврат в меню", heroes.stage.root.findActor<Actor>("back"), heroes.stage.keyboardFocus)
+                    Gdx.input.inputProcessor.keyDown(Input.Keys.ENTER); drawHeroes()
+                    assertEquals("Нажатие ждёт отпускания клавиши", 0, catalogMenus)
+                    Gdx.input.inputProcessor.keyUp(Input.Keys.ENTER); drawHeroes()
+                    assertEquals("Enter вызывает меню один раз", 1, catalogMenus)
+                    press(Input.Keys.SPACE); drawHeroes()
+                    assertEquals("Space вызывает меню один раз", 2, catalogMenus)
                     assertNull(heroes.stage.root.findActor<Actor>("local"))
                     captureHeroes("catalog-1600")
                     val hovered = heroes.stage.root.findActor<Button>("hero-BOUNTY_CROW")
@@ -151,15 +167,32 @@ class OnlineDraftUiSmoke {
                     repeat(30) { drawHeroes() }
                     assertFalse(heroes.detailOpen)
                     assertNull(heroes.stage.scrollFocus)
+                    assertSame("После Esc фокус на доступном возврате", heroes.stage.root.findActor<Actor>("back"), heroes.stage.keyboardFocus)
                     assertTrue(heroes.stage.root.findActor<Button>("hero-SHIVA").isChecked)
                     captureHeroes("catalog-selected-1600")
                     click(heroes.stage.root.findActor<Actor>("hero-SHIVA"))
                     repeat(40) { drawHeroes() }
                     assertEquals(0f, heroes.stage.root.findActor<HeroDetailsPane>("hero-description").scrollY, .01f)
+                    for (keycode in listOf(Input.Keys.ENTER, Input.Keys.SPACE)) {
+                        if (!heroes.detailOpen) {
+                            click(heroes.stage.root.findActor<Actor>("hero-SHIVA"))
+                            repeat(40) { drawHeroes() }
+                        }
+                        repeat(3) { press(Input.Keys.TAB) }
+                        assertSame("Tab не выбирает скрытое меню", heroes.stage.root.findActor<Actor>("back"), heroes.stage.keyboardFocus)
+                        Gdx.input.inputProcessor.keyDown(keycode); drawHeroes()
+                        assertTrue("Описание открыто до отпускания клавиши", heroes.detailOpen)
+                        Gdx.input.inputProcessor.keyUp(keycode); drawHeroes()
+                        assertFalse("Enter/Space возвращает в каталог", heroes.detailOpen)
+                        assertSame("Возврат восстанавливает рабочий фокус", heroes.stage.root.findActor<Actor>("back"), heroes.stage.keyboardFocus)
+                        assertEquals("Клавиша возврата не активирует подлежащее меню", 2, catalogMenus)
+                    }
                 } finally { heroes.hide(); heroes.dispose(); ui.show() }
                 val beforeHelp = sent.size
                 val beforeHelpState = active.draftState
-                click(ui.stage.root.findActor<Button>("draft-hero-help"))
+                val helpTrigger = ui.stage.root.findActor<Button>("draft-hero-help")
+                ui.stage.keyboardFocus = helpTrigger
+                click(helpTrigger)
                 repeat(30) { draw() }
                 val help = all(ui.stage.root).filterIsInstance<Dialog>().single()
                 assertEquals("hero-details-dialog", help.name)
@@ -172,6 +205,27 @@ class OnlineDraftUiSmoke {
                 assertFalse(all(ui.stage.root).any { it.name == "hero-details-dialog" })
                 assertSame(beforeHelpState, active.draftState)
                 assertEquals(beforeHelp, sent.size)
+                for (keycode in listOf(Input.Keys.ENTER, Input.Keys.SPACE)) {
+                    ui.stage.keyboardFocus = helpTrigger
+                    click(helpTrigger)
+                    repeat(30) { draw() }
+                    val modal = all(ui.stage.root).filterIsInstance<Dialog>().single()
+                    val close = modal.findActor<Actor>("hero-details-close")
+                    repeat(3) {
+                        press(Input.Keys.TAB)
+                        assertSame("Tab остаётся внутри модальной справки", close, ui.stage.keyboardFocus)
+                    }
+                    Gdx.input.inputProcessor.keyDown(keycode); draw()
+                    assertTrue("Модальная справка ждёт отпускания клавиши", all(ui.stage.root).any { it === modal })
+                    Gdx.input.inputProcessor.keyUp(keycode)
+                    repeat(30) { draw() }
+                    assertFalse("Клавиша закрывает справку и не открывает её повторно", all(ui.stage.root).any { it.name == "hero-details-dialog" })
+                    assertSame("Закрытие возвращает прежний фокус", helpTrigger, ui.stage.keyboardFocus)
+                    assertSame(beforeHelpState, active.draftState)
+                    assertEquals("Клавиши справки не отправляют команды драфта", beforeHelp, sent.size)
+                    assertEquals(0, menus)
+                }
+                println("HERO_DETAILS_KEYBOARD_OK catalog/menu/return, modal/tab/enter/space, focus restored, no underlying actions")
                 screenshot("opponent-name")
                 val guideSkin = com.badlogic.gdx.scenes.scene2d.ui.Skin().apply {
                     add("default", button("Покинуть драфт").style)
