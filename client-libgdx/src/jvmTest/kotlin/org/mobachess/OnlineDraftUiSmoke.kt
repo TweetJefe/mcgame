@@ -87,12 +87,61 @@ class OnlineDraftUiSmoke {
                 emit("MatchFound", """{"side":"WHITE","rules_scope":"draft-v1","phase":"SELECTION","player_names":{"WHITE":"PlayerOne","BLACK":"ТестовыйСоперник"}}""")
                 emit("DraftPresence", """{"player_side":"WHITE","connected":true,"reconnect_remaining_ms":null}""")
                 emit("DraftPresence", """{"player_side":"BLACK","connected":true,"reconnect_remaining_ms":null}""")
-                val selectionPayload = """{"player_names":{"WHITE":"PlayerOne","BLACK":"ТестовыйСоперник"},"phase":"SELECTION","step":0,"viewer_side":"WHITE","expected":{"side":"WHITE","kind":"BAN"},
-                  "catalog":[{"id":"ZEUS","display_name":"Зевс","role":"ROOK"}],"quotas":{"ROOK":1},"order":[{"side":"WHITE","kind":"BAN"}],
-                  "bans":[],"rosters":{"WHITE":[],"BLACK":[]},"available_heroes":["ZEUS"],"assignments":[],"placement_targets":{},
-                  "clocks":{"action_ms":0,"reserve_ms":{"WHITE":29000,"BLACK":60000},"preparation_ms":15000},"actions":[]}"""
+                val catalog = game.draft.MatchDraft().snapshot.catalog()
+                val heroes = catalog.heroes().joinToString { hero ->
+                    val role = game.draft.DraftRole.of(catalog.definition(hero)).name
+                    """{"id":"${hero.name}","display_name":"${hero.name}","role":"$role"}"""
+                }
+                val sequence = listOf(
+                    "WHITE BAN", "BLACK BAN", "BLACK PICK", "WHITE PICK", "BLACK BAN", "WHITE BAN",
+                    "WHITE PICK", "BLACK PICK", "BLACK PICK", "WHITE PICK", "WHITE BAN", "BLACK BAN",
+                    "WHITE PICK", "BLACK PICK", "BLACK PICK", "WHITE PICK"
+                )
+                fun payload(steps: List<String>, completed: List<String> = emptyList(), penalty: Boolean = false): String {
+                    fun stepJson(index: Int): String {
+                        val (side, kind) = steps[index].split(' ')
+                        return "\"side\":\"$side\",\"kind\":\"$kind\""
+                    }
+                    val order = steps.indices.joinToString { "{${stepJson(it)}}" }
+                    val actions = completed.mapIndexed { i, id ->
+                        """{"index":$i,${stepJson(i)},"hero_id":"$id","automatic":false,"elapsed_ms":500}"""
+                    }
+                    fun ids(names: List<String>) = names.joinToString { "\"$it\"" }
+                    fun done(kind: String) = ids(completed.filterIndexed { i, _ -> steps[i].endsWith(kind) })
+                    val available = catalog.heroes().map { it.name }.filterNot { it in completed }
+                    return """{"player_names":{"WHITE":"PlayerOne","BLACK":"ТестовыйСоперник"},"phase":"SELECTION","step":${completed.size},
+                      "viewer_side":"WHITE","expected":{${stepJson(completed.size)}},"catalog":[$heroes],
+                      "quotas":{"PAWN":2,"BISHOP":1,"KNIGHT":1,"ROOK":1},"order":[$order],"bans":[${done("BAN")}],
+                      "rosters":{"WHITE":[${done("WHITE PICK")}],"BLACK":[${done("BLACK PICK")}]},"available_heroes":[${ids(available)}],
+                      "assignments":[],"placement_targets":{},"resign_counts_as_loss":$penalty,
+                      "clocks":{"action_ms":0,"reserve_ms":{"WHITE":29000,"BLACK":60000},"preparation_ms":15000},"actions":[${actions.joinToString()}]}"""
+                }
+                fun verifyBranches(steps: List<String>, completed: Int = 0) {
+                    var previousY = Float.MAX_VALUE
+                    steps.forEachIndexed { index, expected ->
+                        val actor = ui.stage.root.findActor<Actor>("draft-step-${index + 1}")
+                        assertEquals(expected.startsWith("WHITE"), actor.x < 1335f)
+                        assertTrue(actor.y < previousY)
+                        previousY = actor.y
+                        if (index < completed) assertTrue(actor is org.mobachess.screen.DraftPortraitActor)
+                        else assertEquals(if (expected.endsWith("BAN")) "БАН" else "ПИК", (actor as Label).text.toString())
+                    }
+                }
+                val legacy = game.draft.MatchDraft.order().map { "${it.side()} ${it.kind()}" }
+                emit("DraftSnapshot", payload(legacy), version = 7)
+                draw()
+                verifyBranches(legacy)
+                val selectionPayload = payload(sequence)
                 emit("DraftSnapshot", selectionPayload)
                 draw()
+                verifyBranches(sequence)
+                val knights = catalog.heroes().filter { game.draft.DraftRole.of(catalog.definition(it)).name == "KNIGHT" }
+                val frames = (1..5).map { ui.stage.root.findActor<Actor>("draft-knight-slot-$it") }
+                knights.forEachIndexed { index, id ->
+                    val hero = ui.stage.root.findActor<Actor>("online-hero-${id.name}")
+                    val frame = frames[index]
+                    assertTrue(hero.x >= frame.x && hero.x + hero.width <= frame.x + frame.width)
+                }
                 assertTrue(all(ui.stage.root).filterIsInstance<Label>().any { it.text.contains("Запас • Белые") })
                 click(ui.stage.root.findActor<Actor>("online-hero-ZEUS")); draw()
                 assertFalse(ui.stage.root.findActor<Button>("online-confirm").isDisabled)
@@ -178,8 +227,11 @@ class OnlineDraftUiSmoke {
                 draw()
                 assertFalse(active.draftResignPending)
                 assertTrue(all(ui.stage.root).filterIsInstance<Label>().any { it.text.contains("MATCH_NOT_STARTED") })
-                emit("DraftSnapshot", selectionPayload.trim().dropLast(1) + ",\"resign_counts_as_loss\":true}", 9)
+                val chosenHeroes = listOf("FAUN", "BOLOTNIK", "SUN_WUKONG", "PHOENIX", "SHIVA")
+                emit("DraftSnapshot", payload(sequence, chosenHeroes, penalty = true), 9)
                 draw()
+                verifyBranches(sequence, chosenHeroes.size)
+                screenshot("selection-progress")
                 click(button("Покинуть драфт")); draw()
                 assertTrue(all(ui.stage.root).filterIsInstance<Label>().any { it.text.contains("вам будет засчитано поражение") })
                 assertEquals(1, sent.count { JsonReader().parse(it).getString("type") == "Resign" })

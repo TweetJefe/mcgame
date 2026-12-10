@@ -84,10 +84,11 @@ class DraftScreen(assets: GameAssets, navigation: ScreenNavigation, private val 
         val picked = state.rosters().values.flatten().toSet()
         val heroes = state.catalog().heroes().map { hero -> DraftArtHero(hero.name, catalog.name(hero),
             DraftRole.of(state.catalog().definition(hero)).name, hero in available, hero in state.bans(), hero in picked) }
-        artView.refresh(heroes, state.actions().map { DraftArtAction(it.index(), it.hero().name, it.kind() == MatchDraft.Kind.BAN) },
+        artView.refresh(heroes, MatchDraft.order().map { DraftArtStep(it.side() == FigureColor.WHITE, it.kind() == MatchDraft.Kind.BAN) },
+            state.actions().map { DraftArtAction(it.index(), it.hero().name) },
             selected?.name, state.step(), action.kind() == MatchDraft.Kind.BAN, true, notice)
     }
 
     override fun hide() { preparationView.cancelDrag(); super.hide() }
-    override fun dispose() { preparationView.cancelDrag(); artView.dispose(); super.dispose() }
+    override fun dispose() { preparationView.dispose(); artView.dispose(); super.dispose() }
 }

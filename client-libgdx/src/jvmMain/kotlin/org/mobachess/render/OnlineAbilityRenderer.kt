@@ -19,14 +19,13 @@ class OnlineAbilityRenderer(private val assets: GameAssets,
     private val pieceTypeBadges = PieceTypeBadgeRenderer(assets)
     private val shadows = PieceShadowRenderer()
     private val clipping = PieceClipRenderer()
-    private val glows = PieceGlowRenderer()
     private val outlines = PieceOutlineRenderer()
     private val final = OnlineFinalRenderer(assets)
     private val life = OnlineLifeRenderer(assets)
     private val heroes = OnlineHeroEffectsRenderer(assets)
     private val potModel by lazy { KikimoraPotRenderer(assets) }
     private var potUsed = false
-    fun dispose() { clipping.dispose(); shadows.dispose(); glows.dispose(); statuses.dispose(); final.dispose(); life.dispose(); heroes.dispose(); if (potUsed) potModel.dispose() }
+    fun dispose() { clipping.dispose(); shadows.dispose(); statuses.dispose(); final.dispose(); life.dispose(); heroes.dispose(); if (potUsed) potModel.dispose() }
     var visibility: (Int) -> Float = { 1f }
     private val statuses = FigureStatusRenderer(assets)
     private var currentState: org.mobachess.match.state.ClientGameState? = null
@@ -35,10 +34,7 @@ class OnlineAbilityRenderer(private val assets: GameAssets,
         if (piece.boxed) return assets.uiSprite(org.mobachess.presentation.animation.ClownBoxEffectFactory.MODEL_PATH)
         val hero = piece.heroId?.let { id -> HeroType.entries.firstOrNull { it.name == id } }
         val color = if(piece.side == OnlineSide.WHITE) FigureColor.WHITE else FigureColor.BLACK
-        val form = org.mobachess.assets.HeroFormArtCatalog.files.entries.firstOrNull {
-            it.key.hero == hero && it.key.body.simpleName.equals(piece.body, true) && it.key.side == color
-        }?.value
-        return form?.let(assets::uiSprite) ?: hero?.let(assets::heroSprite) ?: assets.regularSprite(piece.body.lowercase(), color)
+        return assets.sprite(hero ?: HeroType.NONE, piece.body, color)
     }
     fun yarnWraps(batch: SpriteBatch, geometry: BoardGeometry, timeline: OnlineAbilityTimeline, front: Boolean) {
         timeline.active.filter { it.ability == "YARN" }.forEach { heroes.yarnWraps(batch, geometry, it, this, front) }
@@ -95,9 +91,7 @@ class OnlineAbilityRenderer(private val assets: GameAssets,
         }
         val hero = piece.heroId?.let { id -> HeroType.entries.firstOrNull { it.name == id } }
         val color = if (piece.side == OnlineSide.WHITE) FigureColor.WHITE else FigureColor.BLACK
-        val form = org.mobachess.assets.HeroFormArtCatalog.files.entries.firstOrNull {
-            it.key.hero == hero && it.key.body.simpleName.equals(piece.body, true) && it.key.side == color
-        }?.value
+        val form = org.mobachess.assets.HeroFormArtCatalog.pathFor(hero ?: HeroType.NONE, piece.body, color)
         val region = modelRegion(piece) ?: return
         val size = BoardFigureLayout.fit(region.regionWidth,region.regionHeight,modelScale,
             assets.boardHeightRatio(piece.body,color))
@@ -107,8 +101,9 @@ class OnlineAbilityRenderer(private val assets: GameAssets,
         if(previousTransform!=null) batch.transformMatrix = Matrix4(previousTransform).translate(anchor.x,anchor.y,0f)
             .rotate(0f,0f,1f,rotation).translate(-anchor.x,-anchor.y,0f)
         try {
-            if(hero!=null && hero!=HeroType.NONE) glows.draw(batch,region,color,x,anchor.y,width,height,visibleOpacity)
-            else outlines.draw(batch,region,x,anchor.y,width,height,1.25f*modelScale,visibleOpacity)
+            if (hero == null || hero == HeroType.NONE) {
+                outlines.draw(batch,region,x,anchor.y,width,height,1.25f*modelScale,visibleOpacity)
+            }
             batch.setColor(1f,1f,1f,visibleOpacity)
             batch.draw(region,x,anchor.y,width,height)
             statuses.draw(batch,piece.id.toLong(),if (form == null) piece.heroId else null,

@@ -44,7 +44,6 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry,
     val hudLayout = HudLayout(assets.texture(assets.hudPath).width, assets.texture(assets.hudPath).height)
     private val shapes = ShapeRenderer()
     private val shadows = PieceShadowRenderer()
-    private val glows = PieceGlowRenderer()
     private val outlines = PieceOutlineRenderer()
     private val castFlashes = CastFlashRenderer()
     private val spear = SpriteProjectileRenderer(assets,"art/animations/ares/ares_skill1.png",
@@ -205,8 +204,6 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry,
                                     scale*pose.sizeScale,assets.boardHeightRatio(model))
                                 val fit = size.height/region.regionHeight
                                 val spriteX = anchor.x - region.regionWidth * fit * assets.spriteAnchorX(region)
-                                if (model.hero() != game.heroes.HeroType.NONE) glows.draw(batch, region, model.color(), spriteX,
-                                    anchor.y, region.regionWidth*fit, region.regionHeight*fit, opacity)
                                 if (model.hero() == game.heroes.HeroType.NONE) {
                                     outlines.draw(batch, region, spriteX, anchor.y,
                                         region.regionWidth * fit, region.regionHeight * fit, 1.25f * scale, opacity)
@@ -290,6 +287,6 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry,
         shapes.triangle(v[0].x,v[0].y,v[1].x,v[1].y,v[2].x,v[2].y)
         shapes.triangle(v[0].x,v[0].y,v[2].x,v[2].y,v[3].x,v[3].y)
     }
-    fun dispose() { statuses.dispose(); clownBox.dispose(); pull.dispose(); phoenixHatch.dispose(); phoenixEgg.dispose(); phoenixCapture.dispose(); ambush.dispose(); yagaSummon.dispose(); lotus.dispose(); leshy.dispose(); shuffle.dispose(); rebirth.dispose(); pot.dispose(); yarn.dispose(); moleminerMines.dispose(); moleminerUltimate.dispose(); faunClouds.dispose(); invisibility.dispose(); forge.dispose(); revengeSpirit.dispose(); portals.dispose(); laser.dispose(); clipping.dispose(); bountyPoster.dispose(); crowUltimate.dispose(); screenEffect.dispose(); transformation.dispose(); rewindVortices.dispose(); castFlashes.dispose(); glows.dispose(); shadows.dispose(); shapes.dispose() }
+    fun dispose() { statuses.dispose(); clownBox.dispose(); pull.dispose(); phoenixHatch.dispose(); phoenixEgg.dispose(); phoenixCapture.dispose(); ambush.dispose(); yagaSummon.dispose(); lotus.dispose(); leshy.dispose(); shuffle.dispose(); rebirth.dispose(); pot.dispose(); yarn.dispose(); moleminerMines.dispose(); moleminerUltimate.dispose(); faunClouds.dispose(); invisibility.dispose(); forge.dispose(); revengeSpirit.dispose(); portals.dispose(); laser.dispose(); clipping.dispose(); bountyPoster.dispose(); crowUltimate.dispose(); screenEffect.dispose(); transformation.dispose(); rewindVortices.dispose(); castFlashes.dispose(); shadows.dispose(); shapes.dispose() }
 }
 

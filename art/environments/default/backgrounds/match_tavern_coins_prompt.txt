@@ -1,0 +1,9 @@
+Способ создания: встроенный image_gen. Локальная правка монет на фоне таверны.
+Финальная эмблема по уточнению пользователя — обычный силуэт вороны в профиль.
+
+Use case: precise-object-edit
+Input image: EDIT TARGET, the current warm tavern tabletop background with three gold coins on the left and two clearly overlapping gold coins on the right.
+Make ONE tiny local correction: replace the emblem on every visible coin face with a SIMPLE SILHOUETTE OF AN ORDINARY CROW BIRD in side profile. A natural crow with beak pointing sideways, head, neck, closed folded wing, tapered tail, and two small bird feet. Think of a minimal heraldic crow stamped into a coin. It is an actual BIRD, NOT a humanoid fantasy character. No hood, no cloak, no costume, no weapon, no pedestal, no plinth. No letters or text. Keep the whole crow silhouette inside each coin's inner circular face. Simple dark antique-gold recessed bird shape with a subtle raised rim, clearly recognisable at a small size.
+Apply this ordinary crow engraving to ALL five coins: three beside the candles on the left and two beneath the tankard on the right.
+Keep the right coins exactly as this image: two distinct round gold coins, the upper-right coin resting partly on the lower-left coin, with clearly readable separate rims and contact shadow.
+Everything else is invariant: exact framing, dimensions 1672x941, 16:9 composition, camera, bare wooden tabletop, grain, candles, furniture, tankard, cloth, wall, fireplace, lighting, palette, shadows, and object positions. Change ONLY the tiny stamped silhouettes on the coin faces. Do not zoom, crop or rearrange anything. No chessboard, characters, UI or watermark. PNG.
