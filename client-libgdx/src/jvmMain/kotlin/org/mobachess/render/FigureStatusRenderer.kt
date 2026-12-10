@@ -10,11 +10,12 @@ import org.mobachess.presentation.animation.FigureStatusTimeline
 /** Эффекты находятся в координатах модели и следуют её переносу, масштабу и прозрачности. */
 class FigureStatusRenderer(private val assets: GameAssets) {
     private val timeline = FigureStatusTimeline()
+    private val smoke = UltimateReadySmokeRenderer(assets)
     private val blender = SpriteFrameBlender()
     private val sheets = mutableMapOf<FigureStatusAnimation, List<TextureRegion>>()
     fun update(owner: Any, active: Map<Long, Set<FigureStatusAnimation>>, delta: Float) = timeline.update(owner,active,delta)
     fun draw(batch: SpriteBatch, id: Long, heroId: String?, x: Float, y: Float, width: Float, height: Float,
-             scale: Float, opacity: Float, face: Boolean = true) {
+             scale: Float, opacity: Float, face: Boolean = true, readinessHeroId: String? = heroId) {
         if (opacity <= 0f) return
         val active = FigureStatusAnimation.entries.filter { timeline.age(id,it) != null }.toSet()
         val slots = FigureStatusPlacement.slots(heroId,x,y,width,height,scale,active,face)
@@ -22,6 +23,9 @@ class FigureStatusRenderer(private val assets: GameAssets) {
         try {
             FigureStatusAnimation.entries.forEach { status ->
                 val age = timeline.age(id,status) ?: return@forEach
+                if (face && status == FigureStatusAnimation.ULTIMATE_READY &&
+                    smoke.draw(batch, readinessHeroId, age, x, y, width, height, opacity)) return@forEach
+
                 val bounds = slots[status] ?: return@forEach
                 val frames = sheets.getOrPut(status) {
                     val texture = assets.texture(status.assetPath)
@@ -39,5 +43,5 @@ class FigureStatusRenderer(private val assets: GameAssets) {
             }
         } finally { batch.packedColor = previous }
     }
-    fun dispose() = blender.dispose()
+    fun dispose() { smoke.dispose(); blender.dispose() }
 }
