@@ -365,3 +365,14 @@ tasks.register<JavaExec>("matchMenuUiSmoke") {
         kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
     workingDir(rootProject.projectDir)
 }
+
+// Настройки над живым матчем: lifecycle, ввод, часы и события подменного транспорта.
+tasks.register<JavaExec>("matchSettingsUiSmoke") {
+    group = "verification"
+    description = "Настройки без выхода из локального/онлайн-матча и песочницы"
+    dependsOn("jvmTestClasses")
+    mainClass.set("org.mobachess.MatchSettingsUiSmoke")
+    classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
+        kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+}
