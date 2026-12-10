@@ -1,7 +1,6 @@
 package org.mobachess.screen.menu
 
 import com.badlogic.gdx.graphics.Color
-import com.badlogic.gdx.graphics.Texture
 import com.badlogic.gdx.graphics.g2d.Batch
 import com.badlogic.gdx.graphics.g2d.BitmapFont
 import com.badlogic.gdx.scenes.scene2d.ui.Button
@@ -9,14 +8,16 @@ import com.badlogic.gdx.scenes.scene2d.ui.TextButton
 import com.badlogic.gdx.scenes.scene2d.ui.TextField
 import com.badlogic.gdx.scenes.scene2d.ui.Window
 import com.badlogic.gdx.scenes.scene2d.utils.BaseDrawable
+import org.mobachess.assets.GameAssets
 
 internal interface ControlDrawable
 
-/** Общие контролы используют палитру меню; текстура и шрифты остаются у вызывающего экрана. */
-class ControlAppearance(private val pixel: Texture) {
+/** Общие контролы используют палитру меню; ресурсами рендера и шрифтами владеет GameAssets. */
+class ControlAppearance(assets: GameAssets) {
     enum class Emphasis { SECONDARY, PRIMARY, DANGER }
 
-    private val decoration = MenuDecoration(pixel)
+    private val shapes = assets.uiShapes
+    private val decoration = MenuDecoration(assets.pixel, shapes)
     private val cream = Color.valueOf("E8D9C1")
     private val creamHover = Color.valueOf("F5E9D3")
     private val creamPressed = Color.valueOf("CDB39E")
@@ -121,22 +122,24 @@ class ControlAppearance(private val pixel: Texture) {
                 tintedFill(batch, color, px, py, w, h, alpha, red, green, blue)
             fun shape(color: Color, px: Float, py: Float, w: Float, h: Float, cut: Float, alpha: Float) =
                 chamfer(batch, color, px, py, w, h, cut, alpha, red, green, blue)
-            val cut = minOf(5f, height / 5f, width / 5f)
-            if (!pressed && !disabled) shape(MenuDecoration.INK, x, y - 3f, width, height, cut, .28f * opacity)
-            shape(edge, x, y, width, height, cut, opacity)
-            shape(fill, x + 1f, y + 1f, width - 2f, height - 2f, (cut - 1f).coerceAtLeast(0f), opacity)
-            if (!disabled) {
-                paint(Color.WHITE, x + cut, y + height - 2f, (width - cut * 2f).coerceAtLeast(0f), 1f,
-                    (if (pressed) .08f else .20f) * opacity)
-                paint(MenuDecoration.INK, x + cut, y + 1f, (width - cut * 2f).coerceAtLeast(0f), 1f, .13f * opacity)
-            }
-            if (accent) paint(edge, x + cut + 7f, y + 2f, (width - cut * 2f - 14f).coerceAtLeast(0f), 2f, .8f * opacity)
-            if (focus) {
-                val inset = 4f
-                paint(edge, x + inset + cut, y + inset, (width - 2f * (inset + cut)).coerceAtLeast(0f), 1f, opacity)
-                paint(edge, x + inset + cut, y + height - inset - 1f, (width - 2f * (inset + cut)).coerceAtLeast(0f), 1f, opacity)
-                paint(edge, x + inset, y + inset + cut, 1f, (height - 2f * (inset + cut)).coerceAtLeast(0f), opacity)
-                paint(edge, x + width - inset - 1f, y + inset + cut, 1f, (height - 2f * (inset + cut)).coerceAtLeast(0f), opacity)
+            shapes.draw(batch) {
+                val cut = minOf(5f, height / 5f, width / 5f)
+                if (!pressed && !disabled) shape(MenuDecoration.INK, x, y - 3f, width, height, cut, .28f * opacity)
+                shape(edge, x, y, width, height, cut, opacity)
+                shape(fill, x + 1f, y + 1f, width - 2f, height - 2f, (cut - 1f).coerceAtLeast(0f), opacity)
+                if (!disabled) {
+                    paint(Color.WHITE, x + cut, y + height - 2f, (width - cut * 2f).coerceAtLeast(0f), 1f,
+                        (if (pressed) .08f else .20f) * opacity)
+                    paint(MenuDecoration.INK, x + cut, y + 1f, (width - cut * 2f).coerceAtLeast(0f), 1f, .13f * opacity)
+                }
+                if (accent) paint(edge, x + cut + 7f, y + 2f, (width - cut * 2f - 14f).coerceAtLeast(0f), 2f, .8f * opacity)
+                if (focus) {
+                    val inset = 4f
+                    paint(edge, x + inset + cut, y + inset, (width - 2f * (inset + cut)).coerceAtLeast(0f), 1f, opacity)
+                    paint(edge, x + inset + cut, y + height - inset - 1f, (width - 2f * (inset + cut)).coerceAtLeast(0f), 1f, opacity)
+                    paint(edge, x + inset, y + inset + cut, 1f, (height - 2f * (inset + cut)).coerceAtLeast(0f), opacity)
+                    paint(edge, x + width - inset - 1f, y + inset + cut, 1f, (height - 2f * (inset + cut)).coerceAtLeast(0f), opacity)
+                }
             }
             batch.packedColor = saved
         }
@@ -145,18 +148,12 @@ class ControlAppearance(private val pixel: Texture) {
     private fun tintedFill(batch: Batch, color: Color, x: Float, y: Float, width: Float, height: Float,
                            opacity: Float, red: Float, green: Float, blue: Float) {
         batch.setColor(color.r * red, color.g * green, color.b * blue, opacity)
-        batch.draw(pixel, x, y, width, height)
+        shapes.rectangle(batch, x, y, width, height)
     }
 
     private fun chamfer(batch: Batch, color: Color, x: Float, y: Float, width: Float, height: Float,
                         cut: Float, opacity: Float, red: Float, green: Float, blue: Float) {
-        tintedFill(batch, color, x, y + cut, width, (height - cut * 2f).coerceAtLeast(0f), opacity, red, green, blue)
-        for (i in 0 until 5) {
-            val step = cut / 5f
-            val inset = cut - (i + .5f) * step
-            val span = (width - inset * 2f).coerceAtLeast(0f)
-            tintedFill(batch, color, x + inset, y + i * step, span, step, opacity, red, green, blue)
-            tintedFill(batch, color, x + inset, y + height - (i + 1f) * step, span, step, opacity, red, green, blue)
-        }
+        batch.setColor(color.r * red, color.g * green, color.b * blue, opacity)
+        shapes.chamfer(batch, x, y, width, height, cut)
     }
 }

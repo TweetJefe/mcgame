@@ -22,11 +22,10 @@ import org.mobachess.screen.menu.ControlAppearance
 import org.mobachess.settings.ClientSetting
 import org.mobachess.settings.ClientSettings
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
 
 /** Только клиентские настройки. Шрифты и текстура принадлежат GameAssets, панель их не освобождает. */
 class SettingsPanel(assets: GameAssets, private val settings: ClientSettings) : Table() {
-    private val appearance = ControlAppearance(assets.pixel)
+    private val appearance = ControlAppearance(assets)
     private val ink = Color.valueOf("38252B")
     private val muted = Color.valueOf("7D6966")
     private val burgundy = Color.valueOf("522631")
@@ -67,12 +66,8 @@ class SettingsPanel(assets: GameAssets, private val settings: ClientSettings) : 
             val regularKnob = knob(assets, false)
             val focusedKnob = knob(assets, true)
             val style = Slider.SliderStyle().apply {
-                background = TextureRegionDrawable(TextureRegion(assets.pixel)).tint(line).apply {
-                    minHeight = 5f
-                }
-                knobBefore = TextureRegionDrawable(TextureRegion(assets.pixel)).tint(burgundy).apply {
-                    minHeight = 5f
-                }
+                background = track(assets, line)
+                knobBefore = track(assets, burgundy)
                 knob = regularKnob
                 knobOver = focusedKnob
                 knobDown = focusedKnob
@@ -146,26 +141,36 @@ class SettingsPanel(assets: GameAssets, private val settings: ClientSettings) : 
 
     override fun getPrefWidth(): Float = 900f
 
+    private fun track(assets: GameAssets, color: Color) = object : BaseDrawable() {
+        init { minHeight = 5f }
+        override fun draw(batch: Batch, x: Float, y: Float, width: Float, height: Float) {
+            val saved = batch.packedColor
+            batch.setColor(color.r * batch.color.r, color.g * batch.color.g, color.b * batch.color.b, batch.color.a)
+            assets.uiShapes.draw(batch) { assets.uiShapes.rectangle(batch, x, y, width, height, height / 2f) }
+            batch.packedColor = saved
+        }
+    }
+
     private fun knob(assets: GameAssets, focused: Boolean) = object : BaseDrawable() {
         init { minWidth = 24f; minHeight = 24f }
         override fun draw(batch: Batch, x: Float, y: Float, width: Float, height: Float) {
             val saved = batch.packedColor
+            val red = batch.color.r
+            val green = batch.color.g
+            val blue = batch.color.b
             val opacity = batch.color.a
             val centerX = x + width / 2f
             val centerY = y + height / 2f
             fun circle(radius: Float, color: Color, offsetY: Float = 0f, alpha: Float = 1f) {
-                batch.setColor(color.r, color.g, color.b, alpha * opacity)
-                for (i in 0 until 24) {
-                    val fromCenter = ((i + .5f) / 24f * 2f - 1f) * radius
-                    val halfWidth = sqrt(radius * radius - fromCenter * fromCenter)
-                    batch.draw(assets.pixel, centerX - halfWidth, centerY - radius + i * radius / 12f + offsetY,
-                        halfWidth * 2f, radius / 12f)
-                }
+                batch.setColor(color.r * red, color.g * green, color.b * blue, alpha * opacity)
+                assets.uiShapes.circle(batch, centerX, centerY + offsetY, radius)
             }
-            circle(11f, ink, -2f, .18f)
-            if (focused) circle(12f, coral)
-            circle(if (focused) 10f else 11f, burgundy)
-            circle(if (focused) 7f else 8f, ivory)
+            assets.uiShapes.draw(batch) {
+                circle(11f, ink, -2f, .18f)
+                if (focused) circle(12f, coral)
+                circle(if (focused) 10f else 11f, burgundy)
+                circle(if (focused) 7f else 8f, ivory)
+            }
             batch.packedColor = saved
         }
     }

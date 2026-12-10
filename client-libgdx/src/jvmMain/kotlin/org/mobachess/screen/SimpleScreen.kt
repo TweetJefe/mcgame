@@ -56,7 +56,7 @@ abstract class SimpleScreen(protected val assets: GameAssets, protected val navi
     protected val root = Table()
     protected val gold = Color.valueOf("E5C88B")
     protected val muted = Color.valueOf("C2AEA6")
-    protected val controlAppearance = ControlAppearance(assets.pixel)
+    protected val controlAppearance = ControlAppearance(assets)
 
     init {
         skin.add("default", Label.LabelStyle(assets.font, Color.valueOf("EEE9DF")))
