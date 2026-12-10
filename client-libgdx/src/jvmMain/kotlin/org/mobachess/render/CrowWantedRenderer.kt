@@ -8,6 +8,8 @@ import org.mobachess.presentation.animation.CrowAnimationArt
 
 /** Постоянная метка награды: целый плакат, без огня и перьев анимации применения. */
 class CrowWantedRenderer(private val assets: GameAssets) {
+    data class ModelBounds(val x: Float, val y: Float, val width: Float, val height: Float)
+
     private var age = 0f
     private val poster by lazy {
         val texture = assets.texture(CrowAnimationArt.SKILL_PATH)
@@ -22,17 +24,18 @@ class CrowWantedRenderer(private val assets: GameAssets) {
         age = (age + delta.coerceAtLeast(0f)) % 2.8f
     }
 
-    fun draw(batch: SpriteBatch, anchor: Point, scale: Float, opacity: Float) {
+    fun draw(batch: SpriteBatch, model: ModelBounds, scale: Float, opacity: Float) {
         if (scale <= 0f || opacity <= 0f) return
-        val width = 30f * scale
-        val height = 37f * scale
+        val width = 24f * scale
+        val height = 30f * scale
         val sway = MathUtils.sin(age / 2.8f * MathUtils.PI2)
-        val x = anchor.x - 62f * scale - width / 2f
-        val y = anchor.y + (70f + 1.5f * sway) * scale
+        // Плакат крепится к реальному левому краю модели ниже лица.
+        val x = model.x + 2f * scale
+        val y = model.y + model.height * .52f - height / 2f + .75f * sway * scale
         val previous = batch.packedColor
         try {
             batch.setColor(1f, 1f, 1f, opacity)
-            batch.draw(poster, x, y, width / 2f, height / 2f, width, height, 1f, 1f, 3f * sway)
+            batch.draw(poster, x, y, width / 2f, height / 2f, width, height, 1f, 1f, 2f * sway)
         } finally {
             batch.packedColor = previous
         }

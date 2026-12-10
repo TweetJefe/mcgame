@@ -191,6 +191,8 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry,
                     val width = 85f * scale * pose.sizeScale
                     val model = clownBox.modelFor(pot.modelFor(transformation.modelFor(forge.modelFor(yagaSummon.modelFor(phoenixEgg.modelFor(phoenixHatch.modelFor(piece)))))))
                     val region = assets.sprite(model)
+                    val modelScale = scale * pose.sizeScale
+                    var wantedBounds: CrowWantedRenderer.ModelBounds? = null
                     shadows.draw(batch, model, ground, width, scale, opacity)
                     val previousTransform = if (drag.isFloating(actual.id()) || animatedPoses != null) Matrix4(batch.transformMatrix) else null
                     if (previousTransform != null) {
@@ -200,14 +202,24 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry,
                     clipping.draw(batch, pose.clipBelowGround, ground.y) {
                         batch.setColor(1f, 1f, 1f, opacity)
                         when {
-                            trees.containsKey(piece.id()) -> leshy.drawTree(batch, model, anchor, scale, pose.sizeScale, opacity)
-                            model.isPotted -> pot.drawModel(batch, anchor, scale, pose.sizeScale, opacity)
-                            state.mechanics().get(ShivaMechanic.KEY).lotuses().containsKey(piece.id()) -> lotus.draw(batch, piece.id(), anchor, scale, pose.sizeScale, opacity)
+                            trees.containsKey(piece.id()) -> {
+                                leshy.drawTree(batch, model, anchor, scale, pose.sizeScale, opacity)
+                                wantedBounds = CrowWantedRenderer.ModelBounds(anchor.x-48f*modelScale,anchor.y,96f*modelScale,120f*modelScale)
+                            }
+                            model.isPotted -> {
+                                pot.drawModel(batch, anchor, scale, pose.sizeScale, opacity)
+                                wantedBounds = CrowWantedRenderer.ModelBounds(anchor.x-40f*modelScale,anchor.y,80f*modelScale,80f*modelScale)
+                            }
+                            state.mechanics().get(ShivaMechanic.KEY).lotuses().containsKey(piece.id()) -> {
+                                lotus.draw(batch, piece.id(), anchor, scale, pose.sizeScale, opacity)
+                                wantedBounds = CrowWantedRenderer.ModelBounds(anchor.x-50f*modelScale,anchor.y,100f*modelScale,90f*modelScale)
+                            }
                             region != null -> {
                                 val size = BoardFigureLayout.fit(region.regionWidth,region.regionHeight,
                                     scale*pose.sizeScale,assets.boardHeightRatio(model))
                                 val fit = size.height/region.regionHeight
                                 val spriteX = anchor.x - region.regionWidth * fit * assets.spriteAnchorX(region)
+                                wantedBounds = CrowWantedRenderer.ModelBounds(spriteX,anchor.y,size.width,size.height)
                                 if (model.hero() != game.heroes.HeroType.NONE) glows.draw(batch, region, model.color(), spriteX,
                                     anchor.y, region.regionWidth*fit, region.regionHeight*fit, opacity)
                                 if (model.hero() == game.heroes.HeroType.NONE) {
@@ -229,7 +241,7 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry,
                         }
                     }
                     if (previousTransform != null) batch.transformMatrix = previousTransform
-                    if (actual.id() in wantedTargets) wanted.draw(batch, anchor, scale * pose.sizeScale, opacity)
+                    if (actual.id() in wantedTargets) wantedBounds?.let { wanted.draw(batch, it, modelScale, opacity) }
                 }
             }
         yarn.drawWraps(batch, state, geometry, front = true)
