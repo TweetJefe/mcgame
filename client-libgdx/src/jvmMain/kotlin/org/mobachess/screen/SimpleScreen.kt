@@ -37,6 +37,7 @@ interface ScreenNavigation {
     fun friends() {}
     fun invitedMatch(inviteId: String) {}
     fun history() {}
+    fun historyFromProfile() = history()
     fun logout() {}
     fun pendingResult(matchId: String?) {}
     fun onlineDraft(session: org.mobachess.session.online.OnlineGameSession) { session.close(); menu() }
