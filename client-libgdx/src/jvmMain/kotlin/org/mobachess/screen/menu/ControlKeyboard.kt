@@ -7,6 +7,7 @@ import com.badlogic.gdx.scenes.scene2d.Group
 import com.badlogic.gdx.scenes.scene2d.InputEvent
 import com.badlogic.gdx.scenes.scene2d.InputListener
 import com.badlogic.gdx.scenes.scene2d.Stage
+import com.badlogic.gdx.scenes.scene2d.ui.Slider
 import com.badlogic.gdx.scenes.scene2d.ui.TextButton
 import com.badlogic.gdx.scenes.scene2d.ui.TextField
 import com.badlogic.gdx.scenes.scene2d.ui.Window
@@ -20,6 +21,7 @@ internal fun installControlKeyboard(stage: Stage) {
         when (actor) {
             is TextButton -> if (actor.style.up is ControlDrawable && !actor.isDisabled) add(actor)
             is TextField -> if (actor.style.background is ControlDrawable && !actor.isDisabled) add(actor)
+            is Slider -> if (!actor.isDisabled) add(actor)
         }
         if (actor is Group) actor.children.forEach { addAll(controls(it)) }
     }
