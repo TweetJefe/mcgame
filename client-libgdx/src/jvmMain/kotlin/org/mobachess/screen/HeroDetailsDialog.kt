@@ -17,6 +17,7 @@ import org.mobachess.assets.GameAssets
 import org.mobachess.presentation.HeroGuide
 import org.mobachess.presentation.help.HeroAbilityHelp
 import org.mobachess.screen.menu.MenuDecoration
+import org.mobachess.screen.menu.ControlAppearance
 
 /** Публичная справка открывается поверх драфта, не меняя сессию и её часы. */
 class HeroDetailsDialog(private val assets: GameAssets, private val skin: Skin) {
@@ -47,15 +48,13 @@ class HeroDetailsDialog(private val assets: GameAssets, private val skin: Skin) 
                 .width(portraitWidth).height(bodyHeight).padRight(30f)
         }
         dialog.contentTable.add(scroll).width(width - portraitWidth - 90f).height(bodyHeight)
-        val close = TextButton("Закрыть", TextButton.TextButtonStyle().apply {
-            font = assets.small
-            fontColor = MenuDecoration.IVORY
-            up = surface("522631"); over = surface("743940"); down = surface("38202B")
-        }).apply { name = "hero-details-close" }
+        val close = TextButton("Закрыть", ControlAppearance(assets.pixel)
+            .textButtonStyle(assets.small, ControlAppearance.Emphasis.PRIMARY)).apply { name = "hero-details-close" }
         dialog.buttonTable.padTop(20f).defaults().width(180f).height(46f)
         dialog.button(close).key(Input.Keys.ESCAPE, false)
         dialog.show(stage)
         stage.scrollFocus = scroll
+        stage.keyboardFocus = close
         return dialog
     }
 

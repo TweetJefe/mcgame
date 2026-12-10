@@ -152,9 +152,9 @@ class HeroesScreen(assets: GameAssets, navigation: ScreenNavigation, private val
         if (!detailOpen) { navigation.menu(); return }
         selected = null
         stage.scrollFocus = null
-        stage.keyboardFocus = lastCard
         backButton.name = "back"
         root.isVisible = true
+        stage.keyboardFocus = backButton
         detailLayer.clearActions()
         detailLayer.isVisible = false
         detailLayer.clearChildren()
@@ -169,15 +169,8 @@ class HeroesScreen(assets: GameAssets, navigation: ScreenNavigation, private val
         vScrollKnob = surface("A76C65").apply { minWidth = 4f; minHeight = 42f }
     }
 
-    private fun control(value: String, id: String, action: () -> Unit) = TextButton(value, TextButton.TextButtonStyle().apply {
-        font = fonts.control
-        fontColor = MenuDecoration.BURGUNDY
-        overFontColor = MenuDecoration.BURGUNDY
-        downFontColor = MenuDecoration.IVORY
-        up = surface("E9D9BE")
-        over = surface("DFBFA9")
-        down = surface("522631")
-    }).apply {
+    private fun control(value: String, id: String, action: () -> Unit) = TextButton(value,
+        controlAppearance.textButtonStyle(fonts.control)).apply {
         name = id
         setProgrammaticChangeEvents(false)
         addListener(object : ChangeListener() {
