@@ -54,7 +54,7 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
     private val sightAttackHighlight = Color(1f,.4f,.15f,.30f)
     private val statusLabel = label("Подключение…", true)
     private val turnLabel = label("")
-    private val clocksLabel = label("")
+    private val clocksLabel = label("").apply { name = "online-clocks" }
     private val opponentLabel = label("", true).apply { name = "online-opponent-name"; setWrap(true) }
     private val kingThreat = KingThreatView(assets)
     private val goldBalance = GoldBalanceView(assets)
@@ -101,12 +101,16 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         menuButton.toFront()
     }
     private val menuButton = button("Меню", "online-menu", ::openPauseMenu)
-    private val pauseMenu = Table().apply { isVisible = false }
+    private val pauseMenu = MatchMenuView(assets, controlAppearance, "online",
+        onResume = { pauseMenuClose() },
+        onLeave = ::leaveMatch,
+        onReconnect = { session.connect(); pauseMenuClose() },
+        onResign = if (session.sandbox) null else { { session.resign(); Unit } },
+        onPromotion = { promotionBody = it })
     private val heroHud = OnlineHeroHud(assets, skin, session, ::background)
     private val endTurn = MatchEndTurnButton(assets) {
         if (session.canEndTurn()) { drag.cancel(); session.endTurn() }
     }
-    private val resign = button("Сдаться", "online-resign") { session.resign() }
     init {
         abilityRenderer.visibility = session.sightPulses::pieceAlpha
         rootConsumptionRenderer.visibility = session.sightPulses::pieceAlpha
@@ -166,27 +170,6 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
             add(abilityPanel).width(270f)
         }
 
-        pauseMenu.name = "online-pause-menu"
-        pauseMenu.setFillParent(true)
-        pauseMenu.touchable = Touchable.enabled
-        pauseMenu.addListener(object : InputListener() {
-            override fun touchDown(event: InputEvent?, x: Float, y: Float, pointer: Int, button: Int): Boolean = true
-        })
-        pauseMenu.background = background("10171CEB")
-        val panel = Table()
-        panel.add(label("Меню матча")).padBottom(20f).row()
-        panel.add(button("Продолжить", "online-pause-close") { pauseMenu.isVisible = false }).width(320f).height(48f).pad(8f).row()
-        lateinit var promotionButton: com.badlogic.gdx.scenes.scene2d.ui.TextButton
-        promotionButton = button("Превращение: QUEEN") {
-            val bodies = listOf("QUEEN", "ROOK", "BISHOP", "KNIGHT")
-            promotionBody = bodies[(bodies.indexOf(promotionBody) + 1) % bodies.size]
-            promotionButton.setText("Превращение: $promotionBody")
-        }
-        panel.add(promotionButton).width(320f).height(48f).pad(8f).row()
-        if(!session.sandbox) panel.add(resign).width(320f).height(48f).pad(8f).row()
-        panel.add(button("Восстановить соединение") { session.connect(); pauseMenu.isVisible = false }).width(320f).height(48f).pad(8f).row()
-        panel.add(button("В меню", "online-leave-menu") { leaveMatch() }).width(320f).height(48f).pad(8f)
-        pauseMenu.add(panel)
         openShop.isDisabled = true
         stage.addActor(statusOverlay)
         stage.addActor(controlsOverlay)
@@ -206,22 +189,30 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
     override fun show() {
         super.show()
         if (threeHeroesSmokeEnabled) { Gdx.input.inputProcessor = null; return }
-        Gdx.input.inputProcessor = OnlineMatchInput(session, EndTurnShortcut(
+        Gdx.input.inputProcessor = OnlineMatchInput(session, object : InputAdapter() {
+            override fun keyDown(keycode: Int): Boolean {
+                if (!pauseMenu.isVisible) return false
+                if (keycode == Input.Keys.ESCAPE) pauseMenu.back() else stage.keyDown(keycode)
+                return true
+            }
+            override fun keyUp(keycode: Int): Boolean {
+                if (!pauseMenu.isVisible) return false
+                stage.keyUp(keycode)
+                return true
+            }
+            override fun keyTyped(character: Char): Boolean {
+                if (!pauseMenu.isVisible) return false
+                stage.keyTyped(character)
+                return true
+            }
+        }, EndTurnShortcut(
             blocked = {
                 pauseMenu.isVisible || shop.isVisible || sandboxEditor?.isVisible == true ||
                     sandboxEditor?.placementHint != null ||
                     stage.keyboardFocus is com.badlogic.gdx.scenes.scene2d.ui.TextField ||
                     stage.actors.any { it is com.badlogic.gdx.scenes.scene2d.ui.Window && it.isVisible && it.isModal }
             }, action = { endTurn.activate() }
-        ), object : InputAdapter() {
-            override fun keyDown(keycode: Int): Boolean {
-                if (!pauseMenu.isVisible) return false
-                if (keycode == Input.Keys.ESCAPE) back()
-                return true
-            }
-            override fun keyUp(keycode: Int) = pauseMenu.isVisible
-            override fun keyTyped(character: Char) = pauseMenu.isVisible
-        }, stage, object : InputAdapter() {
+        ), stage, object : InputAdapter() {
             override fun touchDown(screenX: Int, screenY: Int, pointer: Int, button: Int): Boolean {
                 if(pointer!=0 || button!=Input.Buttons.LEFT) return false
                 drag.cancel()
@@ -341,7 +332,7 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         clocksLabel.isVisible = !session.sandbox
         clocksLabel.setText(state?.let { "Белые ${time(it.clock.whiteNs)} • Чёрные ${time(it.clock.blackNs)}" } ?: "")
         endTurn.isDisabled = !session.canEndTurn()
-        resign.isDisabled = !session.connected || state == null || state.outcome.finished
+        pauseMenu.refreshResignEnabled(session.connected && state != null && !state.outcome.finished)
     }
 
     /** Только запуск с явным smoke-свойством: автоматизированный ввод использует серверные Targets. */
@@ -642,6 +633,8 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         }
     }
 
+    private fun pauseMenuClose() { pauseMenu.close() }
+
     private fun openPauseMenu() {
         heroHud.hideHelp()
         drag.cancel()
@@ -650,8 +643,7 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         sandboxEditor?.isVisible = false
         stage.keyboardFocus = null
         stage.scrollFocus = null
-        pauseMenu.isVisible = true
-        pauseMenu.toFront()
+        pauseMenu.open()
     }
 
     override fun back() {
@@ -661,7 +653,7 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
             dismissShop()
             return
         }
-        if (pauseMenu.isVisible) pauseMenu.isVisible = false else openPauseMenu()
+        if (pauseMenu.isVisible) pauseMenu.back() else openPauseMenu()
     }
 
     private fun leaveMatch() {
