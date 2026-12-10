@@ -113,7 +113,7 @@ class OnlineAbilityRenderer(private val assets: GameAssets,
             batch.draw(region,x,anchor.y,width,height)
             statuses.draw(batch,piece.id.toLong(),if (form == null) piece.heroId else null,
                 x,anchor.y,width,height,modelScale,visibleOpacity,face = piece.body != "EGG")
-            if (settings?.showPieceType != false) {
+            if (hero != null && hero != HeroType.NONE && settings?.showPieceType != false) {
                 pieceTypeBadges.draw(batch, piece.body, color, anchor, modelScale, visibleOpacity)
             }
         } finally {

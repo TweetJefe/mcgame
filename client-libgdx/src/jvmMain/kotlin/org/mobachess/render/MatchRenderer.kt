@@ -218,7 +218,8 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry,
                             }
                             else -> label(batch, piece.type().simpleName, anchor, scale, opacity)
                         }
-                        if (region != null && !trees.containsKey(piece.id()) && !model.isPotted && !model.isBoxed &&
+                        if (model.hero() != game.heroes.HeroType.NONE && region != null &&
+                            !trees.containsKey(piece.id()) && !model.isPotted && !model.isBoxed &&
                             !state.mechanics().get(ShivaMechanic.KEY).lotuses().containsKey(piece.id()) &&
                             settings?.showPieceType != false) {
                             pieceTypeBadges.draw(batch, model.type().simpleName, model.color(), anchor,
