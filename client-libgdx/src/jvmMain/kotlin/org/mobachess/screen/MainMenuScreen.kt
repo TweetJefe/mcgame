@@ -13,9 +13,12 @@ import org.mobachess.assets.MenuFonts
 import org.mobachess.presentation.HeroCatalog
 import org.mobachess.screen.menu.BrandMenuButton
 import org.mobachess.screen.menu.MenuDecoration
+import org.mobachess.session.online.MatchSearchController
+import org.mobachess.session.online.MatchSearchPhase
 
 class MainMenuScreen(assets: GameAssets, navigation: ScreenNavigation, catalog: HeroCatalog,
-                     private val friendsFeed: FriendsFeed? = null) : SimpleScreen(assets, navigation) {
+                     private val friendsFeed: FriendsFeed? = null,
+                     private val matchSearch: MatchSearchController? = null) : SimpleScreen(assets, navigation) {
     private val fonts=MenuFonts()
     private val decoration=MenuDecoration(assets.pixel)
     private val items=mutableListOf<BrandMenuButton>()
@@ -26,7 +29,7 @@ class MainMenuScreen(assets: GameAssets, navigation: ScreenNavigation, catalog: 
     private val accountButtons=mutableMapOf<String,TextButton>()
 
     init {
-        val actions=listOf("play" to navigation::play, "heroes" to navigation::heroes,
+        val actions=listOf("play" to ::play, "heroes" to navigation::heroes,
             "sandbox" to navigation::sandbox, "settings" to navigation::settings, "about" to ::about)
         val labels=listOf("Play","Heroes","Sandbox","Settings","About")
         actions.forEachIndexed { index, (id, action) ->
@@ -35,7 +38,8 @@ class MainMenuScreen(assets: GameAssets, navigation: ScreenNavigation, catalog: 
                 overFontColor=MenuDecoration.CORAL; downFontColor=MenuDecoration.IVORY
                 disabledFontColor=MenuDecoration.MUTED
             }
-            val item=BrandMenuButton(labels[index],style,decoration,action).apply {
+            val item=BrandMenuButton(labels[index],style,decoration,action,
+                if (id == "play") Label.LabelStyle(fonts.body, MenuDecoration.MUTED) else null).apply {
                 name=id; setBounds(72f,477f-index*82f,417f,70f)
             }
             items.add(item); stage.addActor(item)
@@ -75,6 +79,10 @@ class MainMenuScreen(assets: GameAssets, navigation: ScreenNavigation, catalog: 
             }
         })
     }
+    private fun play() {
+        val search = matchSearch
+        if (search?.state?.active == true) search.cancel() else navigation.play()
+    }
     private fun control(text: String, id: String, action: () -> Unit, compact: Boolean=false): TextButton {
         val style=TextButton.TextButtonStyle().apply {
             font=if(compact) fonts.body else fonts.control
@@ -104,10 +112,12 @@ class MainMenuScreen(assets: GameAssets, navigation: ScreenNavigation, catalog: 
     override fun show() { super.show(); stage.keyboardFocus=items.first() }
     override fun update(delta: Float) {
         friendsFeed?.update()
+        val search = matchSearch?.state
         heading.setText(if(navigation.onlineConfigured) navigation.accountName?.let { "Игрок: $it" } ?: "Cursed Grid Online" else "Локальная игра")
         val summary=when {
             navigation.restoringAccount -> "Проверяем сохранённый вход…"
             navigation.onlineConfigured && navigation.accountName == null -> "Войдите, чтобы играть онлайн"
+            search?.active == true -> "Поиск соперника продолжается"
             navigation.onlineConfigured -> "Готов к следующему матчу"
             else -> "На одном устройстве"
         }
@@ -126,6 +136,25 @@ class MainMenuScreen(assets: GameAssets, navigation: ScreenNavigation, catalog: 
         accountButtons["friends"]?.isDisabled=navigation.accountName==null
         accountButtons["history"]?.isDisabled=navigation.restoringAccount
         items.first().isDisabled=navigation.restoringAccount
+        items.first().apply {
+            searchActivity = search?.active == true
+            matched = search?.phase == MatchSearchPhase.FOUND
+            setText(when (search?.phase) {
+                MatchSearchPhase.SEARCHING -> "Ищем…"
+                MatchSearchPhase.CONNECTING, MatchSearchPhase.RETRYING -> "Поиск…"
+                MatchSearchPhase.FAILED -> "Повторить"
+                MatchSearchPhase.FOUND -> "Найден!"
+                else -> "Play"
+            })
+            detailText = when (search?.phase) {
+                MatchSearchPhase.CONNECTING -> "Подключение · ${search.elapsed} · Отмена"
+                MatchSearchPhase.SEARCHING -> "${search.elapsed} · Отмена"
+                MatchSearchPhase.RETRYING -> "Связь… · ${search.elapsed} · Отмена"
+                MatchSearchPhase.FAILED -> search.notice ?: "Не удалось подключиться"
+                MatchSearchPhase.FOUND -> "Переходим к драфту…"
+                else -> ""
+            }
+        }
     }
     override fun drawBackground() {
         batch.draw(assets.texture(MenuArt.BACKGROUND),0f,0f,1600f,900f)

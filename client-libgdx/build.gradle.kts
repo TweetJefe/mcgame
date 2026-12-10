@@ -275,6 +275,16 @@ tasks.register<JavaExec>("brandMenuUiSmoke") {
     workingDir(rootProject.projectDir)
 }
 
+tasks.register<JavaExec>("matchSearchUiSmoke") {
+    group = "verification"
+    description = "Поиск в Play: настоящая отрисовка, отмена и передача сессии из вторичных экранов"
+    dependsOn("jvmTestClasses")
+    mainClass.set("org.mobachess.MatchSearchUiSmoke")
+    classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
+        kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+}
+
 
 // Оба пользовательских пути справки: каталог и окно героя поверх онлайн-драфта.
 tasks.register<JavaExec>("heroDetailsUiSmoke") {
