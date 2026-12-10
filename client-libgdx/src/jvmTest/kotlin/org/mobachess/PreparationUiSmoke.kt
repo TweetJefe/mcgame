@@ -14,6 +14,7 @@ import com.badlogic.gdx.graphics.glutils.HdpiUtils
 import com.badlogic.gdx.math.Vector2
 import com.badlogic.gdx.scenes.scene2d.Actor
 import com.badlogic.gdx.scenes.scene2d.ui.Label
+import com.badlogic.gdx.scenes.scene2d.ui.TextButton
 import com.badlogic.gdx.utils.JsonReader
 import game.draft.MatchDraft
 import model.FigureColor
@@ -68,6 +69,8 @@ object PreparationUiSmoke {
                 val screen = DraftScreen(assets, navigation { started = true }, HeroCatalog(), session)
                 screen.resize(1600, 900); screen.show(); draw(screen)
                 val view = view(screen)
+                click(screen, "side-WHITE"); draw(screen)
+                check(screen.stage.root.findActor<TextButton>("side-WHITE").isChecked)
                 val hero = session.snapshot().rosters().getValue(FigureColor.WHITE).first()
                 val destination = session.placementTargets(FigureColor.WHITE, hero).first()
                 capture("local-reserve")
@@ -97,6 +100,14 @@ object PreparationUiSmoke {
                 down(screen, source(screen, "placement-${hero.name}")); draw(screen)
                 move(screen, Vector2(150f, 400f)); up(screen, Vector2(150f, 400f)); draw(screen)
                 check(hero !in session.snapshot().assignments().values)
+                down(screen, source(screen, "placement-${hero.name}")); draw(screen)
+                move(screen, anchor(view, destination)); up(screen, anchor(view, destination)); draw(screen)
+                click(screen, "placement-${hero.name}"); draw(screen)
+                val clear = screen.stage.root.findActor<TextButton>("clear-placement")
+                check(!clear.isDisabled)
+                click(screen, "clear-placement"); draw(screen)
+                check(hero !in session.snapshot().assignments().values)
+                check(!clear.isChecked && !clear.clickListener.isVisualPressed)
 
                 down(screen, source(screen, "placement-${hero.name}")); draw(screen)
                 screen.stage.keyboardFocus = screen.stage.root.findActor<Actor>("side-BLACK")
@@ -123,6 +134,9 @@ object PreparationUiSmoke {
                 val completed = session.snapshot().assignments().toMap()
                 up(screen, anchor(view, blackSquare))
                 check(session.snapshot().assignments() == completed)
+                click(screen, "preparation-back"); draw(screen)
+                val back = screen.stage.root.findActor<TextButton>("preparation-back")
+                check(!back.isChecked && !back.clickListener.isVisualPressed)
                 screen.hide(); screen.dispose()
             }
             private fun online(side: String) {

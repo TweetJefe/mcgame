@@ -120,6 +120,13 @@ public class MatchDraftTest {
         assertEquals(MatchDraft.Phase.PREPARATION, draft.tick().phase());
         assertEquals(Duration.ofSeconds(1).toNanos(), draft.getSnapshot().preparationNanos());
         assertEquals(placed, draft.getSnapshot().assignments());
+        for (var side : List.of(WHITE, BLACK)) {
+            var hero = draft.getSnapshot().rosters().get(side).getFirst();
+            var target = draft.placementTargets(side, hero).getFirst();
+            assertEquals(SUCCESS, draft.place(side, hero, target));
+            placed.values().removeIf(value -> value == hero);
+            placed.put(target, hero);
+        }
         assertThrows(IllegalStateException.class, draft::completedDraft);
         seconds(time, 1);
         assertEquals(MatchDraft.Phase.COMPLETE, draft.tick().phase());
@@ -128,6 +135,7 @@ public class MatchDraftTest {
         for (var side : List.of(WHITE, BLACK)) {
             for (var hero : draft.getSnapshot().rosters().get(side)) {
                 assertTrue(draft.getSnapshot().assignments().containsValue(hero));
+                assertEquals(WRONG_PHASE, draft.clearPlacement(side, hero));
             }
         }
         assertTrue(draft.completedDraft().isComplete());
