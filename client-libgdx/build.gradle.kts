@@ -355,3 +355,13 @@ tasks.register<JavaExec>("settingsUiSmoke") {
         kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
     workingDir(rootProject.projectDir)
 }
+
+// Меню поверх живого матча: ввод, подтверждение, часы и размеры окна без сервера.
+tasks.register<JavaExec>("matchMenuUiSmoke") {
+    group = "verification"
+    dependsOn("jvmTestClasses")
+    mainClass.set("org.mobachess.MatchMenuUiSmoke")
+    classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
+        kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+}
