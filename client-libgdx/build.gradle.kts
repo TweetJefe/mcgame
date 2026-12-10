@@ -397,3 +397,13 @@ tasks.register<JavaExec>("uiShapesUiSmoke") {
         kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
     workingDir(rootProject.projectDir)
 }
+
+tasks.register<JavaExec>("sandboxWssSmoke") {
+    group = "verification"
+    description = "Очистка доски через настоящий Python WSS, клиентскую сессию и Scene2D"
+    dependsOn("jvmTestClasses")
+    mainClass.set("org.mobachess.SandboxWssSmoke")
+    classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
+        kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+}
