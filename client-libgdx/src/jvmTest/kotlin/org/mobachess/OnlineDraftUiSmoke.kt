@@ -20,6 +20,9 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.mobachess.assets.GameAssets
 import org.mobachess.screen.OnlineDraftScreen
+import org.mobachess.screen.HeroDetailsPane
+import org.mobachess.screen.HeroesScreen
+import org.mobachess.presentation.HeroCatalog
 import org.mobachess.screen.ScreenNavigation
 import org.mobachess.session.GameSession
 import org.mobachess.session.online.OnlineGameSession
@@ -79,7 +82,7 @@ class OnlineDraftUiSmoke {
                     input.touchUp(position.x.toInt(), position.y.toInt(), 0, Input.Buttons.LEFT)
                 }
                 fun screenshot(name: String) {
-                    val pixmap = Pixmap.createFromFrameBuffer(0, 0, 1600, 900)
+                    val pixmap = Pixmap.createFromFrameBuffer(0, 0, Gdx.graphics.backBufferWidth, Gdx.graphics.backBufferHeight)
                     try { PixmapIO.writePNG(Gdx.files.absolute(System.getProperty("mobachess.draftUiCapture") + "/$name.png"), pixmap, -1, true) }
                     finally { pixmap.dispose() }
                 }
@@ -97,13 +100,32 @@ class OnlineDraftUiSmoke {
                 click(ui.stage.root.findActor<Actor>("online-hero-ZEUS")); draw()
                 assertFalse(ui.stage.root.findActor<Button>("online-confirm").isDisabled)
                 assertTrue(ui.stage.root.findActor<Label>("draft-art-opponent-name").text.contains("ТестовыйСоперник"))
+                // Каталог открывает тот же компонент через настоящий портрет, как пользователь.
+                val heroes = HeroesScreen(assets, navigation, HeroCatalog())
+                try {
+                    heroes.resize(1600, 900); heroes.show()
+                    fun drawHeroes() { heroes.render(1f / 60) }
+                    drawHeroes()
+                    click(heroes.stage.root.findActor<Actor>("hero-SHIVA"))
+                    repeat(40) { drawHeroes() }
+                    assertTrue(heroes.detailOpen)
+                    verifyScroll(heroes.stage.root.findActor("hero-description"), ::drawHeroes)
+                    screenshot("catalog-hero-details")
+                    Gdx.input.inputProcessor.keyDown(Input.Keys.ESCAPE)
+                    repeat(30) { drawHeroes() }
+                    assertFalse(heroes.detailOpen)
+                    assertNull(heroes.stage.scrollFocus)
+                    click(heroes.stage.root.findActor<Actor>("hero-SHIVA"))
+                    repeat(40) { drawHeroes() }
+                    assertEquals(0f, heroes.stage.root.findActor<HeroDetailsPane>("hero-description").scrollY, .01f)
+                } finally { heroes.hide(); heroes.dispose(); ui.show() }
                 val beforeHelp = sent.size
                 val beforeHelpState = active.draftState
                 click(ui.stage.root.findActor<Button>("draft-hero-help"))
                 repeat(30) { draw() }
                 val help = all(ui.stage.root).filterIsInstance<Dialog>().single()
                 assertEquals("hero-details-dialog", help.name)
-                assertNotNull(help.findActor<Actor>("hero-details-scroll"))
+                verifyScroll(help.findActor("hero-details-scroll"), ::draw)
                 assertTrue(all(help).filterIsInstance<Label>().any { it.text.contains("Цепная молния") })
                 assertEquals(beforeHelp, sent.size)
                 assertSame(beforeHelpState, active.draftState)
@@ -233,6 +255,83 @@ class OnlineDraftUiSmoke {
                 click(exit)
                 assertEquals(2, menus)
                 assertEquals(2, sent.count { JsonReader().parse(it).getString("type") == "Resign" })
+            }
+            /** Дробные жесты, wheel и drag обязаны остановиться ровно на последнем кадре ввода. */
+            private fun verifyScroll(pane: HeroDetailsPane, draw: () -> Unit) {
+                val nativeInput = Gdx.input
+                var eventTime = System.nanoTime()
+                // GestureDetector получает реальные интервалы событий и рассчитывает скорость drag.
+                Gdx.input = object : Input by nativeInput {
+                    override fun getCurrentEventTime() = eventTime
+                }
+                val input = Gdx.input.inputProcessor
+                fun event() { eventTime += 16_666_667L }
+                fun stationary() {
+                    val position = pane.scrollY
+                    val visible = pane.visualScrollY
+                    assertEquals("Текст не должен догонять цель после жеста", position, visible, .01f)
+                    repeat(90) { draw() }
+                    assertEquals("Сдвиг без новых событий", position, pane.scrollY, .01f)
+                    assertEquals("Видимый текст движется без новых событий", visible, pane.visualScrollY, .01f)
+                }
+                fun scroll(amount: Float) {
+                    event()
+                    assertTrue(input.scrolled(0f, amount))
+                    draw()
+                }
+                try {
+                    assertTrue("Нужно длинное описание", pane.maxY > 200f)
+                    assertSame(pane, pane.stage.scrollFocus)
+                    pane.scrollY = 100f
+                    pane.updateVisualScroll()
+                    draw()
+                    val forward = listOf(.1f, .2f, .15f, .05f, .8f, .4f)
+                    forward.forEach(::scroll)
+                    assertEquals(100f + forward.sum() * 36f, pane.scrollY, .01f)
+                    stationary()
+                    val reverse = listOf(-.05f, -.1f, -.2f)
+                    val beforeReverse = pane.scrollY
+                    reverse.forEach(::scroll)
+                    assertEquals(beforeReverse + reverse.sum() * 36f, pane.scrollY, .01f)
+                    stationary()
+                    val beforePrecise = pane.scrollY
+                    scroll(.005f)
+                    assertEquals(beforePrecise + .18f, pane.scrollY, .01f)
+                    stationary()
+                    scroll(-.005f)
+                    assertEquals(beforePrecise, pane.scrollY, .01f)
+                    val beforeWheel = pane.scrollY
+                    scroll(1f)
+                    assertEquals(beforeWheel + 36f, pane.scrollY, .01f)
+                    scroll(-1f)
+                    assertEquals(beforeWheel, pane.scrollY, .01f)
+                    stationary()
+
+                    pane.scrollY = pane.maxY / 2f
+                    pane.updateVisualScroll()
+                    draw()
+                    val beforeDrag = pane.scrollY
+                    val point = pane.localToStageCoordinates(Vector2(pane.width / 2f, pane.height / 2f))
+                    pane.stage.stageToScreenCoordinates(point)
+                    event(); input.touchDown(point.x.toInt(), point.y.toInt(), 0, Input.Buttons.LEFT)
+                    event(); input.touchDragged(point.x.toInt(), point.y.toInt() - 40, 0); draw()
+                    event(); input.touchDragged(point.x.toInt(), point.y.toInt() - 100, 0); draw()
+                    event(); input.touchUp(point.x.toInt(), point.y.toInt() - 100, 0, Input.Buttons.LEFT); draw()
+                    assertEquals("Перетаскивание следует за указателем", beforeDrag + 100f, pane.scrollY, 1f)
+                    assertFalse("После отпускания нет fling", pane.isFlinging)
+                    stationary()
+
+                    scroll(1000f)
+                    assertEquals(pane.maxY, pane.scrollY, .01f)
+                    stationary()
+                    scroll(-1000f)
+                    assertEquals(0f, pane.scrollY, .01f)
+                    stationary()
+                    // Оставляем на середине: обычные обновления экрана не сбрасывают позицию.
+                    scroll(3f)
+                    stationary()
+                    println("HERO_DETAILS_SCROLL_OK ${pane.name}: fractional/reverse/wheel/drag, stopped=${pane.scrollY}, visible=${pane.visualScrollY}")
+                } finally { Gdx.input = nativeInput }
             }
             override fun dispose() { screen?.dispose(); session?.close(); assets.dispose() }
         }, Lwjgl3ApplicationConfiguration().apply {

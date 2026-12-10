@@ -6,17 +6,13 @@ import com.badlogic.gdx.graphics.g2d.TextureRegion
 import com.badlogic.gdx.scenes.scene2d.Stage
 import com.badlogic.gdx.scenes.scene2d.ui.Dialog
 import com.badlogic.gdx.scenes.scene2d.ui.Image
-import com.badlogic.gdx.scenes.scene2d.ui.Label
-import com.badlogic.gdx.scenes.scene2d.ui.ScrollPane
 import com.badlogic.gdx.scenes.scene2d.ui.Skin
-import com.badlogic.gdx.scenes.scene2d.ui.Table
 import com.badlogic.gdx.scenes.scene2d.ui.TextButton
 import com.badlogic.gdx.scenes.scene2d.ui.Window
 import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable
 import com.badlogic.gdx.utils.Scaling
 import game.heroes.HeroType
 import org.mobachess.assets.GameAssets
-import org.mobachess.assets.setUiFontScale
 import org.mobachess.presentation.HeroGuide
 import org.mobachess.presentation.help.HeroAbilityHelp
 
@@ -34,19 +30,8 @@ class HeroDetailsDialog(private val assets: GameAssets, private val skin: Skin) 
             isMovable = false
             pad(22f)
         }
-        val text = Table().top().left().pad(14f)
-        entry.paragraphs.forEach { paragraph ->
-            text.add(Label(paragraph.substringBefore(" — "), skin).apply {
-                color = Color.valueOf("E5C88B"); setWrap(true); setUiFontScale(.95f)
-            }).width(620f).left().padBottom(10f).row()
-            text.add(Label(paragraph.substringAfter(" — ", paragraph), skin).apply {
-                setWrap(true); setUiFontScale(.85f)
-            }).width(620f).left().padBottom(24f).row()
-        }
-        val scroll = ScrollPane(text, ScrollPane.ScrollPaneStyle()).apply {
+        val scroll = HeroDetailsPane(entry, skin).apply {
             name = "hero-details-scroll"
-            setScrollingDisabled(true, false)
-            setFadeScrollBars(false)
         }
         HeroType.entries.firstOrNull { it.name == heroId }?.let(assets::heroSprite)?.let { sprite ->
             dialog.contentTable.add(Image(sprite).apply { setScaling(Scaling.fit) })
