@@ -104,7 +104,7 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
     private val pauseMenu = Table().apply { isVisible = false }
     private val heroHud = OnlineHeroHud(assets, skin, session, ::background)
     private val endTurn = MatchEndTurnButton(assets) {
-        if (canEndTurn()) { drag.cancel(); session.endTurn() }
+        if (session.canEndTurn()) { drag.cancel(); session.endTurn() }
     }
     private val resign = button("Сдаться", "online-resign") { session.resign() }
     init {
@@ -340,13 +340,8 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         fun time(ns: Long): String { val seconds = ns.coerceAtLeast(0) / 1_000_000_000; return "%d:%02d".format(seconds / 60, seconds % 60) }
         clocksLabel.isVisible = !session.sandbox
         clocksLabel.setText(state?.let { "Белые ${time(it.clock.whiteNs)} • Чёрные ${time(it.clock.blackNs)}" } ?: "")
-        endTurn.isDisabled = !canEndTurn()
+        endTurn.isDisabled = !session.canEndTurn()
         resign.isDisabled = !session.connected || state == null || state.outcome.finished
-    }
-    private fun canEndTurn(): Boolean {
-        val state = session.state ?: return false
-        return session.connected && session.matchPhase == org.mobachess.session.online.OnlineMatchPhase.MATCH &&
-            !state.outcome.finished && state.activeSide == state.viewerSide
     }
 
     /** Только запуск с явным smoke-свойством: автоматизированный ввод использует серверные Targets. */
