@@ -139,6 +139,10 @@ class MatchBoardUiSmoke {
                     val menu = requireNotNull(local.stage.root.findActor<TextButton>("local-menu"))
                     assertEquals("Меню", menu.text.toString())
                     click(menu)
+                    assertEquals(0, menus)
+                    assertTrue(local.stage.root.findActor<Actor>("local-pause-menu").isVisible)
+                    local.render(0f)
+                    click(local.stage.root.findActor<Actor>("local-leave-menu"))
                     assertEquals(1, menus)
                 } finally { local.dispose() }
             }

@@ -7,6 +7,9 @@ import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration
 import com.badlogic.gdx.graphics.Pixmap
 import com.badlogic.gdx.graphics.PixmapIO
+import com.badlogic.gdx.graphics.glutils.FrameBuffer
+import com.badlogic.gdx.graphics.glutils.HdpiMode
+import com.badlogic.gdx.graphics.glutils.HdpiUtils
 import com.badlogic.gdx.scenes.scene2d.Actor
 import com.badlogic.gdx.scenes.scene2d.Group
 import com.badlogic.gdx.scenes.scene2d.ui.Dialog
@@ -81,6 +84,10 @@ class OnlineDraftUiSmoke {
                     input.touchDown(position.x.toInt(), position.y.toInt(), 0, Input.Buttons.LEFT)
                     input.touchUp(position.x.toInt(), position.y.toInt(), 0, Input.Buttons.LEFT)
                 }
+                fun press(keycode: Int) {
+                    Gdx.input.inputProcessor.keyDown(keycode)
+                    Gdx.input.inputProcessor.keyUp(keycode)
+                }
                 fun screenshot(name: String) {
                     val pixmap = Pixmap.createFromFrameBuffer(0, 0, Gdx.graphics.backBufferWidth, Gdx.graphics.backBufferHeight)
                     try { PixmapIO.writePNG(Gdx.files.absolute(System.getProperty("mobachess.draftUiCapture") + "/$name.png"), pixmap, -1, true) }
@@ -150,27 +157,91 @@ class OnlineDraftUiSmoke {
                 assertFalse(ui.stage.root.findActor<Button>("online-confirm").isDisabled)
                 assertTrue(ui.stage.root.findActor<Label>("draft-art-opponent-name").text.contains("ТестовыйСоперник"))
                 // Каталог открывает тот же компонент через настоящий портрет, как пользователь.
-                val heroes = HeroesScreen(assets, navigation, HeroCatalog())
+                var catalogMenus = 0
+                val catalogNavigation = object : ScreenNavigation by navigation {
+                    override fun menu() { catalogMenus++ }
+                }
+                val heroes = HeroesScreen(assets, catalogNavigation, HeroCatalog())
                 try {
                     heroes.resize(1600, 900); heroes.show()
                     fun drawHeroes() { heroes.render(1f / 60) }
+                    fun captureHeroes(name: String, width: Int = 1600, height: Int = 900) {
+                        val buffer = FrameBuffer(Pixmap.Format.RGBA8888, width, height, false)
+                        try {
+                            HdpiUtils.setMode(HdpiMode.Pixels)
+                            buffer.begin()
+                            heroes.resize(width, height)
+                            repeat(2) { drawHeroes() }
+                            val image = Pixmap.createFromFrameBuffer(0, 0, width, height)
+                            try { PixmapIO.writePNG(Gdx.files.absolute(System.getProperty("mobachess.draftUiCapture") + "/$name.png"), image, 6, true) }
+                            finally { image.dispose(); buffer.end() }
+                        } finally { buffer.dispose(); HdpiUtils.setMode(HdpiMode.Logical) }
+                        heroes.resize(1600, 900)
+                        drawHeroes()
+                    }
                     drawHeroes()
+                    press(Input.Keys.TAB)
+                    assertSame("Tab выбирает возврат в меню", heroes.stage.root.findActor<Actor>("back"), heroes.stage.keyboardFocus)
+                    Gdx.input.inputProcessor.keyDown(Input.Keys.ENTER); drawHeroes()
+                    assertEquals("Нажатие ждёт отпускания клавиши", 0, catalogMenus)
+                    Gdx.input.inputProcessor.keyUp(Input.Keys.ENTER); drawHeroes()
+                    assertEquals("Enter вызывает меню один раз", 1, catalogMenus)
+                    press(Input.Keys.SPACE); drawHeroes()
+                    assertEquals("Space вызывает меню один раз", 2, catalogMenus)
+                    assertNull(heroes.stage.root.findActor<Actor>("local"))
+                    captureHeroes("catalog-1600")
+                    val hovered = heroes.stage.root.findActor<Button>("hero-BOUNTY_CROW")
+                    val hoverPoint = hovered.localToStageCoordinates(Vector2(hovered.width / 2f, hovered.height / 2f))
+                    heroes.stage.stageToScreenCoordinates(hoverPoint)
+                    Gdx.input.inputProcessor.mouseMoved(hoverPoint.x.toInt(), hoverPoint.y.toInt())
+                    drawHeroes()
+                    assertTrue("Портрет реагирует на наведение", hovered.isOver)
+                    captureHeroes("catalog-hover-1600")
+                    captureHeroes("catalog-narrow", 1000, 800)
                     click(heroes.stage.root.findActor<Actor>("hero-SHIVA"))
                     repeat(40) { drawHeroes() }
                     assertTrue(heroes.detailOpen)
+                    val visibleBacks = all(heroes.stage.root).filter { it.name == "back" && generateSequence(it) { actor -> actor.parent }.all { actor -> actor.isVisible } }
+                    assertEquals("В описании один доступный возврат", 1, visibleBacks.size)
+                    captureHeroes("description-1600")
+                    captureHeroes("description-narrow", 1000, 800)
+                    val scrollBeforeResize = heroes.stage.root.findActor<HeroDetailsPane>("hero-description")
+                    scrollBeforeResize.scrollY = 108f
+                    scrollBeforeResize.updateVisualScroll()
+                    captureHeroes("description-narrow-scrolled", 1000, 800)
+                    assertEquals("Изменение размера сохраняет прокрутку", 108f, heroes.stage.root.findActor<HeroDetailsPane>("hero-description").scrollY, .01f)
                     verifyScroll(heroes.stage.root.findActor("hero-description"), ::drawHeroes)
                     screenshot("catalog-hero-details")
                     Gdx.input.inputProcessor.keyDown(Input.Keys.ESCAPE)
                     repeat(30) { drawHeroes() }
                     assertFalse(heroes.detailOpen)
                     assertNull(heroes.stage.scrollFocus)
+                    assertSame("После Esc фокус на доступном возврате", heroes.stage.root.findActor<Actor>("back"), heroes.stage.keyboardFocus)
+                    assertTrue(heroes.stage.root.findActor<Button>("hero-SHIVA").isChecked)
+                    captureHeroes("catalog-selected-1600")
                     click(heroes.stage.root.findActor<Actor>("hero-SHIVA"))
                     repeat(40) { drawHeroes() }
                     assertEquals(0f, heroes.stage.root.findActor<HeroDetailsPane>("hero-description").scrollY, .01f)
+                    for (keycode in listOf(Input.Keys.ENTER, Input.Keys.SPACE)) {
+                        if (!heroes.detailOpen) {
+                            click(heroes.stage.root.findActor<Actor>("hero-SHIVA"))
+                            repeat(40) { drawHeroes() }
+                        }
+                        repeat(3) { press(Input.Keys.TAB) }
+                        assertSame("Tab не выбирает скрытое меню", heroes.stage.root.findActor<Actor>("back"), heroes.stage.keyboardFocus)
+                        Gdx.input.inputProcessor.keyDown(keycode); drawHeroes()
+                        assertTrue("Описание открыто до отпускания клавиши", heroes.detailOpen)
+                        Gdx.input.inputProcessor.keyUp(keycode); drawHeroes()
+                        assertFalse("Enter/Space возвращает в каталог", heroes.detailOpen)
+                        assertSame("Возврат восстанавливает рабочий фокус", heroes.stage.root.findActor<Actor>("back"), heroes.stage.keyboardFocus)
+                        assertEquals("Клавиша возврата не активирует подлежащее меню", 2, catalogMenus)
+                    }
                 } finally { heroes.hide(); heroes.dispose(); ui.show() }
                 val beforeHelp = sent.size
                 val beforeHelpState = active.draftState
-                click(ui.stage.root.findActor<Button>("draft-hero-help"))
+                val helpTrigger = ui.stage.root.findActor<Button>("draft-hero-help")
+                ui.stage.keyboardFocus = helpTrigger
+                click(helpTrigger)
                 repeat(30) { draw() }
                 val help = all(ui.stage.root).filterIsInstance<Dialog>().single()
                 assertEquals("hero-details-dialog", help.name)
@@ -183,6 +254,27 @@ class OnlineDraftUiSmoke {
                 assertFalse(all(ui.stage.root).any { it.name == "hero-details-dialog" })
                 assertSame(beforeHelpState, active.draftState)
                 assertEquals(beforeHelp, sent.size)
+                for (keycode in listOf(Input.Keys.ENTER, Input.Keys.SPACE)) {
+                    ui.stage.keyboardFocus = helpTrigger
+                    click(helpTrigger)
+                    repeat(30) { draw() }
+                    val modal = all(ui.stage.root).filterIsInstance<Dialog>().single()
+                    val close = modal.findActor<Actor>("hero-details-close")
+                    repeat(3) {
+                        press(Input.Keys.TAB)
+                        assertSame("Tab остаётся внутри модальной справки", close, ui.stage.keyboardFocus)
+                    }
+                    Gdx.input.inputProcessor.keyDown(keycode); draw()
+                    assertTrue("Модальная справка ждёт отпускания клавиши", all(ui.stage.root).any { it === modal })
+                    Gdx.input.inputProcessor.keyUp(keycode)
+                    repeat(30) { draw() }
+                    assertFalse("Клавиша закрывает справку и не открывает её повторно", all(ui.stage.root).any { it.name == "hero-details-dialog" })
+                    assertSame("Закрытие возвращает прежний фокус", helpTrigger, ui.stage.keyboardFocus)
+                    assertSame(beforeHelpState, active.draftState)
+                    assertEquals("Клавиши справки не отправляют команды драфта", beforeHelp, sent.size)
+                    assertEquals(0, menus)
+                }
+                println("HERO_DETAILS_KEYBOARD_OK catalog/menu/return, modal/tab/enter/space, focus restored, no underlying actions")
                 screenshot("opponent-name")
                 val guideSkin = com.badlogic.gdx.scenes.scene2d.ui.Skin().apply {
                     add("default", button("Покинуть драфт").style)

@@ -14,7 +14,6 @@ import com.badlogic.gdx.scenes.scene2d.ui.Label
 import com.badlogic.gdx.scenes.scene2d.ui.Skin
 import com.badlogic.gdx.scenes.scene2d.ui.TextButton
 import com.badlogic.gdx.scenes.scene2d.ui.Tooltip
-import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener
 import com.badlogic.gdx.utils.Disposable
 import game.heroes.HeroType
 import model.FigureColor
@@ -26,6 +25,8 @@ import org.mobachess.render.BoardFigureLayout
 import org.mobachess.render.BoardGeometry
 import org.mobachess.render.PieceShadowRenderer
 import org.mobachess.render.Point
+import org.mobachess.screen.menu.bindCommand
+import org.mobachess.screen.menu.bindSelection
 
 data class PreparationHero(val id: String, val title: String, val role: String)
 data class PreparationAssignment(val heroId: String, val side: FigureColor, val square: Position)
@@ -53,7 +54,7 @@ class PreparationBoardView(
     private val cellButtons = mutableMapOf<Position, Button>()
     private val heroButtons = mutableMapOf<String, Button>()
     private val title = Label("РАССТАНОВКА ГЕРОЕВ", skin)
-    private val clock = Label("", skin)
+    private val clock = Label("", skin).apply { name = "preparation-clock" }
     private val owner = Label("", skin)
     private val notice = Label("", skin, "small")
     private val instruction = Label("Зажмите героя ЛКМ и перетащите на подсвеченную клетку", skin, "small")
@@ -88,36 +89,27 @@ class PreparationBoardView(
         val menu = TextButton(backLabel, skin).apply {
             name = "preparation-back"
             label.setUiFontScale(.8f)
-            addListener(object : ChangeListener() {
-                override fun changed(event: ChangeEvent?, actor: Actor?) { cancelDrag(); back() }
-            })
+            bindCommand { cancelDrag(); back() }
         }
         position(menu, 42f, 840f, 220f, 44f)
         if (changeSide != null) listOf(FigureColor.WHITE, FigureColor.BLACK).forEachIndexed { index, side ->
             val button = TextButton(if (side == FigureColor.WHITE) "Белые" else "Чёрные", skin).apply {
                 name = "side-${side.name}"
-                setProgrammaticChangeEvents(false)
-                addListener(object : ChangeListener() {
-                    override fun changed(event: ChangeEvent?, actor: Actor?) { cancelDrag(); selectedHero = null; changeSide(side) }
-                })
+                bindSelection { cancelDrag(); selectedHero = null; changeSide(side) }
             }
             sides[side] = button
             position(button, 42f + index * 138f, 729f, 130f, 42f)
         }
         clearButton.name = if (heroPrefix.startsWith("online")) "online-clear-placement" else "clear-placement"
         clearButton.label.setUiFontScale(.8f)
-        clearButton.addListener(object : ChangeListener() {
-            override fun changed(event: ChangeEvent?, actor: Actor?) {
-                if (!clearButton.isDisabled) selectedHero?.let { hero -> cancelDrag(); clear(hero) }
-            }
-        })
+        clearButton.bindCommand {
+            selectedHero?.let { hero -> cancelDrag(); clear(hero) }
+        }
         position(clearButton, 1300f, 175f, 250f, 48f)
         reconnect?.let { action ->
             position(TextButton("Переподключиться", skin).apply {
                 name = "preparation-reconnect"; label.setUiFontScale(.75f)
-                addListener(object : ChangeListener() {
-                    override fun changed(event: ChangeEvent?, actor: Actor?) { cancelDrag(); action() }
-                })
+                bindCommand { cancelDrag(); action() }
             }, 1300f, 235f, 250f, 44f)
         }
 
@@ -140,7 +132,6 @@ class PreparationBoardView(
         geometry.flipped = value.side == FigureColor.BLACK
         if (value.heroes.none { it.id == selectedHero }) selectedHero = null
         owner.setText(if (value.side == FigureColor.WHITE) "Расставляют белые" else "Расставляют чёрные")
-        sides.forEach { (side, button) -> button.isChecked = side == value.side }
         if (drag.heroId == null) rebuildHits()
         updateClearButton()
     }
@@ -160,9 +151,13 @@ class PreparationBoardView(
 
     private fun updateClearButton() {
         val interactive = state.enabled && enabled()
+        sides.forEach { (side, button) -> button.isChecked = side == state.side }
         val allowed = if (interactive) selectedHero?.let(targets).orEmpty() else emptySet()
         cellButtons.forEach { (square, button) -> button.isDisabled = square !in allowed }
-        heroButtons.values.forEach { it.isDisabled = !interactive }
+        heroButtons.forEach { (hero, button) ->
+            button.isDisabled = !interactive
+            button.isChecked = hero == selectedHero
+        }
         clearButton.isDisabled = !interactive ||
             state.assignments.none { it.heroId == selectedHero && it.side == state.side }
     }
@@ -218,6 +213,7 @@ class PreparationBoardView(
             val bounds = square?.let { boardBounds(sprite, it) } ?: reserveBounds(hero, index, sprite)
             val actor = Button(Button.ButtonStyle()).apply {
                 name = "$heroPrefix${hero.id}"
+                bindSelection { updateClearButton() }
                 setBounds(bounds.x, bounds.y, bounds.width, bounds.height)
                 addListener(object : InputListener() {
                     override fun touchDown(event: InputEvent, x: Float, y: Float, pointer: Int, button: Int): Boolean {

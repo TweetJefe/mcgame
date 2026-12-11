@@ -55,7 +55,7 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
     private val sightAttackHighlight = Color(1f,.4f,.15f,.30f)
     private val statusLabel = label("Подключение…", true)
     private val turnLabel = label("")
-    private val clocksLabel = label("")
+    private val clocksLabel = label("").apply { name = "online-clocks" }
     private val opponentLabel = label("", true).apply { name = "online-opponent-name"; setWrap(true) }
     private val kingThreat = KingThreatView(assets)
     private val goldBalance = GoldBalanceView(assets)
@@ -102,12 +102,20 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         menuButton.toFront()
     }
     private val menuButton = button("Меню", "online-menu", ::openPauseMenu)
-    private val pauseMenu = Table().apply { isVisible = false }
+    private val pauseMenu = MatchMenuView(assets, controlAppearance, "online",
+        onResume = { pauseMenuClose() },
+        onSettings = settings?.let { { openMatchSettings() } },
+        onLeave = ::leaveMatch,
+        onReconnect = { session.connect(); pauseMenuClose() },
+        onResign = if (session.sandbox) null else { { session.resign(); Unit } },
+        onPromotion = { promotionBody = it })
+    private val settingsOverlay = settings?.let {
+        MatchSettingsOverlay(assets, it, controlAppearance) { pauseMenu.open() }
+    }
     private val heroHud = OnlineHeroHud(assets, skin, session, ::background)
     private val endTurn = MatchEndTurnButton(assets) {
         if (session.canEndTurn()) { drag.cancel(); session.endTurn() }
     }
-    private val resign = button("Сдаться", "online-resign") { session.resign() }
     init {
         abilityRenderer.visibility = session.sightPulses::pieceAlpha
         rootConsumptionRenderer.visibility = session.sightPulses::pieceAlpha
@@ -167,27 +175,6 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
             add(abilityPanel).width(270f)
         }
 
-        pauseMenu.name = "online-pause-menu"
-        pauseMenu.setFillParent(true)
-        pauseMenu.touchable = Touchable.enabled
-        pauseMenu.addListener(object : InputListener() {
-            override fun touchDown(event: InputEvent?, x: Float, y: Float, pointer: Int, button: Int): Boolean = true
-        })
-        pauseMenu.background = background("10171CEB")
-        val panel = Table()
-        panel.add(label("Меню матча")).padBottom(20f).row()
-        panel.add(button("Продолжить", "online-pause-close") { pauseMenu.isVisible = false }).width(320f).height(48f).pad(8f).row()
-        lateinit var promotionButton: com.badlogic.gdx.scenes.scene2d.ui.TextButton
-        promotionButton = button("Превращение: QUEEN") {
-            val bodies = listOf("QUEEN", "ROOK", "BISHOP", "KNIGHT")
-            promotionBody = bodies[(bodies.indexOf(promotionBody) + 1) % bodies.size]
-            promotionButton.setText("Превращение: $promotionBody")
-        }
-        panel.add(promotionButton).width(320f).height(48f).pad(8f).row()
-        if(!session.sandbox) panel.add(resign).width(320f).height(48f).pad(8f).row()
-        panel.add(button("Восстановить соединение") { session.connect(); pauseMenu.isVisible = false }).width(320f).height(48f).pad(8f).row()
-        panel.add(button("В меню", "online-leave-menu") { leaveMatch() }).width(320f).height(48f).pad(8f)
-        pauseMenu.add(panel)
         openShop.isDisabled = true
         stage.addActor(statusOverlay)
         stage.addActor(controlsOverlay)
@@ -202,31 +189,46 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
             setBounds(24f, 822f, 150f, 54f)
         })
         stage.addActor(pauseMenu)
+        settingsOverlay?.let(stage::addActor)
         if (connect) session.connect()
     }
     override fun show() {
         super.show()
         if (threeHeroesSmokeEnabled) { Gdx.input.inputProcessor = null; return }
-        Gdx.input.inputProcessor = OnlineMatchInput(session, EndTurnShortcut(
+        val endTurnShortcut = EndTurnShortcut(
             blocked = {
-                pauseMenu.isVisible || shop.isVisible || sandboxEditor?.isVisible == true ||
+                matchModalOpen() || shop.isVisible || sandboxEditor?.isVisible == true ||
                     sandboxEditor?.placementHint != null ||
                     stage.keyboardFocus is com.badlogic.gdx.scenes.scene2d.ui.TextField ||
                     stage.actors.any { it is com.badlogic.gdx.scenes.scene2d.ui.Window && it.isVisible && it.isModal }
             }, action = { endTurn.activate() }
-        ), object : InputAdapter() {
+        )
+        Gdx.input.inputProcessor = OnlineMatchInput(session, object : InputAdapter() {
             override fun keyDown(keycode: Int): Boolean {
-                if (!pauseMenu.isVisible) return false
-                if (keycode == Input.Keys.ESCAPE) back()
+                if (!matchModalOpen()) return false
+                // Нажатия в окне тоже входят в цикл held/release; игровые действия здесь заблокированы.
+                endTurnShortcut.keyDown(keycode)
+                if (keycode == Input.Keys.ESCAPE) {
+                    if (settingsOverlay?.isVisible == true) settingsOverlay.back() else pauseMenu.back()
+                } else stage.keyDown(keycode)
                 return true
             }
-            override fun keyUp(keycode: Int) = pauseMenu.isVisible
-            override fun keyTyped(character: Char) = pauseMenu.isVisible
-        }, stage, object : InputAdapter() {
+            override fun keyUp(keycode: Int): Boolean {
+                if (!matchModalOpen()) return false
+                endTurnShortcut.keyUp(keycode)
+                stage.keyUp(keycode)
+                return true
+            }
+            override fun keyTyped(character: Char): Boolean {
+                if (!matchModalOpen()) return false
+                stage.keyTyped(character)
+                return true
+            }
+        }, endTurnShortcut, stage, object : InputAdapter() {
             override fun touchDown(screenX: Int, screenY: Int, pointer: Int, button: Int): Boolean {
                 if(pointer!=0 || button!=Input.Buttons.LEFT) return false
                 drag.cancel()
-                if (shop.isVisible || pauseMenu.isVisible || sandboxEditor?.isVisible == true) return true
+                if (shop.isVisible || matchModalOpen() || sandboxEditor?.isVisible == true) return true
                 val point = viewport.unproject(Vector2(screenX.toFloat(), screenY.toFloat()))
                 val square = geometry.cell(point.x, point.y) ?: return false
                 val destination = OnlineSquare(square.row, square.column)
@@ -250,11 +252,13 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
                 return true
             }
             override fun touchDragged(screenX: Int, screenY: Int, pointer: Int): Boolean {
+                if (matchModalOpen()) return true
                 if(pointer!=0 || drag.pieceId==null) return false
                 val p = viewport.unproject(Vector2(screenX.toFloat(),screenY.toFloat()))
                 drag.move(org.mobachess.render.Point(p.x,p.y)); return true
             }
             override fun touchUp(screenX: Int, screenY: Int, pointer: Int, button: Int): Boolean {
+                if (matchModalOpen()) return true
                 if(pointer!=0 || button!=Input.Buttons.LEFT || drag.pieceId==null) return false
                 val p = viewport.unproject(Vector2(screenX.toFloat(),screenY.toFloat()))
                 val square = geometry.cell(p.x,p.y)?.let { OnlineSquare(it.row,it.column) }
@@ -267,12 +271,12 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
             override fun keyDown(keycode: Int): Boolean {
                 if (keycode == Input.Keys.ESCAPE) { back(); return true }
                 val slot = when (keycode) { Input.Keys.Q -> 0; Input.Keys.W -> 1; else -> return false }
-                if (shop.isVisible || pauseMenu.isVisible || sandboxEditor?.isVisible == true ||
+                if (shop.isVisible || matchModalOpen() || sandboxEditor?.isVisible == true ||
                     sandboxEditor?.placementHint != null) return true
                 if (heroHud.activateSkill(slot)) drag.cancel()
                 return true
             }
-        }, modalOpen = { pauseMenu.isVisible },
+        }, modalOpen = ::matchModalOpen,
             onDeselect = { drag.cancel(); shop.close(); sandboxEditor?.cancelPlacement() })
     }
     override fun update(delta: Float) {
@@ -289,9 +293,9 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         abilityRenderer.updateStatuses(session.state, delta, readinessCovered)
         session.goldIncome.update(delta)
         session.sightPulses.update(delta)
-        sightPulseRenderer.update(delta, Gdx.input.isKeyPressed(Input.Keys.ALT_LEFT) || Gdx.input.isKeyPressed(Input.Keys.ALT_RIGHT))
+        sightPulseRenderer.update(delta, !matchModalOpen() && (Gdx.input.isKeyPressed(Input.Keys.ALT_LEFT) || Gdx.input.isKeyPressed(Input.Keys.ALT_RIGHT)))
         session.visuals.update(delta)
-        if(shop.isVisible || pauseMenu.isVisible || sandboxEditor?.isVisible==true || session.selectedAbility!=null || session.selectedItemSlot!=null || session.destroyingSight) drag.cancel()
+        if(shop.isVisible || matchModalOpen() || sandboxEditor?.isVisible==true || session.selectedAbility!=null || session.selectedItemSlot!=null || session.destroyingSight) drag.cancel()
         drag.update(delta)
         val landed = session.movements.update(delta)
         session.rootConsumption.update(delta)
@@ -317,7 +321,7 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         if (nextKey != panelKey) {
             panelKey = nextKey; abilityPanel.clearChildren()
             if (selected?.side == state?.viewerSide && state?.items?.sights?.any { it.owner != state.viewerSide } == true) {
-                val strike = button("Срубить Pirate's Sight", "online-destroy-sight") { session.selectSightAttack() }
+                val strike = selectionButton("Срубить Pirate's Sight", "online-destroy-sight") { session.selectSightAttack() }
                 strike.isDisabled = !session.canSelectSightAttack()
                 strike.isChecked = session.destroyingSight
                 abilityPanel.add(strike).width(270f).height(42f).pad(3f).row()
@@ -344,7 +348,7 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         clocksLabel.isVisible = !session.sandbox
         clocksLabel.setText(state?.let { "Белые ${time(it.clock.whiteNs)} • Чёрные ${time(it.clock.blackNs)}" } ?: "")
         endTurn.isDisabled = !session.canEndTurn()
-        resign.isDisabled = !session.connected || state == null || state.outcome.finished
+        pauseMenu.refreshResignEnabled(session.connected && state != null && !state.outcome.finished)
     }
 
     /** Только запуск с явным smoke-свойством: автоматизированный ввод использует серверные Targets. */
@@ -645,6 +649,8 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         }
     }
 
+    private fun pauseMenuClose() { pauseMenu.close() }
+
     private fun openPauseMenu() {
         heroHud.hideHelp()
         drag.cancel()
@@ -653,18 +659,31 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         sandboxEditor?.isVisible = false
         stage.keyboardFocus = null
         stage.scrollFocus = null
-        pauseMenu.isVisible = true
-        pauseMenu.toFront()
+        pauseMenu.open()
     }
 
+    private fun openMatchSettings() {
+        val overlay = settingsOverlay ?: return
+        heroHud.hideHelp()
+        drag.cancel()
+        shop.close()
+        sandboxEditor?.cancelPlacement()
+        sandboxEditor?.isVisible = false
+        pauseMenu.close()
+        overlay.open()
+    }
+
+    private fun matchModalOpen() = pauseMenu.isVisible || settingsOverlay?.isVisible == true
+
     override fun back() {
+        if (settingsOverlay?.isVisible == true) { settingsOverlay.back(); return }
         drag.cancel()
         if(sandboxEditor?.isVisible == true) { sandboxEditor.isVisible=false; return }
         if (shop.isVisible) {
             dismissShop()
             return
         }
-        if (pauseMenu.isVisible) pauseMenu.isVisible = false else openPauseMenu()
+        if (pauseMenu.isVisible) pauseMenu.back() else openPauseMenu()
     }
 
     private fun leaveMatch() {

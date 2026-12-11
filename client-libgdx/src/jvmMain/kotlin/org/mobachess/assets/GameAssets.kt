@@ -14,6 +14,7 @@ import game.heroes.HeroType
 import game.state.PieceState
 import model.FigureColor
 import model.figures.Pawn
+import org.mobachess.render.UiShapes
 
 class GameAssets(loadImmediately: Boolean = true) : Disposable {
     val manager = AssetManager()
@@ -21,6 +22,7 @@ class GameAssets(loadImmediately: Boolean = true) : Disposable {
     val font: BitmapFont
     val small: BitmapFont
     val pixel: Texture
+    val uiShapes: UiShapes
     private val cropped = mutableMapOf<String, TextureRegion>()
     private val anchors = mutableMapOf<TextureRegion, Float>()
     val backgroundPath = "art/environments/default/backgrounds/background.png"
@@ -59,6 +61,7 @@ class GameAssets(loadImmediately: Boolean = true) : Disposable {
         generator.dispose()
         val pixmap = Pixmap(1, 1, Pixmap.Format.RGBA8888)
         pixmap.setColor(Color.WHITE); pixmap.fill(); pixel = Texture(pixmap); pixmap.dispose()
+        uiShapes = UiShapes(pixel)
     }
 
     fun updateLoading(): Boolean {
@@ -132,5 +135,5 @@ class GameAssets(loadImmediately: Boolean = true) : Disposable {
                 (top - bottom + 2).coerceAtMost(texture(path).height-bottom))
     }
 
-    override fun dispose() { font.dispose(); small.dispose(); pixel.dispose(); manager.dispose() }
+    override fun dispose() { font.dispose(); small.dispose(); uiShapes.dispose(); pixel.dispose(); manager.dispose() }
 }

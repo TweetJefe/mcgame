@@ -17,7 +17,7 @@ import com.badlogic.gdx.scenes.scene2d.ui.Label
 import com.badlogic.gdx.scenes.scene2d.ui.Skin
 import com.badlogic.gdx.scenes.scene2d.ui.Table
 import com.badlogic.gdx.scenes.scene2d.ui.TextButton
-import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener
+import com.badlogic.gdx.scenes.scene2d.ui.Window
 import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable
 import com.badlogic.gdx.scenes.scene2d.Actor
 import com.badlogic.gdx.utils.Align
@@ -38,6 +38,9 @@ import org.mobachess.render.MatchRenderer
 import org.mobachess.session.LocalGameSession
 import org.mobachess.session.GameSession
 import org.mobachess.session.SandboxSession
+import org.mobachess.screen.menu.ControlAppearance
+import org.mobachess.screen.menu.bindCommand
+import org.mobachess.screen.menu.installControlKeyboard
 
 /** Экран управляет жизненным циклом графики, не содержит игровых правил. */
 class MatchScreen(private val initialSession: GameSession = LocalGameSession.preview(),
@@ -53,6 +56,14 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
     private val viewport=FitViewport(1600f,900f)
     internal val stage=Stage(viewport)
     private val skin=Skin()
+    private val controlAppearance = ControlAppearance(assets)
+    private val pauseMenu = MatchMenuView(assets, controlAppearance, "local",
+        onResume = { closePauseMenu() },
+        onSettings = settings?.let { { openMatchSettings() } },
+        onLeave = navigation?.let { { it.menu() } })
+    private val settingsOverlay = settings?.let {
+        MatchSettingsOverlay(assets, it, controlAppearance) { pauseMenu.open() }
+    }
     private val controls=Table()
     private val kingThreat = KingThreatView(assets)
     private lateinit var heading: Label
@@ -69,16 +80,15 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
     init {
         val white=TextureRegionDrawable(TextureRegion(assets.pixel))
         skin.add("default",Label.LabelStyle(assets.font,Color.valueOf("F1DDB6")))
-        skin.add("default",TextButton.TextButtonStyle().apply {
-            font=assets.font; fontColor=Color.valueOf("F4E5C7")
-            up=white.tint(Color.valueOf("453426")); over=white.tint(Color.valueOf("6D5130"))
-            down=white.tint(Color.valueOf("8B6537")); disabled=white.tint(Color.valueOf("292728"))
-            disabledFontColor=Color.valueOf("77716A")
-        })
+        skin.add("default", controlAppearance.textButtonStyle(assets.font))
+        skin.add("primary", controlAppearance.textButtonStyle(assets.font, ControlAppearance.Emphasis.PRIMARY))
+        skin.add("danger", controlAppearance.textButtonStyle(assets.font, ControlAppearance.Emphasis.DANGER))
+        installControlKeyboard(stage)
         if(initialSession is SandboxSession) {
             sandboxPanel=SandboxPanel(initialSession,assets,skin,{
                 drag.cancel(); controller=MatchController(initialSession); signature=""
-            },{drag.cancel()},{navigation?.menu()})
+            },{drag.cancel()},{openPauseMenu()})
+            sandboxPanel?.findActor<TextButton>("sandbox-menu")?.setText("Меню")
             stage.addActor(sandboxPanel)
         } else {
         val panel=Table().apply {
@@ -104,7 +114,7 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
             if(navigation!=null) navigation.localMatch()
             else { controller=MatchController(LocalGameSession.preview());signature="" }
         })).width(240f).height(42f).padBottom(8f).row()
-        if(navigation!=null) panel.add(button("Меню",navigation::menu).apply { name = "local-menu" }).width(240f).height(42f).padBottom(14f).row()
+        panel.add(button("Меню",::openPauseMenu).apply { name = "local-menu" }).width(240f).height(42f).padBottom(14f).row()
         panel.add(Label("Локально • за обе стороны\nEnter — закончить ход\nEsc / ПКМ — отмена\nF — повернуть доску",skin).apply {
             setUiFontScale(.62f); setWrap(true)
         }).width(240f).row()
@@ -112,16 +122,56 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
         }
         stage.addActor(skillHud)
         stage.addActor(kingThreat)
+        stage.addActor(pauseMenu)
+        settingsOverlay?.let(stage::addActor)
     }
 
     private fun button(text: String, action: () -> Unit): TextButton = TextButton(text,skin).apply {
         label.setUiFontScale(.78f)
-        addListener(object:ChangeListener() { override fun changed(event: ChangeEvent?, actor: Actor?) { drag.cancel(); action() } })
+    }.bindCommand { drag.cancel(); action() }
+
+    private fun openPauseMenu() {
+        drag.cancel()
+        skillHud.hideHelp()
+        sandboxPanel?.cancelPlacement()
+        pauseMenu.open()
     }
 
+    private fun closePauseMenu() { pauseMenu.close() }
+
+    private fun openMatchSettings() {
+        val overlay = settingsOverlay ?: return
+        drag.cancel()
+        skillHud.hideHelp()
+        sandboxPanel?.cancelPlacement()
+        pauseMenu.close()
+        overlay.open()
+    }
+
+    private fun matchModalOpen() = pauseMenu.isVisible || settingsOverlay?.isVisible == true
+
     override fun show() {
-        Gdx.input.inputProcessor=InputMultiplexer(stage,object:InputAdapter() {
+        Gdx.input.inputProcessor=InputMultiplexer(object : InputAdapter() {
+            override fun keyDown(keycode: Int): Boolean {
+                if (!matchModalOpen()) return false
+                if (keycode == Input.Keys.ESCAPE) {
+                    if (settingsOverlay?.isVisible == true) settingsOverlay.back() else pauseMenu.back()
+                } else stage.keyDown(keycode)
+                return true
+            }
+            override fun keyUp(keycode: Int): Boolean {
+                if (!matchModalOpen()) return false
+                stage.keyUp(keycode)
+                return true
+            }
+            override fun keyTyped(character: Char): Boolean {
+                if (!matchModalOpen()) return false
+                stage.keyTyped(character)
+                return true
+            }
+        }, stage,object:InputAdapter() {
             override fun touchDown(screenX: Int, screenY: Int, pointer: Int, button: Int): Boolean {
+                if (matchModalOpen()) return true
                 if(button==Input.Buttons.RIGHT) { drag.cancel(); controller.clear(); return true }
                 if(button!=Input.Buttons.LEFT || pointer!=0) return false
                 val p=viewport.unproject(Vector2(screenX.toFloat(),screenY.toFloat()))
@@ -141,12 +191,14 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
                 return false
             }
             override fun touchDragged(screenX: Int, screenY: Int, pointer: Int): Boolean {
+                if (matchModalOpen()) return true
                 if(pointer!=0 || drag.pieceId==null) return false
                 val p=viewport.unproject(Vector2(screenX.toFloat(),screenY.toFloat()))
                 drag.move(Point(p.x,p.y))
                 return true
             }
             override fun touchUp(screenX: Int, screenY: Int, pointer: Int, button: Int): Boolean {
+                if (matchModalOpen()) return true
                 if(pointer!=0 || button!=Input.Buttons.LEFT || drag.pieceId==null) return false
                 val p=viewport.unproject(Vector2(screenX.toFloat(),screenY.toFloat()))
                 drag.move(Point(p.x,p.y))
@@ -165,7 +217,12 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
                     if (controller.canEndTurn()) { drag.cancel(); controller.endTurn() }
                     true
                 }
-                Input.Keys.ESCAPE -> {drag.cancel();sandboxPanel?.cancelPlacement();controller.clear();true}
+                Input.Keys.ESCAPE -> {
+                    if (controller.selected != null || controller.spell != null || controller.promotion != null) {
+                        drag.cancel(); sandboxPanel?.cancelPlacement(); controller.clear()
+                    } else openPauseMenu()
+                    true
+                }
                 Input.Keys.F -> {drag.cancel();geometry.flipped=!geometry.flipped;true}
                 else -> false
             }
@@ -219,8 +276,10 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
         kingThreat.refresh(renderer.threatNotice)
         boardSounds.update(controller.session, controller.session.snapshot(), renderer.threatNotice, drag::isFloating)
             ?.let(boardSoundPlayer::play)
+        val modalOpen = stage.actors.any { it is Window && it.isVisible && it.isModal }
+        if (modalOpen) renderer.drawOverlay(batch, viewport.camera.combined, viewport.worldWidth, viewport.worldHeight)
         stage.act(delta.coerceAtMost(.1f)); stage.draw()
-        renderer.drawOverlay(batch, viewport.camera.combined, viewport.worldWidth, viewport.worldHeight)
+        if (!modalOpen) renderer.drawOverlay(batch, viewport.camera.combined, viewport.worldWidth, viewport.worldHeight)
         frames++
         if(frames==7 && System.getProperty("mobachess.smoke")=="true") smoke()
         if(frames==7 && System.getProperty("mobachess.sandboxSmoke")=="true") sandboxSmoke()

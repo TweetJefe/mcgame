@@ -1,10 +1,9 @@
 package org.mobachess.screen
 
 import com.badlogic.gdx.graphics.Color
-import com.badlogic.gdx.scenes.scene2d.Actor
+import com.badlogic.gdx.scenes.scene2d.ui.TextButton
 import com.badlogic.gdx.scenes.scene2d.ui.Dialog
 import com.badlogic.gdx.scenes.scene2d.ui.Table
-import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener
 import model.FigureColor
 import org.mobachess.assets.setUiFontScale
 import org.mobachess.assets.GameAssets
@@ -81,7 +80,6 @@ class OnlineDraftScreen(assets: GameAssets, navigation: ScreenNavigation, val se
 
 
     init {
-        skin.add("default", com.badlogic.gdx.scenes.scene2d.ui.Window.WindowStyle(assets.font, gold, background("17212CF5")).apply { stageBackground = background("00000088") })
         root.pad(24f)
         val header = Table()
         header.add(button("Покинуть драфт", "back", ::back)).width(230f).height(44f)
@@ -271,7 +269,8 @@ class OnlineDraftScreen(assets: GameAssets, navigation: ScreenNavigation, val se
             else if (session.connected) "Отменить драфт без поражения? Следующий выход до завершения партии будет засчитан как поражение. Дождитесь подтверждения сервера."
             else "Связь потеряна. Выйти в меню? Если вы не вернётесь вовремя, сервер отменит драфт без поражения."
         dialog.contentTable.add(label(explanation).apply { setWrap(true) }).width(850f).pad(24f)
-        dialog.button("Остаться", false); dialog.button(if (session.connected && penalty) "Выйти с поражением" else if (session.connected) "Отменить драфт" else "В меню", true)
+        dialog.button("Остаться", false)
+        dialog.button(if (session.connected && penalty) "Выйти с поражением" else if (session.connected) "Отменить драфт" else "В меню", true, skin.get("danger", TextButton.TextButtonStyle::class.java))
         exitDialog = dialog
         dialog.show(stage, null)
         dialog.setPosition((stage.width - dialog.width) / 2, (stage.height - dialog.height) / 2)

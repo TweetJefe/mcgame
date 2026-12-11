@@ -218,7 +218,7 @@ class AccountScreen(
         }).left().padBottom(22f).row()
         action("Играть онлайн", "account-play", navigation::play)
         divider()
-        profileRow("История и статистика", "account-history", navigation::history)
+        profileRow("История и статистика", "account-history", navigation::historyFromProfile)
         profileRow("Активные сессии", "account-sessions", navigation::sessions)
         profileRow("Друзья", "account-friends", navigation::friends)
         divider()
@@ -376,7 +376,7 @@ class AccountScreen(
                             val message = account.error ?: "Не удалось выполнить запрос. Проверьте данные и соединение."
                             if (source == Form.ROTATE && account.identity == null) showForm(Form.LOGIN, message) else notice = message
                         }
-                        source == Form.LOGIN -> afterSignIn()
+                        source == Form.LOGIN -> navigation.menu()
                         account.pendingRecoveryKey != null -> { keySource = source; showForm(Form.KEY) }
                         else -> showForm(if (account.identity != null) Form.PROFILE else Form.LOGIN,
                             "Платформа не вернула ключ. После входа получите новый ключ в профиле.")

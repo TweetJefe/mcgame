@@ -9,15 +9,18 @@ import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.graphics.GL20
 import com.badlogic.gdx.graphics.g2d.SpriteBatch
 import com.badlogic.gdx.graphics.g2d.TextureRegion
-import com.badlogic.gdx.scenes.scene2d.Actor
 import com.badlogic.gdx.scenes.scene2d.Stage
 import com.badlogic.gdx.scenes.scene2d.ui.*
-import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener
 import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable
 import com.badlogic.gdx.utils.viewport.FitViewport
 import org.mobachess.assets.setUiFontScale
 import org.mobachess.assets.GameAssets
 import org.mobachess.session.GameSession
+import org.mobachess.screen.menu.ControlAppearance
+import org.mobachess.screen.menu.bindCommand
+import org.mobachess.screen.menu.bindSelection
+import org.mobachess.screen.menu.MenuDecoration
+import org.mobachess.screen.menu.installControlKeyboard
 
 interface ScreenNavigation {
     fun menu()
@@ -37,6 +40,7 @@ interface ScreenNavigation {
     fun friends() {}
     fun invitedMatch(inviteId: String) {}
     fun history() {}
+    fun historyFromProfile() = history()
     fun logout() {}
     fun pendingResult(matchId: String?) {}
     fun onlineDraft(session: org.mobachess.session.online.OnlineGameSession) { session.close(); menu() }
@@ -51,21 +55,18 @@ abstract class SimpleScreen(protected val assets: GameAssets, protected val navi
     protected val skin = Skin()
     protected val root = Table()
     protected val gold = Color.valueOf("E5C88B")
-    protected val muted = Color.valueOf("ABB2B5")
+    protected val muted = Color.valueOf("C2AEA6")
+    protected val controlAppearance = ControlAppearance(assets)
 
     init {
         skin.add("default", Label.LabelStyle(assets.font, Color.valueOf("EEE9DF")))
         skin.add("small", Label.LabelStyle(assets.small, Color.valueOf("EEE9DF")))
-        skin.add("default", TextButton.TextButtonStyle().apply {
-            font = assets.font; fontColor = Color.valueOf("EEE9DF")
-            up = background("283039"); over = background("3B4854"); down = background("665534")
-            checked = background("665534"); disabled = background("171C22")
-            disabledFontColor = Color.valueOf("646C72")
-        })
-        skin.add("card", Button.ButtonStyle().apply {
-            up = background("252D34"); over = background("3A4651"); down = background("695A3E")
-            checked = background("695A3E"); disabled = background("181D22")
-        })
+        skin.add("default", controlAppearance.textButtonStyle(assets.font))
+        skin.add("primary", controlAppearance.textButtonStyle(assets.font, ControlAppearance.Emphasis.PRIMARY))
+        skin.add("danger", controlAppearance.textButtonStyle(assets.font, ControlAppearance.Emphasis.DANGER))
+        skin.add("card", controlAppearance.cardStyle())
+        skin.add("default", controlAppearance.windowStyle(assets.font))
+        installControlKeyboard(stage)
         root.setFillParent(true)
         root.pad(40f)
         stage.addActor(root)
@@ -73,27 +74,19 @@ abstract class SimpleScreen(protected val assets: GameAssets, protected val navi
 
     protected fun background(hex: String) = TextureRegionDrawable(TextureRegion(assets.pixel)).tint(Color.valueOf(hex))
     protected fun installTextFieldStyle() {
-        skin.add("default", TextField.TextFieldStyle().apply {
-            font = assets.font
-            fontColor = Color.valueOf("EEE9DF")
-            background = this@SimpleScreen.background("283039")
-            focusedBackground = this@SimpleScreen.background("3B4854")
-            disabledBackground = this@SimpleScreen.background("171C22")
-            cursor = this@SimpleScreen.background("E5C88B")
-            selection = this@SimpleScreen.background("665534")
-            messageFont = assets.small
-            messageFontColor = muted
-        })
+        skin.add("default", controlAppearance.fieldStyle(assets.font, assets.small))
     }
+
     protected fun label(text: String, small: Boolean = false): Label = Label(text, skin, if (small) "small" else "default")
     protected fun button(text: String, name: String = text, action: () -> Unit): TextButton = TextButton(text, skin).apply {
         this.name = name
-        setProgrammaticChangeEvents(false)
         label.setUiFontScale(.84f)
-        addListener(object : ChangeListener() {
-            override fun changed(event: ChangeEvent?, actor: Actor?) { if (!isDisabled) action() }
-        })
-    }
+    }.bindCommand(action)
+
+    protected fun selectionButton(text: String, name: String, action: () -> Unit): TextButton = TextButton(text, skin).apply {
+        this.name = name
+        label.setUiFontScale(.84f)
+    }.bindSelection(action)
 
     protected open fun update(delta: Float) {}
     protected open fun back() { navigation.menu() }
@@ -120,8 +113,12 @@ abstract class SimpleScreen(protected val assets: GameAssets, protected val navi
     }
     protected open fun drawBackground() {
         batch.draw(assets.texture(assets.backgroundPath), 0f, 0f, 1600f, 900f)
-        batch.color = Color(.025f, .04f, .055f, .91f)
-        batch.draw(assets.pixel, 0f, 0f, 1600f, 900f)
+        for (i in 0 until 40) {
+            val t = (i + .5f) / 40f
+            batch.setColor(MenuDecoration.INK.r, MenuDecoration.INK.g, MenuDecoration.INK.b,
+                .86f - .16f * kotlin.math.sin(Math.PI * t).toFloat())
+            batch.draw(assets.pixel, i * 40f, 0f, 40f, 900f)
+        }
     }
     override fun resize(width: Int, height: Int) { viewport.update(width, height, true) }
     override fun hide() { Gdx.input.inputProcessor = null }
