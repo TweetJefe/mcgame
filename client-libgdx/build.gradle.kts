@@ -275,6 +275,16 @@ tasks.register<JavaExec>("brandMenuUiSmoke") {
     workingDir(rootProject.projectDir)
 }
 
+tasks.register<JavaExec>("matchSearchUiSmoke") {
+    group = "verification"
+    description = "Поиск в Play: настоящая отрисовка, отмена и передача сессии из вторичных экранов"
+    dependsOn("jvmTestClasses")
+    mainClass.set("org.mobachess.MatchSearchUiSmoke")
+    classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
+        kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+}
+
 
 // Оба пользовательских пути справки: каталог и окно героя поверх онлайн-драфта.
 tasks.register<JavaExec>("heroDetailsUiSmoke") {
@@ -329,6 +339,92 @@ tasks.register<JavaExec>("endTurnUiSmoke") {
     description = "Графическая проверка блокировки конца хода кнопкой и Enter"
     dependsOn("jvmTestClasses")
     mainClass.set("org.mobachess.EndTurnUiSmoke")
+    classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
+        kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+}
+
+// Общая тема: ввод сервера, состояния кнопок, расстановка и подтверждение сессий.
+tasks.register<JavaExec>("commonControlsUiSmoke") {
+    group = "verification"
+    description = "Общие контролы: мышь, Tab/Enter, disabled, драфт и сессии"
+    dependsOn("jvmTestClasses")
+    mainClass.set("org.mobachess.CommonControlsUiSmoke")
+    classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
+        kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+}
+
+// Настройки проверяются настоящими Scene2D-контролами и повторным открытием поверх Stage.
+tasks.register<JavaExec>("settingsUiSmoke") {
+    group = "verification"
+    description = "Настройки: ползунки, клавиатура, сохранение, переиспользуемое окно и размеры"
+    dependsOn("jvmTestClasses")
+    mainClass.set("org.mobachess.SettingsUiSmoke")
+    classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
+        kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+}
+
+// Меню поверх живого матча: ввод, подтверждение, часы и размеры окна без сервера.
+tasks.register<JavaExec>("matchMenuUiSmoke") {
+    group = "verification"
+    dependsOn("jvmTestClasses")
+    mainClass.set("org.mobachess.MatchMenuUiSmoke")
+    classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
+        kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+}
+
+// Настройки над живым матчем: lifecycle, ввод, часы и события подменного транспорта.
+tasks.register<JavaExec>("matchSettingsUiSmoke") {
+    group = "verification"
+    description = "Настройки без выхода из локального/онлайн-матча и песочницы"
+    dependsOn("jvmTestClasses")
+    mainClass.set("org.mobachess.MatchSettingsUiSmoke")
+    classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
+        kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+}
+
+// Покрытие края измеряется в GL на прозрачном framebuffer отдельно от обычных JVM-тестов.
+tasks.register<JavaExec>("uiShapesUiSmoke") {
+    group = "verification"
+    description = "Сглаживание контуров UI, Retina, tint и восстановление Batch"
+    dependsOn("jvmTestClasses")
+    mainClass.set("org.mobachess.UiShapesUiSmoke")
+    classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
+        kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+}
+
+// Реальные события расстановки проверяются на обоих экранах одним общим view.
+tasks.register<JavaExec>("preparationUiSmoke") {
+    group = "verification"
+    description = "Общая локальная/онлайн-расстановка, перетаскивание и авторитетные снимки"
+    dependsOn("jvmTestClasses")
+    mainClass.set("org.mobachess.PreparationUiSmoke")
+    classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
+        kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+    args(providers.gradleProperty("preparationCapture").getOrElse(layout.buildDirectory.dir("reports/preparation-ui").get().asFile.absolutePath))
+}
+
+tasks.register<JavaExec>("sandboxWssSmoke") {
+    group = "verification"
+    description = "Очистка доски через настоящий Python WSS, клиентскую сессию и Scene2D"
+    dependsOn("jvmTestClasses")
+    mainClass.set("org.mobachess.SandboxWssSmoke")
+    classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
+        kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+}
+
+// Контраст и семантика контролов проверяются на настоящих локальном и сетевом редакторах.
+tasks.register<JavaExec>("editorControlsUiSmoke") {
+    group = "verification"
+    dependsOn("jvmTestClasses")
+    mainClass.set("org.mobachess.EditorControlsUiSmoke")
     classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
         kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
     workingDir(rootProject.projectDir)

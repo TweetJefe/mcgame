@@ -4,9 +4,10 @@ import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.graphics.Texture
 import com.badlogic.gdx.graphics.g2d.Batch
 import com.badlogic.gdx.scenes.scene2d.utils.BaseDrawable
+import org.mobachess.render.UiShapes
 
 /** Геометрические рамки рисуются в логических координатах вместе с кнопкой. */
-class MenuDecoration(private val pixel: Texture) {
+class MenuDecoration(private val pixel: Texture, private val shapes: UiShapes? = null) {
     companion object {
         val INK = Color.valueOf("121014")
         val IVORY = Color.valueOf("E9D9BE")
@@ -16,7 +17,8 @@ class MenuDecoration(private val pixel: Texture) {
     }
     fun fill(batch: Batch, color: Color, x: Float, y: Float, w: Float, h: Float, alpha: Float = 1f) {
         batch.setColor(color.r,color.g,color.b,alpha)
-        batch.draw(pixel,x,y,w,h)
+        if (shapes == null) batch.draw(pixel,x,y,w,h)
+        else shapes.draw(batch) { shapes.rectangle(batch, x, y, w, h) }
     }
     fun selection(batch: Batch, x: Float, y: Float, w: Float, h: Float, pressed: Boolean) {
         val saved=batch.packedColor
