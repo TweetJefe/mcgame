@@ -1,13 +1,19 @@
 package org.mobachess.presentation
 
+import game.heroes.HeroType
 import org.mobachess.match.state.ClientGameState
 import org.mobachess.match.state.OnlinePiece
 
-/** Только внешний вид из разрешённых клиенту данных, без восстановления скрытых источников. */
+/** Внешний вид зависит от получателя снимка, а не от того, чья сейчас очередь. */
 object OnlinePieceAppearance {
-    fun displayed(state: ClientGameState,piece: OnlinePiece): OnlinePiece {
-        val origin = state.final.illusions.firstOrNull { it.pieceId == piece.id } ?: return piece
-        val source = state.pieces.firstOrNull { it.id == origin.sourceId } ?: return piece
-        return piece.copy(heroId=source.heroId,heroName=source.heroName)
+    fun displayed(state: ClientGameState, piece: OnlinePiece): OnlinePiece {
+        val origin = state.final.illusions.firstOrNull { it.pieceId == piece.id }
+        if (piece.side == state.viewerSide) {
+            return if (piece.isIllusion || piece.heroId == HeroType.ILLUSION.name || origin != null)
+                piece.copy(heroId = HeroType.ILLUSION.name, heroName = "Иллюзия") else piece
+        }
+        // Современный сервер уже маскирует чужую копию; связь есть только в старых снимках.
+        val source = origin?.let { record -> state.pieces.firstOrNull { it.id == record.sourceId } } ?: return piece
+        return piece.copy(heroId = source.heroId, heroName = source.heroName)
     }
 }

@@ -77,6 +77,8 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry,
     private val phoenixHatch = StationarySpriteEffectRenderer(assets, org.mobachess.presentation.animation.PhoenixHatchEffectFactory.PATH, org.mobachess.presentation.animation.PhoenixHatchEffectFactory())
     private val phoenixEgg = StationarySpriteEffectRenderer(assets, org.mobachess.presentation.animation.PhoenixEggEffectFactory.PATH, org.mobachess.presentation.animation.PhoenixEggEffectFactory())
     private val clownSplit = ClownSplitRenderer()
+    private val illusionHits = org.mobachess.presentation.animation.ClownIllusionHitTimeline()
+    private val illusionCloud = ClownIllusionHitRenderer(assets)
     private val clownBox = StationarySpriteEffectRenderer(assets,
         org.mobachess.presentation.animation.ClownBoxEffectFactory.PATH,
         org.mobachess.presentation.animation.ClownBoxEffectFactory())
@@ -106,6 +108,7 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry,
         ambush.update(controller.session, state, Gdx.graphics.deltaTime)
         phoenixCapture.update(controller.session, state, Gdx.graphics.deltaTime)
         clownSplit.update(controller.session, state, Gdx.graphics.deltaTime)
+        illusionHits.update(controller.session, state, Gdx.graphics.deltaTime)
         clownBox.update(controller.session, state, Gdx.graphics.deltaTime)
         phoenixEgg.update(controller.session, state, Gdx.graphics.deltaTime)
         phoenixHatch.update(controller.session, state, Gdx.graphics.deltaTime)
@@ -173,16 +176,16 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry,
         val retainedPieces = (clownSplit.retainedPieces() + phoenixCapture.retainedPieces() + revengeSpirit.retainedPieces() + lightning.retainedPieces() + moleminerUltimate.retainedPieces())
             .filter { state.pieces()[it.id()]?.isRemoved == true }.distinctBy { it.id() }
         (visiblePieces + retainedPieces + ambush.retainedPieces().filter { state.pieces()[it.id()]?.status() == game.state.PieceState.Status.HIDDEN_BOG })
-            .sortedWith(compareBy<game.state.PieceState> { if (drag.isFloating(it.id()) || animations.isPlaying(it.id())) 1 else 0 }
+            .sortedWith(compareBy<game.state.PieceState> { if (drag.isFloating(it.id()) || animations.isPlaying(it.id()) || illusionHits.isPlaying(it.id())) 1 else 0 }
                 .thenByDescending { geometry.display(it.position()).row }.thenBy { it.position().column })
             .forEach { actual ->
                 val piece = ClownView.displayed(state, actual)
                 val square = piece.position()
                 val home = geometry.anchor(square)
-                val animatedPoses = pull.pose(actual.id(), square, geometry)?.let { listOf(it) } ?: clownSplit.pose(actual.id(), geometry)?.let { listOf(it) } ?: phoenixCapture.pose(actual.id(), geometry)?.let { listOf(it) } ?: shuffle.pose(actual.id(), square, geometry)?.let { listOf(it) } ?: animations.poses(actual.id(), geometry)
+                val animatedPoses = illusionHits.pose(actual.id(), geometry)?.let { listOf(it) } ?: pull.pose(actual.id(), square, geometry)?.let { listOf(it) } ?: clownSplit.pose(actual.id(), geometry)?.let { listOf(it) } ?: phoenixCapture.pose(actual.id(), geometry)?.let { listOf(it) } ?: shuffle.pose(actual.id(), square, geometry)?.let { listOf(it) } ?: animations.poses(actual.id(), geometry)
                 val poses = animatedPoses ?: listOf(PiecePose(home, home, 0f, 1f - geometry.display(square).row * .027f))
                 poses.filter { it.opacity > 0f }.forEach { pose ->
-                    val opacity = pose.opacity * invisibility.opacity(state, actual) * if (moleminerMines.replacesModel(state, actual)) 0f else 1f
+                    val opacity = pose.opacity * illusionHits.opacity(actual.id()) * invisibility.opacity(state, actual) * if (moleminerMines.replacesModel(state, actual)) 0f else 1f
                     val anchor = drag.anchor(actual.id(), pose.anchor)
                     val ground = pose.ground
                     val rotation = if (drag.isFloating(actual.id())) drag.rotation(actual.id()) else pose.rotation
@@ -250,6 +253,11 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry,
                 it.position() != null && invisibility.opacity(state, it) > 0f
             } == true
         })
+        illusionHits.active.forEach { playing ->
+            state.pieces()[playing.animation.illusionId]?.takeIf { invisibility.opacity(state, it) > 0f }?.let {
+                illusionCloud.draw(batch, geometry, playing.animation.square, playing.age, invisibility.opacity(state, it))
+            }
+        }
         portals.draw(batch, geometry, SpriteEffectLayer.IN_FRONT)
         laser.draw(batch, geometry)
         lightning.draw(batch, geometry, LightningPlane.SKY)
@@ -304,6 +312,6 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry,
         shapes.triangle(v[0].x,v[0].y,v[1].x,v[1].y,v[2].x,v[2].y)
         shapes.triangle(v[0].x,v[0].y,v[2].x,v[2].y,v[3].x,v[3].y)
     }
-    fun dispose() { statuses.dispose(); clownBox.dispose(); pull.dispose(); phoenixHatch.dispose(); phoenixEgg.dispose(); phoenixCapture.dispose(); ambush.dispose(); yagaSummon.dispose(); lotus.dispose(); leshy.dispose(); shuffle.dispose(); rebirth.dispose(); pot.dispose(); yarn.dispose(); moleminerMines.dispose(); moleminerUltimate.dispose(); faunClouds.dispose(); invisibility.dispose(); forge.dispose(); revengeSpirit.dispose(); portals.dispose(); laser.dispose(); clipping.dispose(); bountyPoster.dispose(); crowUltimate.dispose(); screenEffect.dispose(); transformation.dispose(); rewindVortices.dispose(); castFlashes.dispose(); shadows.dispose(); shapes.dispose() }
+    fun dispose() { illusionCloud.dispose(); statuses.dispose(); clownBox.dispose(); pull.dispose(); phoenixHatch.dispose(); phoenixEgg.dispose(); phoenixCapture.dispose(); ambush.dispose(); yagaSummon.dispose(); lotus.dispose(); leshy.dispose(); shuffle.dispose(); rebirth.dispose(); pot.dispose(); yarn.dispose(); moleminerMines.dispose(); moleminerUltimate.dispose(); faunClouds.dispose(); invisibility.dispose(); forge.dispose(); revengeSpirit.dispose(); portals.dispose(); laser.dispose(); clipping.dispose(); bountyPoster.dispose(); crowUltimate.dispose(); screenEffect.dispose(); transformation.dispose(); rewindVortices.dispose(); castFlashes.dispose(); shadows.dispose(); shapes.dispose() }
 }
 

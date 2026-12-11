@@ -29,6 +29,7 @@ class OnlineAbilityTimeline {
     data class TerrainPlaying(val event: OnlineEvent, val ability: String, val actor: OnlinePiece?,
         val origin: OnlineSquare?, val destination: OnlineSquare?, val cells: List<OnlineSquare>, var age: Float = 0f, val priorActor: OnlinePiece? = null, val subjects: List<OnlinePiece> = emptyList(), val resultingSubjects: List<OnlinePiece> = emptyList(), val volley: BolotnikVolley? = null) {
         val duration get() = when (ability) {
+            ClownIllusionHitAnimation.EFFECT -> ClownIllusionHitAnimation.DURATION
             "INVISIBILITY" -> FaunInvisibilityVisuals.DURATION
             "PLANT_MINE" -> MoleminerMineArt.PLANT_DURATION
             BolotnikArt.VOLLEY -> BolotnikArt.DURATION
@@ -70,6 +71,7 @@ class OnlineAbilityTimeline {
             playing.clear(); terrainPlaying.clear(); primed = true; return
         }
         if (after.version <= version) return
+        terrainPlaying.removeAll { it.ability == ClownIllusionHitAnimation.EFFECT && !OnlineClownIllusionHit.isCurrent(it, after) }
         terrainPlaying.removeAll { effect ->
             effect.ability == "BOX" && effect.resultingSubjects.any { subject ->
                 val current = after.pieces.firstOrNull { it.id == subject.id }
@@ -95,6 +97,15 @@ class OnlineAbilityTimeline {
             if (ability == "shiva.lotus" && event.canonicalKind == "ABILITY_USED" && after.events
                 .dropWhile { it.id <= event.id }.takeWhile { it.canonicalKind != "ABILITY_USED" }
                 .any { it.actorId == event.actorId && it.effectType == "shiva.dispelled" }) return@forEach
+            // Попытка взятия требует пары MOVE + HIT и обеих видимых фигур; это не самостоятельный эффект.
+            if (ability == ClownIllusionHitAnimation.EFFECT || event.kind == "ILLUSION_HIT") {
+                OnlineClownIllusionHit.create(event, before, after, after.events.filter { it.id > highWater })?.let { effect ->
+                    terrainPlaying.removeAll { old -> old.ability == ClownIllusionHitAnimation.EFFECT &&
+                        (old.event.actorId == event.actorId || old.event.targetId == event.targetId) }
+                    terrainPlaying.add(effect); startedCount++
+                }
+                return@forEach
+            }
             val terrainAbility = when {
                 event.canonicalKind == "ABILITY_USED" && event.abilityId in OnlineFinalEvents.abilities -> event.abilityId
                 event.effectType in OnlineFinalEvents.effects -> event.effectType

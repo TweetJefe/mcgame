@@ -31,11 +31,16 @@ class OnlineAbilityRenderer(private val assets: GameAssets,
     private val statuses = FigureStatusRenderer(assets)
     private var currentState: org.mobachess.match.state.ClientGameState? = null
     fun currentPiece(id: Int) = currentState?.pieces?.firstOrNull { it.id == id }
+    private fun appearance(piece: OnlinePiece): OnlinePiece = currentState?.let {
+        org.mobachess.presentation.OnlinePieceAppearance.displayed(it, piece)
+    } ?: piece
+
     fun modelRegion(piece: OnlinePiece): com.badlogic.gdx.graphics.g2d.TextureRegion? {
+        val model = appearance(piece)
         if (piece.boxed) return assets.uiSprite(org.mobachess.presentation.animation.ClownBoxEffectFactory.MODEL_PATH)
-        val hero = piece.heroId?.let { id -> HeroType.entries.firstOrNull { it.name == id } }
-        val color = if(piece.side == OnlineSide.WHITE) FigureColor.WHITE else FigureColor.BLACK
-        return assets.sprite(hero ?: HeroType.NONE, piece.body, color)
+        val hero = model.heroId?.let { id -> HeroType.entries.firstOrNull { it.name == id } }
+        val color = if(model.side == OnlineSide.WHITE) FigureColor.WHITE else FigureColor.BLACK
+        return assets.sprite(hero ?: HeroType.NONE, model.body, color)
     }
     fun yarnWraps(batch: SpriteBatch, geometry: BoardGeometry, timeline: OnlineAbilityTimeline, front: Boolean) {
         timeline.active.filter { it.ability == "YARN" }.forEach { heroes.yarnWraps(batch, geometry, it, this, front) }
@@ -54,7 +59,7 @@ class OnlineAbilityRenderer(private val assets: GameAssets,
               anchor: Point = geometry.anchor(Position(piece.position.row, piece.position.column)), scale: Float = 1f, opacity: Float = 1f, treeGrowth: Float = 1f,
               depth: Float = BoardFigureLayout.depth(geometry.display(Position(piece.position.row,piece.position.column)).row.toFloat()),
               ground: Point = anchor, rotation: Float = 0f) {
-        val bounds = drawModel(batch, geometry, piece, selected, anchor, scale, opacity, treeGrowth, depth, ground, rotation)
+        val bounds = drawModel(batch, geometry, appearance(piece), selected, anchor, scale, opacity, treeGrowth, depth, ground, rotation)
         if (bounds != null && currentState?.economy?.marks?.any { it.targetId == piece.id } == true) {
             wanted.draw(batch, bounds, depth * scale, opacity * visibility(piece.id))
         }
