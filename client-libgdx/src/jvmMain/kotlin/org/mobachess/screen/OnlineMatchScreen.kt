@@ -415,7 +415,7 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
             if (session.visuals.active.isNotEmpty()) return
             check(session.visuals.startedCount == 6) { "Missing native hero effects: ${session.visuals.startedCount}" }
             if (nextThreeHeroesSmokeEnabled) org.mobachess.transport.game.NextThreeHeroesDemo.checkFinal(state) else {
-            check(state.economy.whiteHalves == 6 && state.economy.blackHalves == 15 && state.economy.marks.isEmpty()) { "Unexpected final economy: ${state.economy}" }
+            check(state.economy.whiteHalves == 3 && state.economy.blackHalves == 17 && state.economy.marks.isEmpty()) { "Unexpected final economy: ${state.economy}" }
             check(state.pieces.none { it.id in setOf(5, 6, 8) }) { "Missing revenge capture" }
             }
             if (!threeResumed) {

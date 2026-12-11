@@ -50,14 +50,18 @@ object BoxMovementUiSmoke {
                     override fun menu() {}; override fun heroes() {}; override fun localMatch() {}
                     override fun sandbox() {}; override fun match(session: GameSession) {}
                 }
-                val box = """{"id":1,"kind":"ABILITY_USED","turn_number":1,"actor_id":5,"target_id":3,"ability_id":"BOX","from_position":{"row":2,"column":2},"to_position":{"row":3,"column":3}}"""
-                fun movement(id: Int, fr: Int, fc: Int, tr: Int, tc: Int) = """{"id":$id,"kind":"MOVE","turn_number":1,"actor_id":3,"from_position":{"row":$fr,"column":$fc},"to_position":{"row":$tr,"column":$tc}}"""
-                fun snapshot(row: Int, col: Int, boxed: Boolean, used: Boolean, events: String) = """{
-                    "phase":"ACTIVE","viewer_side":"$side","active_side":"$side","turn_number":1,"move_used":$used,
+                val firstTurn = if (side == "WHITE") 1 else 2
+                fun cast(id: Int, turn: Int, row: Int, col: Int) = """{"id":$id,"kind":"ABILITY_USED","turn_number":$turn,"actor_id":5,"target_id":3,"ability_id":"BOX","from_position":{"row":2,"column":2},"to_position":{"row":$row,"column":$col}}"""
+                val box = cast(1, firstTurn, 3, 3)
+                fun movement(id: Int, turn: Int, fr: Int, fc: Int, tr: Int, tc: Int) = """{"id":$id,"kind":"MOVE","turn_number":$turn,"actor_id":3,"from_position":{"row":$fr,"column":$fc},"to_position":{"row":$tr,"column":$tc}}"""
+                fun snapshot(row: Int, col: Int, boxed: Boolean, used: Boolean, events: String,
+                             turn: Int = firstTurn, ready: Boolean = !boxed && !used,
+                             expires: Int = firstTurn + 2) = """{
+                    "phase":"ACTIVE","viewer_side":"$side","active_side":"$side","turn_number":$turn,"move_used":$used,
                     "sandbox":{"enabled":true,"unlimited":true,"catalog":[{"body":"PAWN","title":"Пешка"}]},
                     "pieces":[{"id":1,"side":"WHITE","body":"KING","position":{"row":0,"column":0}},
                     {"id":2,"side":"BLACK","body":"KING","position":{"row":7,"column":7}},
-                    {"id":3,"side":"$side","body":"PAWN","position":{"row":$row,"column":$col},"boxed":$boxed,"boxed_through_turn":3,"move_available":${!used}},
+                    {"id":3,"side":"$side","body":"PAWN","position":{"row":$row,"column":$col},"boxed":$boxed,"boxed_through_turn":${if (boxed) expires else 0},"move_available":$ready},
                     {"id":5,"side":"$side","body":"KNIGHT","hero_id":"CLOWNGANGER","position":{"row":2,"column":2}}],
                     "events":[$events],"clock":{"white_ns":99000000000,"black_ns":99000000000},"outcome":{"finished":false}}
                 """
@@ -85,6 +89,9 @@ object BoxMovementUiSmoke {
                     emit("Snapshot", snapshot(3,3,true,false,box), 2)
                     assertTrue(session.visuals.terrainActive.any { it.ability == "BOX" })
                     capture("$prefix-before-input")
+                    assertFalse(session.state!!.pieces.first { it.id == 3 }.moveAvailable)
+                    emit("Snapshot", snapshot(3,3,true,true,box, firstTurn + 2, ready = true), 3)
+                    ui.render(0f)
                     press(3,3); release(3,3)
                     assertEquals("selection: connected=${session.connected}, screen=${Gdx.graphics.width}x${Gdx.graphics.height}, point=${point(3,3)}, sent=$sent", 3, session.selectedPiece)
                     targets(3,4); ui.render(0f)
@@ -92,13 +99,16 @@ object BoxMovementUiSmoke {
                     capture("$prefix-selected")
                     press(3,4); release(3,4)
                     assertEquals("MovePiece", JsonReader().parse(sent.last()).getString("type"))
-                    val firstMove = movement(2,3,3,3,4)
-                    emit("Snapshot", snapshot(3,4,true,true,"$box,$firstMove"), 3)
+                    val firstMove = movement(2,firstTurn + 2,3,3,3,4)
+                    emit("Snapshot", snapshot(3,4,true,true,"$box,$firstMove", firstTurn + 2), 4)
                     ui.render(.18f)
                     assertTrue(session.movements.active.single().piece.boxed)
                     capture("$prefix-click-moving")
                     ui.render(1f)
-                    emit("Snapshot", snapshot(3,4,true,false,"$box,$firstMove"), 4)
+                    val secondCast = cast(3, firstTurn + 6, 3, 4)
+                    val history = "$box,$firstMove,$secondCast"
+                    emit("Snapshot", snapshot(3,4,true,false,history, firstTurn + 6, expires = firstTurn + 8), 5)
+                    emit("Snapshot", snapshot(3,4,true,false,history, firstTurn + 8, ready = true, expires = firstTurn + 8), 6)
                     ui.render(0f)
                     val renderer = OnlineAbilityRenderer(assets)
                     try { assertSame(assets.uiSprite(ClownBoxEffectFactory.MODEL_PATH).texture,
@@ -114,7 +124,8 @@ object BoxMovementUiSmoke {
                     val payload = JsonReader().parse(sent.last()).get("payload")
                     assertEquals(4,payload.get("destination").getInt("row"))
                     assertEquals(4,payload.get("destination").getInt("column"))
-                    emit("Snapshot", snapshot(4,4,true,true,"$box,$firstMove,${movement(3,3,4,4,4)}"), 5)
+                    emit("Snapshot", snapshot(4,4,true,false,"$history,${movement(4,firstTurn + 8,3,4,4,4)}",
+                        firstTurn + 8, expires = firstTurn + 8), 7)
                     ui.render(.02f); ui.render(.18f)
                     assertTrue(session.movements.active.single().piece.boxed)
                     capture("$prefix-drag-moving")

@@ -380,5 +380,25 @@ class OnlineItemsTest {
             assertFalse(h.session.destroyingSight); assertTrue(h.session.targets.isEmpty())
         }
     }
+
+    @Test fun revisedPricesUseConfirmedCatalogAndHalfGoldAffordability() {
+        for ((itemId, price) in listOf("WITHERED_BRANCH" to 2, "PIRATES_SIGHT" to 3, "POCKET_WARRIOR" to 5)) {
+            Harness().use { h ->
+                val entry = """[{"item_id":"$itemId","name":"$itemId","price":$price,"targeted":true}]"""
+                val shop = items().replace(catalog, entry)
+                h.wire.emit("Snapshot", payload(shop, gold = price * 2 - 1), 2)
+                assertFalse(h.session.canBuyItem(3, itemId))
+                h.wire.emit("Snapshot", payload(shop, gold = price * 2), 3)
+                assertTrue(h.session.canBuyItem(3, itemId))
+                assertEquals(price, h.session.state!!.items.catalog.single().price)
+            }
+        }
+        Harness().use { h ->
+            // Старая партия может прислать прежнюю цену: справка её не переопределяет.
+            h.wire.emit("Snapshot", payload(items(), gold = 2), 2)
+            assertTrue(h.session.canBuyItem(3, "WITHERED_BRANCH"))
+        }
+    }
+
 }
 

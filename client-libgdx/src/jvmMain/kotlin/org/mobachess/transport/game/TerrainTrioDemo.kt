@@ -42,7 +42,7 @@ object TerrainTrioDemo {
         check(state.turnNumber == 9 && state.version == 23L)
         check(state.pieces.map { it.id }.toSet() == setOf(1, 2, 3, 4))
         check(state.pieces.single { it.id == 4 }.position == OnlineSquare(3, 1))
-        check(state.economy.whiteHalves == 20 && state.economy.blackHalves == 16)
+        check(state.economy.whiteHalves == 12 && state.economy.blackHalves == 10)
         check(state.terrain.clouds.isEmpty() && state.terrain.mud.isEmpty() && state.terrain.mines.isEmpty())
         check(state.pieces.none { it.invisible })
     }

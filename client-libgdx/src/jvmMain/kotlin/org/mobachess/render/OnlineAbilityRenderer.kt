@@ -18,6 +18,8 @@ class OnlineAbilityRenderer(private val assets: GameAssets,
                             private val settings: ClientSettings? = null) {
     private val pieceTypeBadges = PieceTypeBadgeRenderer(assets)
     private val wanted = CrowWantedRenderer(assets)
+    private val chargeBadges = LightningChargeBadgeRenderer(assets)
+    private var chargeIndicators: Map<Long, List<org.mobachess.presentation.LightningChargeIndicators.Stack>> = emptyMap()
     private val shadows = PieceShadowRenderer()
     private val clipping = PieceClipRenderer()
     private val outlines = PieceOutlineRenderer()
@@ -31,22 +33,28 @@ class OnlineAbilityRenderer(private val assets: GameAssets,
     private val statuses = FigureStatusRenderer(assets)
     private var currentState: org.mobachess.match.state.ClientGameState? = null
     fun currentPiece(id: Int) = currentState?.pieces?.firstOrNull { it.id == id }
+    private fun appearance(piece: OnlinePiece): OnlinePiece = currentState?.let {
+        org.mobachess.presentation.OnlinePieceAppearance.displayed(it, piece)
+    } ?: piece
+
     fun modelRegion(piece: OnlinePiece): com.badlogic.gdx.graphics.g2d.TextureRegion? {
+        val model = appearance(piece)
         if (piece.boxed) return assets.uiSprite(org.mobachess.presentation.animation.ClownBoxEffectFactory.MODEL_PATH)
-        val hero = piece.heroId?.let { id -> HeroType.entries.firstOrNull { it.name == id } }
-        val color = if(piece.side == OnlineSide.WHITE) FigureColor.WHITE else FigureColor.BLACK
-        return assets.sprite(hero ?: HeroType.NONE, piece.body, color)
+        val hero = model.heroId?.let { id -> HeroType.entries.firstOrNull { it.name == id } }
+        val color = if(model.side == OnlineSide.WHITE) FigureColor.WHITE else FigureColor.BLACK
+        return assets.sprite(hero ?: HeroType.NONE, model.body, color)
     }
     fun yarnWraps(batch: SpriteBatch, geometry: BoardGeometry, timeline: OnlineAbilityTimeline, front: Boolean) {
         timeline.active.filter { it.ability == "YARN" }.forEach { heroes.yarnWraps(batch, geometry, it, this, front) }
     }
     fun updateStatuses(state: org.mobachess.match.state.ClientGameState?, delta: Float, suppressReadiness: Set<Int> = emptySet()) {
         currentState = state
+        chargeIndicators = state?.let(org.mobachess.presentation.LightningChargeIndicators::online).orEmpty()
         wanted.update(delta)
         if (state == null) return
         statuses.update(state.matchId, state.pieces.associate { piece ->
             piece.id.toLong() to org.mobachess.presentation.animation.FigureStatusAnimation.active(piece.stunned,piece.blindTurns > 0,piece.silenced,piece.magicImmune,
-                piece.side == state.viewerSide && piece.ultimateReady && piece.id !in suppressReadiness)
+                piece.ultimateReady && piece.id !in suppressReadiness)
         }, delta)
     }
     private val hookRenderer = EbisuHookRenderer(assets)
@@ -54,9 +62,13 @@ class OnlineAbilityRenderer(private val assets: GameAssets,
               anchor: Point = geometry.anchor(Position(piece.position.row, piece.position.column)), scale: Float = 1f, opacity: Float = 1f, treeGrowth: Float = 1f,
               depth: Float = BoardFigureLayout.depth(geometry.display(Position(piece.position.row,piece.position.column)).row.toFloat()),
               ground: Point = anchor, rotation: Float = 0f) {
-        val bounds = drawModel(batch, geometry, piece, selected, anchor, scale, opacity, treeGrowth, depth, ground, rotation)
+        val bounds = drawModel(batch, geometry, appearance(piece), selected, anchor, scale, opacity, treeGrowth, depth, ground, rotation)
         if (bounds != null && currentState?.economy?.marks?.any { it.targetId == piece.id } == true) {
             wanted.draw(batch, bounds, depth * scale, opacity * visibility(piece.id))
+        }
+        bounds?.let {
+            chargeBadges.draw(batch, it.x, it.y, it.width, it.height, depth * scale, opacity * visibility(piece.id),
+                chargeIndicators[piece.id.toLong()].orEmpty())
         }
     }
 
