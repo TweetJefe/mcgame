@@ -6,11 +6,11 @@ import com.badlogic.gdx.graphics.glutils.ShaderProgram
 import com.badlogic.gdx.utils.Disposable
 
 /** Смешивает соседние кадры одним проходом, сохраняя прозрачность и яркость общих участков. */
-class SpriteFrameBlender : Disposable {
+class SpriteFrameBlender(private val monochrome: Boolean = false) : Disposable {
     private var program: ShaderProgram? = null
 
     fun draw(batch: SpriteBatch, current: TextureRegion, next: TextureRegion, blend: Float, draw: () -> Unit) {
-        if (current === next || blend <= 0f) {
+        if (!monochrome && (current === next || blend <= 0f)) {
             draw()
             return
         }
@@ -23,6 +23,7 @@ class SpriteFrameBlender : Disposable {
         batch.shader = shader
         shader.setUniformf("u_frameOffset", next.u - current.u, next.v - current.v)
         shader.setUniformf("u_frameBlend", blend.coerceIn(0f, 1f))
+        shader.setUniformf("u_monochrome", if (monochrome) 1f else 0f)
         try {
             draw()
             batch.flush()
@@ -60,12 +61,15 @@ class SpriteFrameBlender : Disposable {
             uniform sampler2D u_texture;
             uniform vec2 u_frameOffset;
             uniform float u_frameBlend;
+            uniform float u_monochrome;
             void main() {
                 vec4 first = texture2D(u_texture, v_texCoords);
                 vec4 second = texture2D(u_texture, v_texCoords + u_frameOffset);
                 float alpha = mix(first.a, second.a, u_frameBlend);
                 vec3 premultiplied = mix(first.rgb * first.a, second.rgb * second.a, u_frameBlend);
                 vec3 color = alpha > 0.00001 ? premultiplied / alpha : vec3(0.0);
+                float luminance = dot(color, vec3(0.299, 0.587, 0.114));
+                color = mix(color, vec3(luminance), u_monochrome);
                 gl_FragColor = v_color * vec4(color, alpha);
             }
         """

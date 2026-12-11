@@ -15,7 +15,9 @@ data class OnlineItems(
     val purchaseUsed: Boolean = false,
     val itemUseUsed: Boolean = false,
     val branches: List<OnlineBoardItem> = emptyList(),
-    val sights: List<OnlineBoardItem> = emptyList()
+    val sights: List<OnlineBoardItem> = emptyList(),
+    val pocketWarriorStock: Int = 3,
+    val piratesSightStock: Int = 3
 ) {
     fun inventory(pieceId: Int): OnlineInventory? = inventories.firstOrNull { it.pieceId == pieceId }
 
@@ -45,8 +47,12 @@ data class OnlineItems(
             } ?: emptyList())
             val stock = value.getInt("branch_stock", 0)
             require(stock >= 0)
+            val warriorStock = value.getInt("pocket_warrior_stock", 3)
+            require(warriorStock in 0..3)
+            val sightStock = value.getInt("pirates_sight_stock", 3)
+            require(sightStock in 0..3)
             return OnlineItems(java.util.List.copyOf(catalog), java.util.List.copyOf(inventories), stock,
-                value.getBoolean("purchase_used", false), value.getBoolean("item_use_used", false), boardItems("branches"), boardItems("sights"))
+                value.getBoolean("purchase_used", false), value.getBoolean("item_use_used", false), boardItems("branches"), boardItems("sights"), warriorStock, sightStock)
         }
     }
 }

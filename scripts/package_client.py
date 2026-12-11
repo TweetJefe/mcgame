@@ -117,7 +117,8 @@ def runtime_smoke(image, target, report_dir):
         raise ValueError(f"Launcher не подтвердил проверку Java/JNI/ресурсов; см. {log_path}")
 
 
-def package(stage, output, target, java_home, run_smoke=False, version="1.0.0", run_runtime_smoke=False):
+def package(stage, output, target, java_home, run_smoke=False, version="1.0.0",
+            run_runtime_smoke=False, client_config=None):
     version = app_version(version)
     stage, output, java_home = stage.resolve(), output.resolve(), java_home.resolve()
     if host_target() != TARGETS[target]:
@@ -126,6 +127,8 @@ def package(stage, output, target, java_home, run_smoke=False, version="1.0.0", 
     if 'JAVA_VERSION="21.' not in release:
         raise ValueError("Для production packaging требуется JDK 21")
     jar = main_jar(stage)
+    public_config = (client_config.read_text(encoding="utf-8") if client_config is not None
+                     else "mode=standard\nbackendUrl=\ntelegramBotUrl=\n")
     output.mkdir(parents=True, exist_ok=True)
     archive_path = output / f"{APP}-{target}.zip"
     if archive_path.exists():
@@ -136,10 +139,14 @@ def package(stage, output, target, java_home, run_smoke=False, version="1.0.0", 
         command = [str(executable), "--type", "app-image", "--name", APP, "--app-version", version,
                    "--vendor", "CursedGrid", "--input", str(stage), "--dest", str(destination),
                    "--main-jar", jar, "--main-class", MAIN_CLASS, "--add-modules", "ALL-MODULE-PATH"]
+        command += ["--java-options", "-Dmobachess.clientConfig=$APPDIR/cursedgrid.properties"]
         if target.startswith("macos"):
             command += ["--java-options", "-XstartOnFirstThread", "--mac-package-identifier", "org.mobachess.client"]
         subprocess.run(command, check=True)
         image = destination / (APP + (".app" if target.startswith("macos") else ""))
+        app_dir, _ = image_paths(image, target)
+        app_dir.mkdir(parents=True, exist_ok=True)
+        (app_dir / "cursedgrid.properties").write_text(public_config, encoding="utf-8")
         verify_image(image, stage, target)
         if run_runtime_smoke:
             runtime_smoke(image, target, output.parent / (target + "-smoke"))
@@ -165,6 +172,8 @@ def main():
     parser.add_argument("--target", choices=TARGETS, required=True)
     parser.add_argument("--java-home", type=Path, default=os.environ.get("JAVA_HOME"))
     parser.add_argument("--app-version", default="1.0.0", help="Числовая версия или semver release tag")
+    parser.add_argument("--client-config", type=Path,
+                        help="Публичная конфигурация клиента, например config/client-playtest.properties")
     checks = parser.add_mutually_exclusive_group()
     checks.add_argument("--smoke", action="store_true", help="Графический запуск; требуется рабочий OpenGL")
     checks.add_argument("--runtime-smoke", action="store_true", help="Проверить packaged Java/JNI/ресурсы без графического окна")
@@ -172,7 +181,8 @@ def main():
     if args.java_home is None:
         parser.error("Задайте JAVA_HOME или --java-home с JDK 21")
     package(args.project / "client-libgdx/build/playtest/lib", args.output or args.project / "build/client-release",
-            args.target, args.java_home, args.smoke, args.app_version, args.runtime_smoke)
+            args.target, args.java_home, args.smoke, args.app_version, args.runtime_smoke,
+            args.client_config)
 
 
 if __name__ == "__main__":

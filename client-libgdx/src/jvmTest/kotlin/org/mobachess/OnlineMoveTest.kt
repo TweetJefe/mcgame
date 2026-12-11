@@ -116,7 +116,7 @@ class OnlineMoveTest {
         assertTrue(timeline.active.isEmpty());assertEquals(1,timeline.startedCount)
     }
 
-    @Test fun illusionKeepsItsExistingPublicAppearanceWhileMoving() {
+    @Test fun ownerKeepsTheDistinctIllusionModelWhileMoving() {
         val source=piece(1,1,1,body="BISHOP").dropLast(1)+",\"hero_id\":\"GINSENG\"}"
         val clone=piece(3,2,2,body="BISHOP").dropLast(1)+",\"hero_id\":\"ILLUSION\"}"
         val moved=piece(3,3,3,body="BISHOP").dropLast(1)+",\"hero_id\":\"ILLUSION\"}"
@@ -125,7 +125,7 @@ class OnlineMoveTest {
         val after=state(2,listOf(source,moved),listOf(move(1,3,2,2,3,3)),illusion)
         val timeline=OnlineMoveTimeline();timeline.accept(null,before);timeline.accept(before,after)
         assertEquals(3,timeline.active.single().piece.id)
-        assertEquals("GINSENG",timeline.active.single().piece.heroId)
+        assertEquals("ILLUSION",timeline.active.single().piece.heroId)
     }
 
     @Test fun attackerKilledByConfirmedCounterCaptureStillTravelsToItsCaptureSquare() {

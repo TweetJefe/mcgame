@@ -3,7 +3,8 @@ package org.mobachess.presentation.animation
 /** Начало эффекта проигрывается один раз, далее остаётся читаемый цикл статуса. */
 enum class FigureStatusAnimation(val path: String, private val loopStart: Int, private val loopEnd: Int, fileName: String = "${path}_animation.png") {
     STUNNED("stunned", 3, 15), BLIND("blind", 3, 8), SILENCED("silenced", 0, 15),
-    KINGS_IMMUNITY("kings_immunity", 0, 15, "kings_immunity_aniamtion.png");
+    KINGS_IMMUNITY("kings_immunity", 0, 15, "kings_immunity_aniamtion.png"),
+    ULTIMATE_READY("ultimate_ready", 0, 15, "ginseng's_root_ult_ready_animation.png");
 
     val assetPath = "art/environments/env_animations/$fileName"
     fun sample(age: Float): SpriteFrameSample {
@@ -13,11 +14,12 @@ enum class FigureStatusAnimation(val path: String, private val loopStart: Int, p
         return SpriteFrameSample(index(frame), index(frame+1), position-frame)
     }
     companion object {
-        fun active(stunned: Boolean, blind: Boolean, silenced: Boolean, magicImmune: Boolean = false): Set<FigureStatusAnimation> = buildSet {
+        fun active(stunned: Boolean, blind: Boolean, silenced: Boolean, magicImmune: Boolean = false, ultimateReady: Boolean = false): Set<FigureStatusAnimation> = buildSet {
             if (stunned) add(STUNNED)
             if (blind) add(BLIND)
             if (silenced) add(SILENCED)
             if (magicImmune) add(KINGS_IMMUNITY)
+            if (ultimateReady) add(ULTIMATE_READY)
         }
     }
 }

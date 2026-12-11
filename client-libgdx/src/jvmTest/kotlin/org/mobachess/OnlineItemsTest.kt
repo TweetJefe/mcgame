@@ -11,8 +11,9 @@ import java.util.UUID
 class OnlineItemsTest {
     private val catalog = """[{"item_id":"WITHERED_BRANCH","name":"Withered Branch","price":1,"targeted":true},{"item_id":"GINSENGS_ROOT","name":"Ginseng's Root","price":7,"targeted":false}]"""
     private fun items(slots: String = "[null,null,null]", stock: Int = 3) = """{"catalog":$catalog,"inventories":[{"piece_id":3,"slots":$slots}],"branch_stock":$stock}"""
-    private fun payload(shop: String? = items(), active: String = "WHITE", gold: Int = 20, finished: Boolean = false) = """
+    private fun payload(shop: String? = items(), active: String = "WHITE", gold: Int = 20, finished: Boolean = false, sandbox: Boolean = false) = """
         {"phase":"${if (finished) "FINISHED" else "ACTIVE"}","viewer_side":"WHITE","active_side":"$active","turn_number":1,"move_used":false,
+        ${if (sandbox) """"sandbox":{"enabled":true,"unlimited":true,"catalog":[{"body":"PAWN","title":"Пешка"}]},""" else ""}
         "pieces":[{"id":3,"side":"WHITE","body":"ROOK","position":{"row":0,"column":0}},{"id":9,"side":"BLACK","body":"ROOK","position":{"row":7,"column":0}}],
         "economy":{"white_halves":$gold,"black_halves":12},${shop?.let { "\"items\":$it," }.orEmpty()}
         "clock":{"white_ns":99,"black_ns":99},"outcome":{"finished":$finished}}
@@ -40,6 +41,42 @@ class OnlineItemsTest {
         state(1, items("[null,null]"))
     }
 
+    @Test fun pocketWarriorStockBlocksPurchasesUntilConfirmedSnapshotHasStock() {
+        fun shop(stock: Int) = items().replace("\"catalog\":$catalog",
+            "\"catalog\":[{\"item_id\":\"POCKET_WARRIOR\",\"name\":\"Pocket Warrior\",\"price\":3,\"targeted\":true}]")
+            .dropLast(1) + ",\"pocket_warrior_stock\":$stock}"
+        Harness().use { h ->
+            h.wire.emit("Snapshot", payload(shop(0)), 2)
+            assertEquals(0, h.session.state!!.items.pocketWarriorStock)
+            assertFalse(h.session.canBuyItem(3, "POCKET_WARRIOR"))
+            val sent = h.wire.sent.size
+            assertFalse(h.session.buyItem(3, "POCKET_WARRIOR"))
+            assertEquals(sent, h.wire.sent.size)
+            h.wire.emit("Snapshot", payload(shop(1)), 3)
+            assertEquals(1, h.session.state!!.items.pocketWarriorStock)
+            assertTrue(h.session.canBuyItem(3, "POCKET_WARRIOR"))
+        }
+        assertEquals(3, state(1).items.pocketWarriorStock)
+    }
+
+    @Test fun piratesSightStockBlocksPurchasesAndDecodesForTheCurrentViewer() {
+        fun shop(stock: Int) = items().replace("\"catalog\":$catalog",
+            "\"catalog\":[{\"item_id\":\"PIRATES_SIGHT\",\"name\":\"Pirate's Sight\",\"price\":2,\"targeted\":true}]")
+            .dropLast(1) + ",\"pirates_sight_stock\":$stock}"
+        Harness().use { h ->
+            h.wire.emit("Snapshot", payload(shop(0)), 2)
+            assertEquals(0, h.session.state!!.items.piratesSightStock)
+            assertFalse(h.session.canBuyItem(3, "PIRATES_SIGHT"))
+            val sent = h.wire.sent.size
+            assertFalse(h.session.buyItem(3, "PIRATES_SIGHT"))
+            assertEquals(sent, h.wire.sent.size)
+            h.wire.emit("Snapshot", payload(shop(1)), 3)
+            assertEquals(1, h.session.state!!.items.piratesSightStock)
+            assertTrue(h.session.canBuyItem(3, "PIRATES_SIGHT"))
+        }
+        assertEquals(3, state(1).items.piratesSightStock)
+    }
+
     private class Wire(val incoming: (GameServerMessage) -> Unit, val failed: (String) -> Unit) : OnlineGameTransport {
         val sent = mutableListOf<String>()
         override fun connect(url: String, onOpen: () -> Unit) = onOpen()
@@ -50,14 +87,14 @@ class OnlineItemsTest {
             incoming(GameProtocol.decode("""{"protocol_version":1,"type":"$type","payload":$payload,"match_id":${match?.let { "\"$it\"" } ?: "null"},"state_version":${version ?: "null"},"request_id":${request?.let { "\"$it\"" } ?: "null"}}"""))
         }
     }
-    private inner class Harness : AutoCloseable {
+    private inner class Harness(sandbox: Boolean = false) : AutoCloseable {
         val wires = mutableListOf<Wire>()
-        val session = OnlineGameSession("wss://unused", "ticket", { it() }, createTransport = { message, error -> Wire(message, error).also(wires::add) })
+        val session = OnlineGameSession("wss://unused", "ticket", { it() }, createTransport = { message, error -> Wire(message, error).also(wires::add) }, sandbox = sandbox)
         val wire get() = wires.last()
         init {
             session.connect(); wire.emit("Authenticated", "{}", match = null)
             wire.emit("MatchFound", """{"phase":"MATCH"}""")
-            wire.emit("Snapshot", payload(), 1)
+            wire.emit("Snapshot", payload(sandbox = sandbox), 1)
         }
         fun buy(): String {
             assertNull(session.selectedPiece)
@@ -92,6 +129,55 @@ class OnlineItemsTest {
             h.wire.emit("Snapshot", payload(), 1); assertEquals("OUT_OF_STOCK", h.session.purchaseError)
             h.buy(); assertNull(h.session.purchaseError)
             h.session.close(); assertFalse(h.session.buyPending); assertNull(h.session.purchaseError)
+        }
+    }
+    @Test fun purchaseErrorOnlyReleasesItsOwnRequestInTheSameMatchAndAllowsRetry() {
+        Harness().use { h ->
+            val before = h.session.state
+            val request = h.buy()
+            val error = """{"code":"INVALID_PAYLOAD"}"""
+            h.wire.emit("Error", error, request = "another-request")
+            h.wire.emit("Error", error, request = request, match = "another-match")
+            h.wire.emit("Error", error, request = request, match = null)
+            assertTrue(h.session.buyPending)
+            assertNull(h.session.purchaseError)
+            assertSame(before, h.session.state)
+
+            h.wire.emit("Error", error, request = request)
+            assertFalse(h.session.buyPending)
+            assertEquals("INVALID_PAYLOAD", h.session.purchaseError)
+            assertSame(before, h.session.state)
+            h.wire.emit("Snapshot", payload(), 1)
+            assertEquals("INVALID_PAYLOAD", h.session.purchaseError)
+
+            val retry = h.buy()
+            assertNotEquals(request, retry)
+            assertNull(h.session.purchaseError)
+            h.wire.emit("Error", error, request = request)
+            assertTrue(h.session.buyPending)
+            assertNull(h.session.purchaseError)
+        }
+    }
+    @Test fun purchaseErrorAllowsSandboxEditAndEditorErrorsUseTheSameCorrelation() {
+        Harness(sandbox = true).use { h ->
+            val request = h.buy()
+            val error = """{"code":"INVALID_PAYLOAD"}"""
+            h.wire.emit("Error", error, request = request)
+            assertFalse(h.session.buyPending)
+            assertEquals("INVALID_PAYLOAD", h.session.purchaseError)
+            assertTrue(h.session.sandboxClear())
+            val clear = JsonReader().parse(h.wire.sent.last()).getString("request_id")
+            h.wire.emit("Error", error, request = request)
+            h.wire.emit("Error", error, request = clear, match = "another-match")
+            h.wire.emit("Error", error, request = clear, match = null)
+            assertTrue(h.session.sandboxEditorPending)
+
+            h.wire.emit("Error", error, request = clear)
+            assertFalse(h.session.sandboxEditorPending)
+            assertEquals("Ошибка игрового сервера: INVALID_PAYLOAD", h.session.sandboxEditorStatus)
+            h.wire.emit("Snapshot", payload(sandbox = true), 1)
+            assertEquals(h.session.sandboxEditorStatus, h.session.status)
+            assertTrue(h.session.sandboxResetResources())
         }
     }
     @Test fun snapshotCanPrecedeReceiptAndUnrelatedReceiptsCannotClearPending() {
@@ -294,5 +380,25 @@ class OnlineItemsTest {
             assertFalse(h.session.destroyingSight); assertTrue(h.session.targets.isEmpty())
         }
     }
+
+    @Test fun revisedPricesUseConfirmedCatalogAndHalfGoldAffordability() {
+        for ((itemId, price) in listOf("WITHERED_BRANCH" to 2, "PIRATES_SIGHT" to 3, "POCKET_WARRIOR" to 5)) {
+            Harness().use { h ->
+                val entry = """[{"item_id":"$itemId","name":"$itemId","price":$price,"targeted":true}]"""
+                val shop = items().replace(catalog, entry)
+                h.wire.emit("Snapshot", payload(shop, gold = price * 2 - 1), 2)
+                assertFalse(h.session.canBuyItem(3, itemId))
+                h.wire.emit("Snapshot", payload(shop, gold = price * 2), 3)
+                assertTrue(h.session.canBuyItem(3, itemId))
+                assertEquals(price, h.session.state!!.items.catalog.single().price)
+            }
+        }
+        Harness().use { h ->
+            // Старая партия может прислать прежнюю цену: справка её не переопределяет.
+            h.wire.emit("Snapshot", payload(items(), gold = 2), 2)
+            assertTrue(h.session.canBuyItem(3, "WITHERED_BRANCH"))
+        }
+    }
+
 }
 

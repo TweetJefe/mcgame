@@ -56,6 +56,25 @@ class OnlineDraftTest {
         }
         override fun close()=session.close()
     }
+
+    @Test fun opponentNicknameSurvivesClockUpdatesRejectsStaleSnapshotsAndResetsForNewMatch() {
+        fun named(name: String) = payload().trim().dropLast(1) +
+            ",\"player_names\":{\"WHITE\":\"PlayerOne\",\"BLACK\":\"$name\"}}"
+        Harness().use { h ->
+            h.wire.emit("DraftSnapshot", 8, named("Соперник"))
+            assertEquals("Соперник", h.session.opponentName)
+            h.wire.emit("DraftSnapshot", 8, payload(clock=19000))
+            assertEquals("Соперник", h.session.opponentName)
+            h.wire.emit("DraftSnapshot", 7, named("Устаревший"))
+            assertEquals("Соперник", h.session.opponentName)
+            h.wire.emit("DraftSnapshot", 9, named("НовоеИмя"))
+            assertEquals("НовоеИмя", h.session.opponentName)
+            h.wire.emit("MatchFound", payload="""{"side":"WHITE","rules_scope":"draft-v1","phase":"SELECTION"}""", match="new-draft")
+            h.wire.emit("DraftSnapshot", 1, payload(), match="new-draft")
+            assertNull(h.session.opponentName)
+        }
+    }
+
     @Test fun sessionNeverAutopicksAndUsesDraftRevisionAndServerAvailabilityForExplicitCommands() {
         Harness().use { h->
             h.wire.emit("DraftSnapshot",41,payload())
@@ -123,6 +142,20 @@ class OnlineDraftTest {
             assertEquals(OnlineMatchPhase.CANCELLED, h.session.matchPhase)
             assertFalse(h.session.draftResignPending)
             assertNull(h.session.state)
+        }
+    }
+
+    @Test fun repeatedDepartureFlagSurvivesClockUpdatesAndReportsBothOutcomes() {
+        for (leaver in listOf("WHITE", "BLACK")) Harness().use { h ->
+            val flagged = payload().trim().dropLast(1) + ",\"resign_counts_as_loss\":true}"
+            h.wire.emit("DraftSnapshot", 8, flagged)
+            assertTrue(h.session.draftState!!.resignCountsAsLoss)
+            h.wire.emit("DraftSnapshot", 8, flagged)
+            assertTrue(h.session.draftState!!.resignCountsAsLoss)
+            h.wire.emit("MatchCancelled", 9,
+                """{"reason":"DRAFT_RESIGNED_PENALTY","player_side":"$leaver"}""")
+            assertEquals(OnlineMatchPhase.CANCELLED, h.session.matchPhase)
+            assertTrue(h.session.status.contains(if (leaver == "WHITE") "поражение" else "победа"))
         }
     }
 

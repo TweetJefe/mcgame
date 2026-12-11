@@ -40,11 +40,12 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry,
     private val coordinates = BoardCoordinatesRenderer(assets)
     private val kingHighlight = BoardCellHighlightRenderer(assets)
     private val statuses = FigureStatusRenderer(assets)
+    private val wanted = CrowWantedRenderer(assets)
+    private val chargeBadges = LightningChargeBadgeRenderer(assets)
     private val portraitRenderer = CircularPortraitRenderer()
     val hudLayout = HudLayout(assets.texture(assets.hudPath).width, assets.texture(assets.hudPath).height)
     private val shapes = ShapeRenderer()
     private val shadows = PieceShadowRenderer()
-    private val glows = PieceGlowRenderer()
     private val outlines = PieceOutlineRenderer()
     private val castFlashes = CastFlashRenderer()
     private val spear = SpriteProjectileRenderer(assets,"art/animations/ares/ares_skill1.png",
@@ -77,6 +78,8 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry,
     private val phoenixHatch = StationarySpriteEffectRenderer(assets, org.mobachess.presentation.animation.PhoenixHatchEffectFactory.PATH, org.mobachess.presentation.animation.PhoenixHatchEffectFactory())
     private val phoenixEgg = StationarySpriteEffectRenderer(assets, org.mobachess.presentation.animation.PhoenixEggEffectFactory.PATH, org.mobachess.presentation.animation.PhoenixEggEffectFactory())
     private val clownSplit = ClownSplitRenderer()
+    private val illusionHits = org.mobachess.presentation.animation.ClownIllusionHitTimeline()
+    private val illusionCloud = ClownIllusionHitRenderer(assets)
     private val clownBox = StationarySpriteEffectRenderer(assets,
         org.mobachess.presentation.animation.ClownBoxEffectFactory.PATH,
         org.mobachess.presentation.animation.ClownBoxEffectFactory())
@@ -94,6 +97,9 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry,
 
     fun draw(batch: SpriteBatch, matrix: Matrix4, controller: MatchController, drag: PieceDragState, flashes: CastFlashTimeline) {
         val state = controller.session.snapshot()
+        wanted.update(Gdx.graphics.deltaTime)
+        val wantedTargets = state.economy().marks().map { it.targetId() }.toSet()
+        val chargeIndicators = org.mobachess.presentation.LightningChargeIndicators.local(state)
         threatNotice = org.mobachess.presentation.KingThreatPresentation.local(state)
         statuses.update(controller.session,state.pieces().values.filter {
             it.position() != null && VisibilityRules.pieceVisible(state,it)
@@ -104,6 +110,7 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry,
         ambush.update(controller.session, state, Gdx.graphics.deltaTime)
         phoenixCapture.update(controller.session, state, Gdx.graphics.deltaTime)
         clownSplit.update(controller.session, state, Gdx.graphics.deltaTime)
+        illusionHits.update(controller.session, state, Gdx.graphics.deltaTime)
         clownBox.update(controller.session, state, Gdx.graphics.deltaTime)
         phoenixEgg.update(controller.session, state, Gdx.graphics.deltaTime)
         phoenixHatch.update(controller.session, state, Gdx.graphics.deltaTime)
@@ -135,7 +142,7 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry,
         batch.projectionMatrix = matrix; shapes.projectionMatrix = matrix
         batch.begin()
         batch.color = Color.WHITE
-        batch.draw(assets.texture(assets.backgroundPath), 0f, 0f, 1600f, 900f)
+        batch.draw(assets.texture(assets.matchBackgroundPath), 0f, 0f, 1600f, 900f)
         batch.draw(assets.texture(assets.boardPath), geometry.x, geometry.y, geometry.width, geometry.height)
         coordinates.draw(batch, geometry)
         batch.end()
@@ -171,16 +178,16 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry,
         val retainedPieces = (clownSplit.retainedPieces() + phoenixCapture.retainedPieces() + revengeSpirit.retainedPieces() + lightning.retainedPieces() + moleminerUltimate.retainedPieces())
             .filter { state.pieces()[it.id()]?.isRemoved == true }.distinctBy { it.id() }
         (visiblePieces + retainedPieces + ambush.retainedPieces().filter { state.pieces()[it.id()]?.status() == game.state.PieceState.Status.HIDDEN_BOG })
-            .sortedWith(compareBy<game.state.PieceState> { if (drag.isFloating(it.id()) || animations.isPlaying(it.id())) 1 else 0 }
+            .sortedWith(compareBy<game.state.PieceState> { if (drag.isFloating(it.id()) || animations.isPlaying(it.id()) || illusionHits.isPlaying(it.id())) 1 else 0 }
                 .thenByDescending { geometry.display(it.position()).row }.thenBy { it.position().column })
             .forEach { actual ->
                 val piece = ClownView.displayed(state, actual)
                 val square = piece.position()
                 val home = geometry.anchor(square)
-                val animatedPoses = pull.pose(actual.id(), square, geometry)?.let { listOf(it) } ?: clownSplit.pose(actual.id(), geometry)?.let { listOf(it) } ?: phoenixCapture.pose(actual.id(), geometry)?.let { listOf(it) } ?: shuffle.pose(actual.id(), square, geometry)?.let { listOf(it) } ?: animations.poses(actual.id(), geometry)
+                val animatedPoses = illusionHits.pose(actual.id(), geometry)?.let { listOf(it) } ?: pull.pose(actual.id(), square, geometry)?.let { listOf(it) } ?: clownSplit.pose(actual.id(), geometry)?.let { listOf(it) } ?: phoenixCapture.pose(actual.id(), geometry)?.let { listOf(it) } ?: shuffle.pose(actual.id(), square, geometry)?.let { listOf(it) } ?: animations.poses(actual.id(), geometry)
                 val poses = animatedPoses ?: listOf(PiecePose(home, home, 0f, 1f - geometry.display(square).row * .027f))
                 poses.filter { it.opacity > 0f }.forEach { pose ->
-                    val opacity = pose.opacity * invisibility.opacity(state, actual) * if (moleminerMines.replacesModel(state, actual)) 0f else 1f
+                    val opacity = pose.opacity * illusionHits.opacity(actual.id()) * invisibility.opacity(state, actual) * if (moleminerMines.replacesModel(state, actual)) 0f else 1f
                     val anchor = drag.anchor(actual.id(), pose.anchor)
                     val ground = pose.ground
                     val rotation = if (drag.isFloating(actual.id())) drag.rotation(actual.id()) else pose.rotation
@@ -188,6 +195,8 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry,
                     val width = 85f * scale * pose.sizeScale
                     val model = clownBox.modelFor(pot.modelFor(transformation.modelFor(forge.modelFor(yagaSummon.modelFor(phoenixEgg.modelFor(phoenixHatch.modelFor(piece)))))))
                     val region = assets.sprite(model)
+                    val modelScale = scale * pose.sizeScale
+                    var wantedBounds: CrowWantedRenderer.ModelBounds? = null
                     shadows.draw(batch, model, ground, width, scale, opacity)
                     val previousTransform = if (drag.isFloating(actual.id()) || animatedPoses != null) Matrix4(batch.transformMatrix) else null
                     if (previousTransform != null) {
@@ -197,16 +206,24 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry,
                     clipping.draw(batch, pose.clipBelowGround, ground.y) {
                         batch.setColor(1f, 1f, 1f, opacity)
                         when {
-                            trees.containsKey(piece.id()) -> leshy.drawTree(batch, model, anchor, scale, pose.sizeScale, opacity)
-                            model.isPotted -> pot.drawModel(batch, anchor, scale, pose.sizeScale, opacity)
-                            state.mechanics().get(ShivaMechanic.KEY).lotuses().containsKey(piece.id()) -> lotus.draw(batch, piece.id(), anchor, scale, pose.sizeScale, opacity)
+                            trees.containsKey(piece.id()) -> {
+                                leshy.drawTree(batch, model, anchor, scale, pose.sizeScale, opacity)
+                                wantedBounds = CrowWantedRenderer.ModelBounds(anchor.x-48f*modelScale,anchor.y,96f*modelScale,120f*modelScale)
+                            }
+                            model.isPotted -> {
+                                pot.drawModel(batch, anchor, scale, pose.sizeScale, opacity)
+                                wantedBounds = CrowWantedRenderer.ModelBounds(anchor.x-40f*modelScale,anchor.y,80f*modelScale,80f*modelScale)
+                            }
+                            state.mechanics().get(ShivaMechanic.KEY).lotuses().containsKey(piece.id()) -> {
+                                lotus.draw(batch, piece.id(), anchor, scale, pose.sizeScale, opacity)
+                                wantedBounds = CrowWantedRenderer.ModelBounds(anchor.x-50f*modelScale,anchor.y,100f*modelScale,90f*modelScale)
+                            }
                             region != null -> {
                                 val size = BoardFigureLayout.fit(region.regionWidth,region.regionHeight,
                                     scale*pose.sizeScale,assets.boardHeightRatio(model))
                                 val fit = size.height/region.regionHeight
                                 val spriteX = anchor.x - region.regionWidth * fit * assets.spriteAnchorX(region)
-                                if (model.hero() != game.heroes.HeroType.NONE) glows.draw(batch, region, model.color(), spriteX,
-                                    anchor.y, region.regionWidth*fit, region.regionHeight*fit, opacity)
+                                wantedBounds = CrowWantedRenderer.ModelBounds(spriteX,anchor.y,size.width,size.height)
                                 if (model.hero() == game.heroes.HeroType.NONE) {
                                     outlines.draw(batch, region, spriteX, anchor.y,
                                         region.regionWidth * fit, region.regionHeight * fit, 1.25f * scale, opacity)
@@ -218,7 +235,8 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry,
                             }
                             else -> label(batch, piece.type().simpleName, anchor, scale, opacity)
                         }
-                        if (region != null && !trees.containsKey(piece.id()) && !model.isPotted && !model.isBoxed &&
+                        if (model.hero() != game.heroes.HeroType.NONE && region != null &&
+                            !trees.containsKey(piece.id()) && !model.isPotted && !model.isBoxed &&
                             !state.mechanics().get(ShivaMechanic.KEY).lotuses().containsKey(piece.id()) &&
                             settings?.showPieceType != false) {
                             pieceTypeBadges.draw(batch, model.type().simpleName, model.color(), anchor,
@@ -226,6 +244,11 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry,
                         }
                     }
                     if (previousTransform != null) batch.transformMatrix = previousTransform
+                    if (actual.id() in wantedTargets) wantedBounds?.let { wanted.draw(batch, it, modelScale, opacity) }
+                    wantedBounds?.let { bounds ->
+                        chargeBadges.draw(batch, bounds.x, bounds.y, bounds.width, bounds.height, modelScale, opacity,
+                            chargeIndicators[actual.id()].orEmpty())
+                    }
                 }
             }
         yarn.drawWraps(batch, state, geometry, front = true)
@@ -236,6 +259,11 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry,
                 it.position() != null && invisibility.opacity(state, it) > 0f
             } == true
         })
+        illusionHits.active.forEach { playing ->
+            state.pieces()[playing.animation.illusionId]?.takeIf { invisibility.opacity(state, it) > 0f }?.let {
+                illusionCloud.draw(batch, geometry, playing.animation.square, playing.age, invisibility.opacity(state, it))
+            }
+        }
         portals.draw(batch, geometry, SpriteEffectLayer.IN_FRONT)
         laser.draw(batch, geometry)
         lightning.draw(batch, geometry, LightningPlane.SKY)
@@ -290,6 +318,6 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry,
         shapes.triangle(v[0].x,v[0].y,v[1].x,v[1].y,v[2].x,v[2].y)
         shapes.triangle(v[0].x,v[0].y,v[2].x,v[2].y,v[3].x,v[3].y)
     }
-    fun dispose() { statuses.dispose(); clownBox.dispose(); pull.dispose(); phoenixHatch.dispose(); phoenixEgg.dispose(); phoenixCapture.dispose(); ambush.dispose(); yagaSummon.dispose(); lotus.dispose(); leshy.dispose(); shuffle.dispose(); rebirth.dispose(); pot.dispose(); yarn.dispose(); moleminerMines.dispose(); moleminerUltimate.dispose(); faunClouds.dispose(); invisibility.dispose(); forge.dispose(); revengeSpirit.dispose(); portals.dispose(); laser.dispose(); clipping.dispose(); bountyPoster.dispose(); crowUltimate.dispose(); screenEffect.dispose(); transformation.dispose(); rewindVortices.dispose(); castFlashes.dispose(); glows.dispose(); shadows.dispose(); shapes.dispose() }
+    fun dispose() { illusionCloud.dispose(); statuses.dispose(); clownBox.dispose(); pull.dispose(); phoenixHatch.dispose(); phoenixEgg.dispose(); phoenixCapture.dispose(); ambush.dispose(); yagaSummon.dispose(); lotus.dispose(); leshy.dispose(); shuffle.dispose(); rebirth.dispose(); pot.dispose(); yarn.dispose(); moleminerMines.dispose(); moleminerUltimate.dispose(); faunClouds.dispose(); invisibility.dispose(); forge.dispose(); revengeSpirit.dispose(); portals.dispose(); laser.dispose(); clipping.dispose(); bountyPoster.dispose(); crowUltimate.dispose(); screenEffect.dispose(); transformation.dispose(); rewindVortices.dispose(); castFlashes.dispose(); shadows.dispose(); shapes.dispose() }
 }
 

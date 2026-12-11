@@ -3,6 +3,14 @@ package org.mobachess.screen
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.scenes.scene2d.ui.ScrollPane
 import com.badlogic.gdx.scenes.scene2d.ui.Table
+import com.badlogic.gdx.scenes.scene2d.ui.Label
+import com.badlogic.gdx.scenes.scene2d.ui.TextButton
+import com.badlogic.gdx.scenes.scene2d.Actor
+import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener
+import com.badlogic.gdx.utils.Align
+import org.mobachess.assets.setUiFontScale
+import org.mobachess.screen.menu.MenuAppearance
+import org.mobachess.screen.menu.MenuDecoration
 import org.mobachess.assets.GameAssets
 import org.mobachess.session.account.AccountSession
 import org.mobachess.transport.platform.AccountMatch
@@ -12,12 +20,14 @@ import java.time.format.DateTimeFormatter
 
 /** Страницы ограничены 20 записями; повторная загрузка заменяет страницу, не удваивая историю. */
 class AccountHistoryScreen(assets: GameAssets, navigation: ScreenNavigation, private val account: AccountSession,
-    private val pendingMatchId: String? = null) : SimpleScreen(assets, navigation) {
-    private val stats = label("Статистика загружается…")
-    private val status = label("", true)
-    private val pendingStatus = label("", true).apply { color = gold }
+    private val pendingMatchId: String? = null, private val fromProfile: Boolean = false) : SimpleScreen(assets, navigation) {
+    private val appearance = MenuAppearance(assets)
+    private val statsStatus = appearance.label("Статистика загружается…", true).apply { name = "history-stats-status"; setWrap(true) }
+    private val statValues = List(5) { Label("—", Label.LabelStyle(appearance.fonts.display, MenuDecoration.IVORY)) }
+    private val status = appearance.label("", true).apply { name = "history-status"; setWrap(true) }
+    private val pendingStatus = appearance.label("", true).apply { name = "history-pending-status"; color = MenuDecoration.CORAL; setWrap(true) }
     private val rows = Table().top().left()
-    private val page = label("", true)
+    private val page = appearance.label("", true).apply { name = "history-page" }
     private var offset = 0
     private var count = 0
     private var busy = false
@@ -26,20 +36,56 @@ class AccountHistoryScreen(assets: GameAssets, navigation: ScreenNavigation, pri
     private var statsFailed = false
     private val poll = pendingMatchId?.let { PendingResultPoll(System.nanoTime()) }
     private val polling get() = poll?.active == true
-    private val previous = button("Назад", "history-previous") { load((offset - PAGE_SIZE).coerceAtLeast(0)) }
-    private val next = button("Далее", "history-next") { load(offset + PAGE_SIZE) }
-    private val retry = button("Обновить", "history-retry") { load(offset); loadStats() }
+    private val previous = control("Назад", "history-previous") { load((offset - PAGE_SIZE).coerceAtLeast(0)) }
+    private val next = control("Далее", "history-next") { load(offset + PAGE_SIZE) }
+    private val retry = control("Обновить", "history-retry") { load(offset); loadStats() }
 
     init {
+        root.pad(38f, 64f, 40f, 64f)
+        root.add(appearance.label("CURSED GRID")).left().padBottom(12f).row()
         val header = Table()
-        header.add(label("История • ${account.identity?.username.orEmpty()}").apply { color = gold }).expandX().left()
-        header.add(button("В меню", "back", navigation::menu)).width(160f).height(44f)
-        root.add(header).growX().padBottom(28f).row()
-        root.add(stats).growX().padBottom(20f).row()
-        root.add(pendingStatus).growX().height(28f).row()
-        root.add(label("Последние завершённые партии", true).apply { color = muted }).left().padBottom(12f).row()
-        root.add(ScrollPane(rows, ScrollPane.ScrollPaneStyle()).apply { setFadeScrollBars(false); setScrollingDisabled(true, false) }).grow().row()
-        root.add(status).height(45f).left().row()
+        header.add(Label("История и статистика", Label.LabelStyle(appearance.fonts.display, MenuDecoration.IVORY)))
+            .minWidth(0f).growX().left()
+        header.add(control("В профиль", "history-profile", navigation::account)).width(170f).height(44f).padRight(12f)
+        header.add(control("В меню", "back", navigation::menu)).width(170f).height(44f)
+        root.add(header).growX().padBottom(8f).row()
+        root.add(appearance.label("Игрок: ${account.identity?.username.orEmpty()}").apply { setWrap(true) })
+            .growX().left().padBottom(22f).row()
+        val metrics = Table()
+        listOf("Партий", "Побед", "Поражений", "Ничьих", "Доля побед").forEachIndexed { index, title ->
+            val card = Table().apply {
+                background = appearance.decoration.button(MenuDecoration.BURGUNDY, MenuDecoration.CORAL)
+                pad(10f, 12f, 12f, 12f)
+                add(appearance.label(title)).padBottom(8f).row()
+                statValues[index].name = "history-stat-$index"
+                statValues[index].setAlignment(Align.center)
+                statValues[index].setUiFontScale(.85f)
+                add(statValues[index]).minWidth(0f).growX()
+            }
+            metrics.add(card).width(280f).height(100f).padRight(if (index < 4) 18f else 0f)
+        }
+        root.add(metrics).growX().row()
+        root.add(statsStatus).growX().minHeight(26f).row()
+        root.add(pendingStatus).growX().minHeight(26f).row()
+        root.add(appearance.label("Последние завершённые партии")).left().padBottom(12f).row()
+        val list = Table().apply {
+            background = appearance.decoration.panel()
+            pad(12f, 16f, 12f, 16f)
+        }
+        val headings = Table().left().apply { background = appearance.line(); pad(0f, 12f, 0f, 12f) }
+        listOf("Результат", "Режим", "Дата и время", "Завершение", "Сторона").forEachIndexed { index, title ->
+            headings.add(appearance.label(title, true)).width(COLUMNS[index]).height(44f).left()
+        }
+        list.add(headings).growX().row()
+        rows.pad(0f, 12f, 0f, 12f)
+        val scroll = ScrollPane(rows, appearance.scrollStyle()).apply {
+            name = "history-scroll"
+            setFadeScrollBars(false)
+            setScrollingDisabled(true, false)
+        }
+        list.add(scroll).grow().minHeight(0f)
+        root.add(list).grow().minHeight(0f).row()
+        root.add(status).minHeight(45f).growX().left().row()
         val paging = Table()
         paging.add(previous).width(180f).height(46f).padRight(12f)
         paging.add(page).expandX()
@@ -54,8 +100,11 @@ class AccountHistoryScreen(assets: GameAssets, navigation: ScreenNavigation, pri
         account.loadStats().whenComplete { result, failure -> Gdx.app.postRunnable {
             if (!disposed) {
                 statsFailed = failure != null
-                stats.setText(if (failure == null) "Партий ${result.matches}   •   Побед ${result.wins}   •   Поражений ${result.losses}   •   Ничьих ${result.draws}   •   Победы ${"%.1f".format(result.winRate * 100)}%"
-                    else "Статистика недоступна. Нажмите «Обновить».")
+                if (failure == null) {
+                    listOf(result.matches.toString(), result.wins.toString(), result.losses.toString(), result.draws.toString(),
+                        "%.1f%%".format(result.winRate * 100)).forEachIndexed { index, value -> statValues[index].setText(value) }
+                    statsStatus.setText("")
+                } else statsStatus.setText("Статистика недоступна. Нажмите «Обновить».")
             }
         } }
     }
@@ -72,7 +121,7 @@ class AccountHistoryScreen(assets: GameAssets, navigation: ScreenNavigation, pri
                 else {
                     offset = target; count = result.size
                     rows.clearChildren()
-                    if (result.isEmpty()) rows.add(label("На этой странице пока нет завершённых партий", true)).left()
+                    if (result.isEmpty()) rows.add(appearance.label("На этой странице пока нет завершённых партий", true)).left().pad(24f)
                     result.forEach(::addMatch)
                     status.setText(if (statsFailed) "Статистика недоступна; история загружена" else "Загружено записей: ${result.size}")
                     if (pendingMatchId != null && result.any { it.matchId == pendingMatchId }) {
@@ -104,12 +153,20 @@ class AccountHistoryScreen(assets: GameAssets, navigation: ScreenNavigation, pri
         val finished = runCatching {
             Instant.parse(match.finishedAt).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))
         }.getOrDefault("Дата не указана")
-        val card = Table().apply { background = this@AccountHistoryScreen.background("202B35"); pad(16f) }
-        card.add(label("$outcome • ${match.mode}").apply { color = gold }).left().row()
-        card.add(label("$finished   •   $reason", true)).left().padTop(6f).row()
-        card.add(label("Сторона: $side", true).apply { color = muted }).left()
-        rows.add(card).width(1430f).padBottom(10f).row()
+        listOf(outcome, match.mode, finished, reason, side).forEachIndexed { index, text ->
+            val tone = if (index == 0 && mine?.outcome == "LOSS") MenuDecoration.CORAL else MenuDecoration.IVORY
+            val cell = Label(text, Label.LabelStyle(appearance.fonts.body, tone)).apply {
+                name = "history-match-${match.matchId}-$index"
+                setWrap(true)
+                setAlignment(Align.left)
+            }
+            rows.add(cell).width(COLUMNS[index]).left().minHeight(68f)
+        }
+        rows.row()
+        rows.add(com.badlogic.gdx.scenes.scene2d.ui.Image(appearance.line()))
+            .colspan(5).width(COLUMNS.sum()).height(1.3f).row()
     }
+
 
     override fun update(delta: Float) {
         if (polling) {
@@ -125,6 +182,19 @@ class AccountHistoryScreen(assets: GameAssets, navigation: ScreenNavigation, pri
         retry.isDisabled = busy
         page.setText("Страница ${offset / PAGE_SIZE + 1} • по $PAGE_SIZE записей")
     }
-    override fun dispose() { disposed = true; generation++; poll?.stop(); super.dispose() }
-    companion object { const val PAGE_SIZE = 20 }
+    private fun control(text: String, id: String, work: () -> Unit) = TextButton(text, appearance.secondaryStyle()).apply {
+        name = id
+        setProgrammaticChangeEvents(false)
+        addListener(object : ChangeListener() {
+            override fun changed(event: ChangeEvent?, actor: Actor?) { if (!isDisabled) work() }
+        })
+    }
+
+    override fun back() { if (fromProfile) navigation.account() else navigation.menu() }
+    override fun drawBackground() { appearance.drawBackground(batch, wide = true) }
+    override fun dispose() { disposed = true; generation++; poll?.stop(); super.dispose(); appearance.close() }
+    companion object {
+        const val PAGE_SIZE = 20
+        private val COLUMNS = listOf(230f, 180f, 300f, 390f, 240f)
+    }
 }

@@ -2,14 +2,16 @@ package org.mobachess.desktop
 
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration
+import org.mobachess.settings.ClientLaunchConfig
 
 fun main() {
     if (System.getProperty("mobachess.packagedRuntimeSmoke") == "true") {
         PackagedRuntimeSmoke.run()
         return
     }
+    val launchConfig = ClientLaunchConfig.load()
     val config=Lwjgl3ApplicationConfiguration().apply {
-        setTitle("Moba Chess")
+        setTitle(if (launchConfig.playtest) "Cursed Grid — Closed Playtest" else "Moba Chess")
         setWindowedMode(1440,810)
         setWindowSizeLimits(960,540,-1,-1)
         useVsync(true)
@@ -24,5 +26,5 @@ fun main() {
             setPauseWhenLostFocus(false)
         }
     }
-    Lwjgl3Application(MobaChessApp(),config)
+    Lwjgl3Application(MobaChessApp(launchConfig = launchConfig),config)
 }

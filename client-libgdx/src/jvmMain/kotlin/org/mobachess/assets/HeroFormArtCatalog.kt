@@ -49,4 +49,8 @@ object HeroFormArtCatalog {
     )
 
     fun pathFor(piece: PieceState): String? = files[Key(piece.hero(), piece.type(), piece.color())]
+
+    fun pathFor(hero: HeroType, body: String, side: FigureColor): String? = files.entries.firstOrNull {
+        it.key.hero == hero && it.key.body.simpleName.equals(body, true) && it.key.side == side
+    }?.value
 }

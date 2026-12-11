@@ -38,7 +38,7 @@ public final class MatchDraft {
 
     public static final Duration ACTION_TIME = Duration.ofSeconds(20);
     public static final Duration RESERVE_TIME = Duration.ofMinutes(1);
-    public static final Duration PREPARATION_TIME = Duration.ofSeconds(15);
+    public static final Duration PREPARATION_TIME = Duration.ofSeconds(60);
     private static final List<Step> ORDER = List.of(
             new Step(WHITE, Kind.BAN), new Step(BLACK, Kind.BAN),
             new Step(BLACK, Kind.PICK), new Step(WHITE, Kind.PICK),

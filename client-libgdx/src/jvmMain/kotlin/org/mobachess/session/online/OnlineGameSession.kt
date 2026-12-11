@@ -23,6 +23,7 @@ import java.util.concurrent.CompletableFuture
 data class OnlineMoveReceipt(val requestId: String, val accepted: Boolean, val code: String)
 
 enum class OnlineMatchPhase { WAITING, DRAFT, MATCH, CANCELLED }
+enum class OnlineConnectionPhase { CONNECTING, CONNECTED, RETRYING, FAILED, CLOSED }
 data class OnlineDraftPresence(val connected: Boolean, val reconnectRemainingMs: Long?)
 data class OnlineDraftCancellation(val reason: String, val playerSide: org.mobachess.match.state.OnlineSide, val version: Long)
 enum class OnlineCompletionStatus { BACKEND_CONFIRMED, PENDING, BLOCKED, UNAVAILABLE, LOCAL_ONLY, UNKNOWN }
@@ -43,6 +44,18 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
             this.onMatchFound = onMatchFound
         }
     private var onMatchFound: (() -> Unit)? = null
+    var playerNames: Map<OnlineSide, String> = emptyMap(); private set
+    val opponentName: String? get() {
+        val viewer = state?.viewerSide ?: draftState?.viewerSide ?: matchStart?.side ?: return null
+        return playerNames[OnlineSide.entries.first { it != viewer }]
+    }
+    private fun readPlayerNames(payload: com.badlogic.gdx.utils.JsonValue) {
+        payload.get("player_names")?.let { names ->
+            playerNames = java.util.Map.copyOf(OnlineSide.entries.mapNotNull { side ->
+                names.getString(side.name, null)?.takeIf { it.isNotBlank() }?.let { side to it }
+            }.toMap())
+        }
+    }
     var sandboxState: org.mobachess.match.state.ClientSandboxState? = null; private set
     var state: ClientGameState? = null; private set
     var draftState: ClientDraftState? = null; private set
@@ -59,10 +72,13 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
     var matchStart: OnlineMatchStart? = null; private set
     var status = "Подключение…"; private set
     var connected = false; private set
+    var connectionPhase = OnlineConnectionPhase.CONNECTING; private set
     val sightPulses = org.mobachess.presentation.animation.OnlineSightPulseTimeline()
     val goldIncome = org.mobachess.presentation.animation.OnlineGoldIncomeTimeline()
     val bountyCoins = org.mobachess.presentation.animation.OnlineBountyCoinTimeline()
     val movements = org.mobachess.presentation.animation.OnlineMoveTimeline()
+    val boardSounds = org.mobachess.presentation.animation.OnlineBoardSoundTimeline()
+    val rootConsumption = org.mobachess.presentation.animation.GinsengRootAnimation()
     val visuals = org.mobachess.presentation.animation.OnlineAbilityTimeline()
     var destroyingSight = false; private set
     var selectedItemSlot: Int? = null; private set
@@ -82,21 +98,33 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
     private var disposed = false
     private val retryPolicy = OnlineRetryPolicy()
     private var retryTask: AutoCloseable? = null
-    private data class PendingBuy(val requestId: String, val matchId: String, val version: Long, val appliedVersion: Long? = null)
-    private var pendingBuy: PendingBuy? = null
+    private data class PendingCommand(val requestId: String, val matchId: String, val version: Long,
+        val type: String, val appliedVersion: Long? = null) {
+        fun matches(message: GameServerMessage) = requestId == message.requestId && matchId == message.matchId
+        fun accepted(message: GameServerMessage) = copy(appliedVersion =
+            message.payload.getLong("applied_version", message.version ?: (version + 1)))
+        fun confirmed(current: ClientGameState?) = current != null && current.matchId == matchId &&
+            appliedVersion?.let { current.version >= it } == true
+    }
+    private var pendingBuy: PendingCommand? = null
     val buyPending: Boolean get() = pendingBuy != null
     var purchaseError: String? = null; private set
+    private var pendingSandboxEdit: PendingCommand? = null
+    val sandboxEditorPending: Boolean get() = pendingSandboxEdit != null
+    var sandboxEditorStatus: String? = null; private set
     var storageStatus: String? = null; private set
     var completionStatus: OnlineCompletionStatus? = null; private set
 
     fun connect() { retryPolicy.reset(); connectAttempt() }
     private fun connectAttempt() {
         if (disposed || draftCancellation != null) return
+        interruptSandboxEdit()
+        connectionPhase = OnlineConnectionPhase.CONNECTING
         retryTask?.close(); retryTask = null
         presence.clear(); draftSnapshotReady = false; draftError = null
         moveRequest = null; moveReceipt = null
         val attempt = ++generation
-        transport?.close(); visuals.reset(); movements.reset(); bountyCoins.reset(); goldIncome.reset(); sightPulses.reset(); connected = false; pendingBuy = null; clearSelection(); status = "Подключение…"
+        transport?.close(); visuals.reset(); movements.reset(); boardSounds.reset(); bountyCoins.reset(); goldIncome.reset(); sightPulses.reset(); rootConsumption.reset(); connected = false; pendingBuy = null; clearSelection(); status = "Подключение…"
         fun deliver(action: () -> Unit) = dispatch {
             if (!disposed && generation == attempt) {
                 try { action() } catch (error: Exception) { disconnected("Invalid server message: ${error.message}") }
@@ -121,8 +149,12 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
                 if (failure == null) open(fresh.serverUrl, fresh.ticket)
                 else {
                     val error = PlatformAccountApi.failure(failure)
-                    if (error is PlatformFailure && error.status == 401) status = "Выполните вход в аккаунт для игры"
+                    if (error is PlatformFailure && error.status == 401) {
+                        connectionPhase = OnlineConnectionPhase.FAILED
+                        status = "Выполните вход в аккаунт для игры"
+                    }
                     else if (error is PlatformFailure && error.status in listOf(403, 404, 409)) {
+                        connectionPhase = OnlineConnectionPhase.FAILED
                         status = error.message ?: "Приглашение больше не действует"
                     } else disconnected("Не удалось получить игровой билет")
                 }
@@ -133,6 +165,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
         if (draftCancellation != null) return
         when (message.type) {
             "Authenticated" -> {
+                connectionPhase = OnlineConnectionPhase.CONNECTED
                 retryPolicy.reset(); connected = true; status = "Поиск соперника…"
                 if (sandbox) {
                     status = "Открытие песочницы…"
@@ -144,7 +177,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
             }
             "MatchFound" -> {
                 val id = requireNotNull(message.matchId)
-                if (id != matchId) { presence.clear(); draftSnapshotReady = false; draftError = null; draftResignPending = false; draftResignRequest = null; state = null; draftState = null; matchStart = null; storageStatus = null; completionStatus = null; pendingBuy = null; purchaseError = null; clearSelection(); visuals.reset(); movements.reset(); bountyCoins.reset(); goldIncome.reset(); sightPulses.reset() }
+                if (id != matchId) { playerNames = emptyMap(); presence.clear(); draftSnapshotReady = false; draftError = null; draftResignPending = false; draftResignRequest = null; state = null; draftState = null; matchStart = null; storageStatus = null; completionStatus = null; pendingBuy = null; purchaseError = null; clearSelection(); visuals.reset(); movements.reset(); boardSounds.reset(); bountyCoins.reset(); goldIncome.reset(); sightPulses.reset(); rootConsumption.reset() }
                 matchId = id
                 onMatchFound?.let { complete ->
                     onMatchFound = null
@@ -168,7 +201,11 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
                 matchPhase = OnlineMatchPhase.CANCELLED
                 draftResignPending = false; draftResignRequest = null; clearSelection()
                 retryTask?.close(); retryTask = null
-                status = if (draftCancellation!!.reason == "RECONNECT_TIMEOUT")
+                status = if (draftCancellation!!.reason == "DRAFT_RESIGNED_PENALTY") {
+                    if (draftCancellation!!.playerSide == draftState?.viewerSide)
+                        "Повторный выход из драфта. Вам засчитано поражение."
+                    else "Соперник повторно покинул драфт. Вам засчитана победа."
+                } else if (draftCancellation!!.reason == "RECONNECT_TIMEOUT")
                     "Драфт отменён: игрок не вернулся вовремя. Поражение не засчитывается."
                 else "Драфт отменён: игрок покинул драфт. Поражение не засчитывается."
             }
@@ -177,7 +214,10 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
                 if ((matchId != null && id != matchId) || matchPhase == OnlineMatchPhase.MATCH) return
                 matchId = id
                 val incoming = ClientDraftState.decode(id, requireNotNull(message.version), message.payload)
-                if (incoming.version >= (draftState?.version ?: -1L)) draftSnapshotReady = true
+                if (incoming.version >= (draftState?.version ?: -1L)) {
+                    draftSnapshotReady = true
+                    readPlayerNames(message.payload)
+                }
                 if (incoming.version > (draftState?.version ?: -1L)) draftError = null
                 draftState = ClientDraftReducer.apply(draftState, incoming)
                 matchPhase = OnlineMatchPhase.DRAFT
@@ -201,12 +241,15 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
                 val incoming = ClientGameState.decode(id, requireNotNull(message.version), message.payload)
                 val oldVersion = state?.version
                 if (oldVersion == null || incoming.version >= oldVersion) {
+                    readPlayerNames(message.payload)
                     message.payload.getString("result_storage", null)?.let { storage(it, message.payload.getString("delivery_state", null)) }
                 }
                 val previous = state
                 val confirmed = ClientStateReducer.apply(previous, incoming).state
                 visuals.accept(previous, confirmed)
                 movements.accept(previous, confirmed)
+                boardSounds.accept(previous, confirmed, movements)
+                rootConsumption.accept(previous, confirmed)
                 bountyCoins.accept(previous, confirmed)
                 goldIncome.accept(previous, confirmed)
                 sightPulses.accept(previous, confirmed)
@@ -215,11 +258,12 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
                 }
                 state = confirmed
                 pendingBuy?.let { pending ->
-                    if (pending.matchId == confirmed.matchId && pending.appliedVersion?.let { confirmed.version >= it } == true) pendingBuy = null
+                    if (pending.confirmed(confirmed)) pendingBuy = null
                 }
+                confirmSandboxEdit()
                 matchPhase = OnlineMatchPhase.MATCH
                 if (oldVersion != state?.version) clearSelection()
-                status = if (state!!.outcome.finished) "Матч завершён: ${state!!.outcome.reason}" else "Подтверждён сервером"
+                status = sandboxEditorStatus ?: if (state!!.outcome.finished) "Матч завершён: ${state!!.outcome.reason}" else "Подтверждён сервером"
             }
             "SightTargets" -> {
                 if (targetRequest == null) return
@@ -260,27 +304,48 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
                 if(message.requestId != null && message.requestId == moveRequest) {
                     moveReceipt = OnlineMoveReceipt(message.requestId,accepted,message.payload.getString("code","UNKNOWN"))
                 }
-                pendingBuy?.takeIf { it.requestId == message.requestId && it.matchId == message.matchId }?.let { pending ->
+                pendingBuy?.takeIf { it.matches(message) }?.let { pending ->
                     if (!accepted) {
                         purchaseError = message.payload.getString("code", "COMMAND_REJECTED")
                         pendingBuy = null
                     } else {
-                        val applied = message.payload.getLong("applied_version", message.version ?: (pending.version + 1))
-                        pendingBuy = if (state?.version?.let { it >= applied } == true) null else pending.copy(appliedVersion = applied)
+                        val applied = pending.accepted(message)
+                        pendingBuy = if (applied.confirmed(state)) null else applied
                     }
                 }
-                status = if (accepted) "Команда принята" else "Отклонено: ${message.payload.getString("code")}"
+                pendingSandboxEdit?.takeIf { it.matches(message) }?.let { pending ->
+                    if (accepted) {
+                        pendingSandboxEdit = pending.accepted(message)
+                        confirmSandboxEdit()
+                    } else {
+                        pendingSandboxEdit = null
+                        sandboxEditorStatus = "${sandboxEditFailure(pending.type)}: ${message.payload.getString("code", "COMMAND_REJECTED")}"
+                    }
+                }
+                status = sandboxEditorStatus ?: if (accepted) "Команда принята" else "Отклонено: ${message.payload.getString("code")}"
             }
             "StorageStatus" -> {
                 if (message.matchId != matchId) return
                 storage(message.payload.getString("storage", "UNKNOWN"), message.payload.getString("delivery_state", null))
             }
             "ProtocolError" -> {
+                interruptSandboxEdit()
+                connectionPhase = OnlineConnectionPhase.FAILED; generation++
                 retryTask?.close(); retryTask = null; connected = false; pendingBuy = null; clearSelection()
                 status = "ProtocolError: ${message.payload.getString("code", "UNKNOWN")}"; transport?.close()
             }
             "Error" -> {
-                status = "Ошибка игрового сервера: ${message.payload.getString("code", "UNKNOWN")}"
+                val code = message.payload.getString("code", "UNKNOWN")
+                status = "Ошибка игрового сервера: $code"
+                pendingBuy?.takeIf { it.matches(message) }?.let {
+                    pendingBuy = null
+                    purchaseError = code
+                }
+                pendingSandboxEdit?.takeIf { it.matches(message) }?.let {
+                    pendingSandboxEdit = null
+                    sandboxEditorStatus = status
+                }
+                if (matchId == null) { connectionPhase = OnlineConnectionPhase.FAILED; generation++ }
                 if (matchPhase == OnlineMatchPhase.DRAFT && (message.matchId == null || message.matchId == matchId)) {
                     draftError = status
                     if (message.requestId == null || message.requestId == draftResignRequest) {
@@ -308,10 +373,13 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
         }
     }
     private fun disconnected(error: String) {
+        boardSounds.reset()
+        interruptSandboxEdit()
         connected = false; pendingBuy = null; draftResignPending = false; draftResignRequest = null; clearSelection()
-        if (disposed || draftCancellation != null || retryTask != null) return
+        if (disposed || draftCancellation != null || retryTask != null || connectionPhase == OnlineConnectionPhase.FAILED) return
         val delay = retryPolicy.nextDelay(error)
-        if (delay == null) { status = "$error. Автовосстановление остановлено"; return }
+        if (delay == null) { connectionPhase = OnlineConnectionPhase.FAILED; generation++; status = "$error. Автовосстановление остановлено"; return }
+        connectionPhase = OnlineConnectionPhase.RETRYING
         status = "$error. Переподключение через $delay сек…"
         val attempt = generation
         retryTask = retryScheduler.schedule(delay) {
@@ -424,7 +492,10 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
         if (current.items.purchaseUsed) return false
         val item = current.items.catalog.firstOrNull { it.itemId == itemId } ?: return false
         val inventory = current.items.inventory(pieceId) ?: return false
-        if (inventory.slots.none { it == null } || itemId == "WITHERED_BRANCH" && current.items.branchStock <= 0) return false
+        if (inventory.slots.none { it == null }
+            || itemId == "WITHERED_BRANCH" && current.items.branchStock <= 0
+            || itemId == "POCKET_WARRIOR" && current.items.pocketWarriorStock <= 0
+            || itemId == "PIRATES_SIGHT" && current.items.piratesSightStock <= 0) return false
         val halves = if (current.viewerSide == org.mobachess.match.state.OnlineSide.WHITE) current.economy.whiteHalves else current.economy.blackHalves
         return halves.toLong() >= item.price.toLong() * 2
     }
@@ -433,7 +504,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
         val current = state ?: return false
         val request = UUID.randomUUID().toString()
         purchaseError = null
-        pendingBuy = PendingBuy(request, current.matchId, current.version)
+        pendingBuy = PendingCommand(request, current.matchId, current.version, "BuyItem")
         send("BuyItem", ItemCommands.buy(pieceId, itemId), request, current.version)
         return true
     }
@@ -495,15 +566,58 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
         return true
     }
     fun sandboxPlace(entry: org.mobachess.match.state.SandboxCatalogEntry, side: org.mobachess.match.state.OnlineSide, square: OnlineSquare): Boolean {
-        if (!sandbox || !connected || sandboxState?.catalog?.contains(entry) != true || state == null) return false
+        if (sandboxState?.catalog?.contains(entry) != true) return false
         val payload = mutableMapOf<String, Any>("body" to entry.body, "side" to side.name,
             "position" to mapOf("row" to square.row,"column" to square.column))
         entry.heroId?.let { payload["hero_id"] = it }
-        send("SandboxPlace",payload); clearSelection(); return true
+        return sandboxEdit("SandboxPlace", payload)
     }
-    fun sandboxClear() { if (sandbox && connected && state != null) { send("SandboxClear"); clearSelection() } }
-    fun sandboxResetResources() { if (sandbox && connected && state != null) { send("SandboxResetResources"); clearSelection() } }
-    fun endTurn() { if (connected && state != null) { send("EndTurn"); clearSelection() } }
+    fun sandboxClear(): Boolean = sandboxEdit("SandboxClear")
+    fun sandboxResetResources(): Boolean = sandboxEdit("SandboxResetResources")
+    private fun sandboxEdit(type: String, payload: Map<String, Any> = emptyMap()): Boolean {
+        val current = state ?: return false
+        if (!sandbox || !connected || sandboxEditorPending) return false
+        val request = UUID.randomUUID().toString()
+        pendingSandboxEdit = PendingCommand(request, current.matchId, current.version, type)
+        sandboxEditorStatus = when (type) {
+            "SandboxClear" -> "Очистка доски. Ожидание подтверждения сервера…"
+            "SandboxPlace" -> "Размещение фигуры. Ожидание подтверждения сервера…"
+            else -> "Сброс ресурсов. Ожидание подтверждения сервера…"
+        }
+        status = sandboxEditorStatus!!
+        send(type, payload, request, current.version)
+        clearSelection()
+        return true
+    }
+    private fun confirmSandboxEdit() {
+        val pending = pendingSandboxEdit ?: return
+        if (!pending.confirmed(state)) return
+        pendingSandboxEdit = null
+        sandboxEditorStatus = when (pending.type) {
+            "SandboxClear" -> {
+                visuals.reset(); movements.reset(); boardSounds.reset(); bountyCoins.reset(); goldIncome.reset(); sightPulses.reset(); rootConsumption.reset()
+                "Доска очищена. Остались два короля."
+            }
+            "SandboxPlace" -> "Фигура размещена."
+            else -> "Ресурсы восстановлены."
+        }
+    }
+    private fun sandboxEditFailure(type: String) = when (type) {
+        "SandboxClear" -> "Очистка отклонена"
+        "SandboxPlace" -> "Размещение отклонено"
+        else -> "Сброс ресурсов отклонён"
+    }
+    private fun interruptSandboxEdit() {
+        if (pendingSandboxEdit == null) return
+        pendingSandboxEdit = null
+        sandboxEditorStatus = "Соединение прервано. Проверьте доску после восстановления."
+    }
+    fun canEndTurn(): Boolean {
+        val current = state ?: return false
+        return connected && !sandboxEditorPending && matchPhase == OnlineMatchPhase.MATCH && !current.outcome.finished &&
+            current.activeSide == current.viewerSide && (sandbox || current.moveUsed)
+    }
+    fun endTurn() { if (canEndTurn()) { send("EndTurn"); clearSelection() } }
     fun resign(): Boolean {
         if (!connected || draftCancellation != null) return false
         if (matchPhase == OnlineMatchPhase.DRAFT) {
@@ -520,11 +634,13 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
     fun leaveQueue() { if (connected && matchId == null) send("QueueLeave") }
     fun clearSelection() { destroyingSight = false; selectedItemSlot = null; selectedAbility = null; selectedBorrowed = false; selectedTarget = null; selectedPiece = null; targets = emptyList(); targetRequest = null }
     private fun send(type: String, payload: Map<String, Any> = emptyMap(), requestId: String = UUID.randomUUID().toString(), expectedVersion: Long? = state?.version ?: draftState?.version) {
+        if (sandbox && !sandboxEditorPending) sandboxEditorStatus = null
         transport?.send(GameProtocol.encode(type, requestId, matchId, expectedVersion, payload))
     }
     override fun close() {
+        boardSounds.reset()
         val finalMessage = if (!sandbox && connected && matchId == null) GameProtocol.encode("QueueLeave") else null
-        disposed = true; generation++; pendingBuy = null; purchaseError = null; retryTask?.close(); retryTask = null
+        disposed = true; connectionPhase = OnlineConnectionPhase.CLOSED; generation++; pendingBuy = null; purchaseError = null; pendingSandboxEdit = null; retryTask?.close(); retryTask = null
         (retryScheduler as? AutoCloseable)?.close(); transport?.close(finalMessage)
     }
 }

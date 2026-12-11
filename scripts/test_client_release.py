@@ -86,6 +86,8 @@ class ReleaseToolTest(unittest.TestCase):
             stream.flush()
             self.assertIn(b"Created: MobaChess-windows-x64.zip", console.getvalue())
             self.assertTrue(path.is_file())
+            with zipfile.ZipFile(path) as archive:
+                self.assertIn("mode=standard", archive.read("MobaChess/app/cursedgrid.properties").decode())
             self.assertEqual(f"{package.sha256(path)}  {path.name}", (output / (path.name + ".sha256")).read_text().strip())
 
     def test_runtime_smoke_requires_fresh_report_from_packaged_launcher(self):

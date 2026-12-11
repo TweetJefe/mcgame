@@ -16,7 +16,7 @@ object FinalFiveDemo {
         7 to Cast(4, "strix.rewind", OnlineSquare(3,3)),
         8 to Cast(7, "sunwukong.clone", OnlineSquare(6,5)),
         9 to Cast(5, "shiva.rebirth"),
-        11 to Cast(5, "shiva.lotus", OnlineSquare(4,5)),
+        11 to Cast(5, "shiva.lotus", OnlineSquare(3,6)),
         13 to Cast(4, "strix.timeSkip"))
     val moves = mapOf(1 to ThreeHeroesDemo.Move(1, OnlineSquare(1,0)), 2 to ThreeHeroesDemo.Move(2, OnlineSquare(7,6)),
         3 to ThreeHeroesDemo.Move(4, OnlineSquare(3,3)), 4 to ThreeHeroesDemo.Move(2, OnlineSquare(6,7)),
@@ -39,9 +39,9 @@ object FinalFiveDemo {
     }
     fun checkFinal(state: ClientGameState) {
         check(state.turnNumber == 15 && state.version == 36L) { "Unexpected final turn/version: ${state.turnNumber}/${state.version}" }
-        check(state.pieces.size == 10 && state.economy.whiteHalves == 14 && state.economy.blackHalves == 6)
-        check(state.final.births.size == 3 && state.final.births.count { it.corpseId != null } == 2 && state.final.births.map { it.pieceId }.distinct().size == 3)
-        check(state.final.lotuses.size == 1 && state.pieces.any { it.body == "WARD" })
+        check(state.pieces.size == 9 && state.economy.whiteHalves == 11 && state.economy.blackHalves == 5)
+        check(state.final.births.size == 2 && state.final.births.count { it.corpseId != null } == 2 && state.final.births.map { it.pieceId }.distinct().size == 2)
+        check(state.final.lotuses.isEmpty() && state.pieces.none { it.body == "WARD" })
         check(state.final.temporaryForms.isEmpty() && state.final.pendingSkip == null)
         val casts = state.events.filter { it.canonicalKind == "ABILITY_USED" }
         check(casts.all { it.abilityId in OnlineFinalEvents.abilities })

@@ -5,8 +5,10 @@ import game.heroes.HeroRules;
 import game.heroes.HeroType;
 import game.persistence.GameSaveFile;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
+import model.Position;
 import org.junit.Test;
 import static game.core.Positions.pos;
 import static game.draft.MatchDraft.Result.*;
@@ -96,16 +98,47 @@ public class MatchDraftTest {
         assertEquals(16,s.actions().size()); assertTrue(s.actions().stream().allMatch(MatchDraft.Action::automatic));
         assertEquals(s,d.tick());
     }
-    @Test public void preparationHasItsOwnFifteenSecondsAndEnforcesPlacement() {
-        var t=new AtomicLong(); var d=create(t); fill(d);
-        var hero=d.getSnapshot().rosters().get(WHITE).getFirst(); var cells=d.placementTargets(WHITE,hero);
-        assertFalse(cells.isEmpty()); assertEquals(INVALID_SQUARE,d.place(WHITE,hero,pos("d4")));
-        assertEquals(NOT_SELECTED,d.place(BLACK,hero,cells.getFirst()));
-        assertEquals(SUCCESS,d.place(WHITE,hero,cells.getFirst()));
-        seconds(t,14); assertEquals(MatchDraft.Phase.PREPARATION,d.tick().phase());
-        assertThrows(IllegalStateException.class,d::completedDraft);
-        seconds(t,1); assertEquals(MatchDraft.Phase.COMPLETE,d.tick().phase());
-        assertEquals(hero,d.getSnapshot().assignments().get(cells.getFirst()));
+    @Test public void preparationAllowsBothSidesForFiftyNineSecondsAndAutofillsAtSixty() {
+        var time = new AtomicLong();
+        var draft = create(time);
+        fill(draft);
+        assertEquals(Duration.ofSeconds(60).toNanos(), draft.getSnapshot().preparationNanos());
+        var placed = new HashMap<Position, HeroType>();
+        for (var side : List.of(WHITE, BLACK)) {
+            var hero = draft.getSnapshot().rosters().get(side).getFirst();
+            var before = draft.getSnapshot();
+            var cells = draft.placementTargets(side, hero);
+            assertFalse(cells.isEmpty());
+            assertEquals(cells, draft.placementTargets(side, hero));
+            assertEquals(before, draft.getSnapshot());
+            assertEquals(INVALID_SQUARE, draft.place(side, hero, pos("d4")));
+            assertEquals(NOT_SELECTED, draft.place(side == WHITE ? BLACK : WHITE, hero, cells.getFirst()));
+            assertEquals(SUCCESS, draft.place(side, hero, cells.getLast()));
+            placed.put(cells.getLast(), hero);
+        }
+        seconds(time, 59);
+        assertEquals(MatchDraft.Phase.PREPARATION, draft.tick().phase());
+        assertEquals(Duration.ofSeconds(1).toNanos(), draft.getSnapshot().preparationNanos());
+        assertEquals(placed, draft.getSnapshot().assignments());
+        for (var side : List.of(WHITE, BLACK)) {
+            var hero = draft.getSnapshot().rosters().get(side).getFirst();
+            var target = draft.placementTargets(side, hero).getFirst();
+            assertEquals(SUCCESS, draft.place(side, hero, target));
+            placed.values().removeIf(value -> value == hero);
+            placed.put(target, hero);
+        }
+        assertThrows(IllegalStateException.class, draft::completedDraft);
+        seconds(time, 1);
+        assertEquals(MatchDraft.Phase.COMPLETE, draft.tick().phase());
+        assertEquals(10, draft.getSnapshot().assignments().size());
+        placed.forEach((square, hero) -> assertEquals(hero, draft.getSnapshot().assignments().get(square)));
+        for (var side : List.of(WHITE, BLACK)) {
+            for (var hero : draft.getSnapshot().rosters().get(side)) {
+                assertTrue(draft.getSnapshot().assignments().containsValue(hero));
+                assertEquals(WRONG_PHASE, draft.clearPlacement(side, hero));
+            }
+        }
+        assertTrue(draft.completedDraft().isComplete());
     }
     @Test public void positionsAreAssignedOnlyAfterSelectionAndCanBeChanged() {
         var d=create(new AtomicLong()); assertTrue(d.placementTargets(WHITE,HeroType.PUDGE).isEmpty()); fill(d);
@@ -115,7 +148,7 @@ public class MatchDraftTest {
         assertEquals(SUCCESS,d.place(WHITE,hero,cells.getLast()));
     }
     @Test public void completedDraftStartsGameAndRoundTripsExistingSaveFormat() throws Exception {
-        var t=new AtomicLong(); var d=create(t); fill(d); seconds(t,15); d.tick();
+        var t=new AtomicLong(); var d=create(t); fill(d); seconds(t,60); d.tick();
         var draft=d.completedDraft(); assertTrue(draft.isComplete());
         var game=Game.mobaFromDraft(d,600,()->0L);
         var copy=Game.fromSnapshot(GameSaveFile.decode(GameSaveFile.encode(game.getSnapshot())),()->0L);

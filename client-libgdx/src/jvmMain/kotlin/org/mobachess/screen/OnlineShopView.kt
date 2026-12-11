@@ -20,6 +20,7 @@ import org.mobachess.match.state.OnlineItemCatalogEntry
 import org.mobachess.match.state.OnlinePiece
 import org.mobachess.match.state.OnlineSide
 import org.mobachess.session.online.OnlineGameSession
+import org.mobachess.presentation.help.ItemGuide
 
 /** Пока открыт магазин, покупатель привязан к ID фигуры в конкретном матче. */
 internal class OnlineShopView(
@@ -62,6 +63,9 @@ internal class OnlineShopView(
         val header = Table()
         header.add(label("Магазин").apply { setUiFontScale(1.4f) }).left().expandX()
         header.add(wallet).padRight(24f)
+        header.add(button("Все предметы", "online-shop-guide") {
+            stage?.let { ItemDetailsDialog(assets, skin).show(it) }
+        }).size(176f, 42f).padRight(12f)
         header.add(button("Закрыть", "online-shop-close", dismiss)).size(128f, 42f)
         frame.add(header).growX().row()
         frame.add(Table().apply { background = surface("71634A") }).growX().height(2f).padTop(14f).padBottom(14f).row()
@@ -143,7 +147,12 @@ internal class OnlineShopView(
 
         offers.clearChildren()
         state.items.catalog.forEachIndexed { index, item ->
-            offers.add(offer(item, id, halves, state.items.branchStock)).size(450f, 140f).pad(4f)
+            val stock = when (item.itemId) {
+                "POCKET_WARRIOR" -> state.items.pocketWarriorStock
+                "PIRATES_SIGHT" -> state.items.piratesSightStock
+                else -> state.items.branchStock
+            }
+            offers.add(offer(item, id, halves, stock)).size(450f, 208f).pad(4f)
             if (index % 2 == 1) offers.row()
         }
         notice.color = if (error == null) muted else Color.valueOf("FFB2A6")
@@ -167,16 +176,19 @@ internal class OnlineShopView(
         }
         val content = Table()
         card.add(content).grow()
-        content.add(label(item.name)).colspan(2).left().row()
+        content.add(label(ItemGuide.entry(item.itemId)?.name ?: item.name)).colspan(2).left().row()
         val detail = label(description(item.itemId, stock), small = true).apply {
             setWrap(true)
             color = muted
         }
         content.add(detail).colspan(2).grow().left().row()
+        content.add(button("Описание", "online-shop-info-" + item.itemId) {
+            stage?.let { ItemDetailsDialog(assets, skin).show(it, item.itemId) }
+        }).colspan(2).height(32f).left().padBottom(6f).row()
         content.add(label(item.price.toString() + " зол.", small = true).apply { color = gold }).left().expandX()
         val caption = when {
+            item.itemId in setOf("WITHERED_BRANCH", "POCKET_WARRIOR", "PIRATES_SIGHT") && stock == 0 -> "Распродано"
             session.state?.items?.purchaseUsed == true -> "Лимит хода"
-            item.itemId == "WITHERED_BRANCH" && stock == 0 -> "Распродано"
             item.price.toLong() * 2 > halves -> "Мало золота"
             else -> "Купить"
         }
@@ -196,13 +208,10 @@ internal class OnlineShopView(
     }
 
     private fun description(id: String, stock: Int): String = when (id) {
-        "WITHERED_BRANCH" -> "Преграда на один ход. Остаток: " + stock
-        "GINSENGS_ROOT" -> "Даёт один ультимейт без расхода взятий."
-        "PIRATES_SIGHT" -> "Раскрывает невидимость в радиусе 3 клеток на 3 хода."
-        "LOST_TELESCOPE" -> "Даёт +1 к дальности заклинаний владельца."
-        "KINGS_IMMUNITY" -> "Защищает от вражеской магии на 2 хода."
-        "POCKET_WARRIOR" -> "Призывает союзную пешку на соседнюю клетку."
-        else -> ""
+        "PIRATES_SIGHT" -> "Невидимый дозор: раскрывает невидимость в радиусе 3 на 4 хода. Остаток: $stock из 3."
+        "WITHERED_BRANCH" -> "Непроходимая преграда до следующего хода. Остаток: $stock из 3."
+        "POCKET_WARRIOR" -> "Призывает пешку рядом. Она не ходит в ход призыва. Остаток: $stock из 3."
+        else -> ItemGuide.entry(id)?.description.orEmpty()
     }
 
     private fun pieceTitle(piece: OnlinePiece): String {

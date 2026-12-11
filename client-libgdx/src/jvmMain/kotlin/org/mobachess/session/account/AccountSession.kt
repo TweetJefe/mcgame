@@ -11,6 +11,10 @@ import org.mobachess.transport.platform.PlatformAccountApi
 import org.mobachess.transport.platform.PlatformFailure
 import org.mobachess.transport.platform.SocialSnapshot
 import java.time.Instant
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Base64
+import java.util.Locale
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
@@ -61,6 +65,7 @@ class AccountSession(
     private var rotatingKey = false
     private var operations = 0
     private var closed = false
+    private var playtestAttempt: Pair<String, String>? = null
 
     private class Grant(val tokens: AccountTokens, val key: String? = null)
 
@@ -71,6 +76,25 @@ class AccountSession(
         authenticate(remember) {
             api.register(username, password).thenApply { Grant(it.tokens, it.recoveryKey) }
         }
+
+    fun playtest(code: String, remember: Boolean = true): CompletableFuture<AccountIdentity> {
+        val normalized = code.trim().uppercase(Locale.ROOT).replace("-", "").replace(" ", "")
+        val fingerprint = Base64.getEncoder().encodeToString(
+            MessageDigest.getInstance("SHA-256").digest(normalized.toByteArray(Charsets.UTF_8)))
+        val attempt = synchronized(lock) {
+            playtestAttempt?.takeIf { it.first == fingerprint }?.second ?: run {
+                val random = ByteArray(32).also { SecureRandom().nextBytes(it) }
+                Base64.getUrlEncoder().withoutPadding().encodeToString(random).also {
+                    playtestAttempt = fingerprint to it
+                }
+            }
+        }
+        return authenticate(remember) { api.playtest(normalized, attempt).thenApply { Grant(it) } }
+            .thenApply { identity ->
+                synchronized(lock) { if (playtestAttempt?.second == attempt) playtestAttempt = null }
+                identity
+            }
+    }
 
     private fun authenticate(remember: Boolean, request: () -> CompletableFuture<Grant>): CompletableFuture<AccountIdentity> {
         val epoch = synchronized(lock) { begin(remember) }

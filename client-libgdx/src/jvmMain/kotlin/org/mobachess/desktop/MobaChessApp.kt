@@ -20,6 +20,7 @@ import org.mobachess.screen.SettingsScreen
 import org.mobachess.session.GameSession
 import org.mobachess.session.LocalDraftSession
 import org.mobachess.settings.ClientSettings
+import org.mobachess.settings.ClientLaunchConfig
 import org.mobachess.settings.ServerAddressSettings
 import org.mobachess.screen.ServerAddressScreen
 import org.mobachess.session.account.AccountSession
@@ -27,6 +28,8 @@ import org.mobachess.session.account.PresenceHeartbeat
 import org.mobachess.screen.FriendsFeed
 import org.mobachess.screen.FriendsScreen
 import org.mobachess.session.online.OnlineGameSession
+import org.mobachess.session.online.MatchSearchController
+import org.mobachess.session.online.OnlineMatchPhase
 import org.mobachess.auth.AccountScreen
 import org.mobachess.auth.AuthEntry
 import org.mobachess.auth.StartupAuthScreen
@@ -37,7 +40,11 @@ import org.mobachess.screen.OnlineMatchScreen
 import org.mobachess.transport.platform.PlatformAccountApi
 
 /** Приложение владеет общими настройками, музыкой и ресурсами независимо от экранов. */
-class MobaChessApp(private val settingsStorage: Preferences? = null) : Game(), ScreenNavigation {
+class MobaChessApp(
+    private val settingsStorage: Preferences? = null,
+    matchSearchOverride: MatchSearchController? = null,
+    private val launchConfig: ClientLaunchConfig = ClientLaunchConfig.load(),
+) : Game(), ScreenNavigation {
     private lateinit var assets: GameAssets
     private lateinit var settings: ClientSettings
     private lateinit var music: BackgroundMusic
@@ -47,7 +54,7 @@ class MobaChessApp(private val settingsStorage: Preferences? = null) : Game(), S
     private var frames = 0
     private var captured = false
     private var accountUiPrepared = false
-    private val initialBackendUrl = System.getProperty("mobachess.backendUrl")?.trim()?.takeIf(String::isNotEmpty)
+    private val initialBackendUrl = launchConfig.backendUrl
     private var backendUrl: String? = initialBackendUrl
     private lateinit var serverAddresses: ServerAddressSettings
     private var accountSession: AccountSession? = null
@@ -57,6 +64,11 @@ class MobaChessApp(private val settingsStorage: Preferences? = null) : Game(), S
     private var authEntry = AuthEntry.REGISTER
     private var pendingResultMatchId: String? = null
     private var onlineUiFlow: OnlineUiFlowSmoke? = null
+    private var navigationVersion = 0L
+    private val matchSearch = matchSearchOverride ?: MatchSearchController(createSession = {
+        val account = requireNotNull(accountSession)
+        OnlineGameSession(dispatch = { action -> Gdx.app.postRunnable(action) }, ticketSupplier = account::ticket)
+    })
     override val onlineConfigured: Boolean get() = backendUrl != null
     override val accountName: String? get() = accountSession?.identity?.username
     override var restoringAccount = false
@@ -74,7 +86,7 @@ class MobaChessApp(private val settingsStorage: Preferences? = null) : Game(), S
             System.getProperty("mobachess.onlineUiFlowSmoke") == "true" -> {
                 assets = GameAssets()
                 val account = requireNotNull(accountSession) { "Online UI flow requires backendUrl" }
-                setScreen(AccountScreen(assets, this, account))
+                setScreen(accountScreen(account))
                 onlineUiFlow = OnlineUiFlowSmoke(this, account).also { it.start() }
             }
             System.getProperty("mobachess.accountUiSmoke") == "true" -> {
@@ -99,7 +111,13 @@ class MobaChessApp(private val settingsStorage: Preferences? = null) : Game(), S
                 setScreen(LoadingScreen { ready ->
                     assets = ready
                     val serverUrl = System.getProperty("mobachess.serverUrl")
-                    if (serverUrl.isNullOrBlank()) serverAddress()
+                    if (serverUrl.isNullOrBlank()) {
+                        val address = initialBackendUrl ?: serverAddresses.address.takeIf(String::isNotBlank)
+                        if (launchConfig.playtest && address != null) {
+                            if (backendUrl != address) configureBackend(address)
+                            showAuthentication(AuthEntry.LOGIN)
+                        } else serverAddress()
+                    }
                     else navigate { OnlineMatchScreen(assets, this, serverUrl, System.getProperty("mobachess.ticket", "alice-local"), settings) }
                 })
             }
@@ -107,13 +125,16 @@ class MobaChessApp(private val settingsStorage: Preferences? = null) : Game(), S
     }
 
     private fun navigate(factory: () -> Screen) {
+        val requestedVersion = ++navigationVersion
         Gdx.app.postRunnable {
+            if (requestedVersion != navigationVersion) return@postRunnable
             val previous = screen
             setScreen(factory())
             previous?.dispose()
         }
     }
     private fun closeBackend() {
+        matchSearch.close()
         friendsFeed?.close()
         presence?.close()
         accountSession?.close()
@@ -149,6 +170,7 @@ class MobaChessApp(private val settingsStorage: Preferences? = null) : Game(), S
                 configureBackend(selected)
                 val account = accountSession
                 if (account == null) showBackendError()
+                else if (launchConfig.playtest) showAuthentication(AuthEntry.LOGIN)
                 else navigate { StartupAuthScreen(assets, this, account, ::showAuthentication) }
             },
             offline = { closeBackend(); menu() })
@@ -159,45 +181,59 @@ class MobaChessApp(private val settingsStorage: Preferences? = null) : Game(), S
         menu()
     }
 
+    private fun accountScreen(
+        account: AccountSession,
+        playAfterLogin: Boolean = false,
+        initialRegistration: Boolean = false,
+        requiredSignIn: Boolean = false,
+    ) = AccountScreen(
+        assets, this, account, playAfterLogin, initialRegistration, requiredSignIn,
+        playtestMode = launchConfig.playtest, telegramBotUrl = launchConfig.telegramBotUrl,
+    )
+
     override fun menu() = navigate {
         val account = accountSession
         when {
             onlineConfigured && account == null -> backendErrorScreen()
             onlineConfigured && (account?.identity == null || account.pendingRecoveryKey != null) ->
-                AccountScreen(assets, this, requireNotNull(account),
+                accountScreen(requireNotNull(account),
                     initialRegistration = authEntry == AuthEntry.REGISTER, requiredSignIn = true)
-            else -> MainMenuScreen(assets, this, catalog, friendsFeed)
+            else -> MainMenuScreen(assets, this, catalog, friendsFeed, matchSearch)
         }
     }
     override fun play() {
         if (!onlineConfigured) { localMatch(); return }
         val account = accountSession
         if (account == null) { showBackendError(); return }
-        navigate {
-            if (account.identity == null) AccountScreen(assets, this, account, playAfterLogin = true)
-            else OnlineDraftScreen(assets, this, OnlineGameSession(
-                dispatch = { action -> Gdx.app.postRunnable(action) }, ticketSupplier = account::ticket))
+        if (account.identity == null) navigate { accountScreen(account, playAfterLogin = true) }
+        else {
+            matchSearch.start()
+            if (screen !is MainMenuScreen) menu()
         }
     }
     override fun account() {
         val account = accountSession
         if (account == null) { showBackendError(); return }
-        navigate { AccountScreen(assets, this, account) }
+        navigate { accountScreen(account) }
     }
-    override fun history() {
+    override fun history() = showHistory(fromProfile = false)
+    override fun historyFromProfile() = showHistory(fromProfile = true)
+
+    private fun showHistory(fromProfile: Boolean) {
         val account = accountSession
         if (account == null) { showBackendError(); return }
-        navigate { if (account.identity == null) AccountScreen(assets, this, account) else AccountHistoryScreen(assets, this, account, pendingResultMatchId) }
+        navigate { if (account.identity == null) accountScreen(account) else AccountHistoryScreen(assets, this, account, pendingResultMatchId, fromProfile) }
     }
     override fun sessions() {
         val account = accountSession
         if (account == null) { showBackendError(); return }
         navigate {
-            if (account.identity == null) AccountScreen(assets, this, account)
+            if (account.identity == null) accountScreen(account)
             else AccountSessionsScreen(assets, this, account)
         }
     }
     override fun logout() {
+        matchSearch.close()
         pendingResultMatchId = null
         authEntry = AuthEntry.LOGIN
         accountSession?.logout()
@@ -208,17 +244,18 @@ class MobaChessApp(private val settingsStorage: Preferences? = null) : Game(), S
         val feed = friendsFeed ?: return showBackendError()
         val fromProfile = screen is AccountScreen
         navigate {
-            if (account.identity == null) AccountScreen(assets, this, account)
+            if (account.identity == null) accountScreen(account)
             else FriendsScreen(assets, this, account, feed, fromProfile)
         }
     }
 
     override fun invitedMatch(inviteId: String) {
+        if (!matchSearch.cancel()) return
         val account = accountSession ?: return showBackendError()
         val owner = account.identity?.sessionId
         val invite = friendsFeed?.snapshot?.matchInvites?.firstOrNull { it.id == inviteId }
         navigate {
-            if (owner == null || account.identity?.sessionId != owner) AccountScreen(assets, this, account)
+            if (owner == null || account.identity?.sessionId != owner) accountScreen(account)
             else OnlineDraftScreen(assets, this, OnlineGameSession(
                 dispatch = { action -> Gdx.app.postRunnable(action) },
                 ticketSupplier = { account.inviteTicket(inviteId) },
@@ -243,46 +280,67 @@ class MobaChessApp(private val settingsStorage: Preferences? = null) : Game(), S
         }
     override fun heroes() = navigate { HeroesScreen(assets, this, catalog) }
     override fun settings() = navigate { SettingsScreen(assets, this, settings) }
-    override fun sandbox() = navigate {
-        if (onlineConfigured) {
-            val account = accountSession
-            when {
-                account == null -> backendErrorScreen()
-                account.identity == null || account.pendingRecoveryKey != null ->
-                    AccountScreen(assets, this, account, requiredSignIn = true)
-                else -> {
-                    val session = OnlineGameSession(
-                        dispatch = { action -> Gdx.app.postRunnable(action) },
-                        ticketSupplier = account::sandboxTicket, sandbox = true)
-                    OnlineMatchScreen(assets, this, session, settings).also { session.connect() }
+    override fun sandbox() {
+        if (!matchSearch.cancel()) return
+        navigate {
+            if (onlineConfigured) {
+                val account = accountSession
+                when {
+                    account == null -> backendErrorScreen()
+                    account.identity == null || account.pendingRecoveryKey != null ->
+                        accountScreen(account, requiredSignIn = true)
+                    else -> {
+                        val session = OnlineGameSession(
+                            dispatch = { action -> Gdx.app.postRunnable(action) },
+                            ticketSupplier = account::sandboxTicket, sandbox = true)
+                        OnlineMatchScreen(assets, this, session, settings).also { session.connect() }
+                    }
                 }
+            } else {
+                // Только отдельный локальный/диагностический запуск без выбранного backend.
+                val configured = System.getProperty("mobachess.sandboxUrl")?.takeIf { it.isNotBlank() }
+                    ?: System.getProperty("mobachess.serverUrl")?.takeIf { it.isNotBlank() }
+                    ?: "wss://localhost:8765/ws"
+                val endpoint = java.net.URI(configured).resolve("/ws/sandbox").toString()
+                val session = OnlineGameSession(endpoint, System.getProperty("mobachess.ticket", "alice-local"),
+                    dispatch = { action -> Gdx.app.postRunnable(action) }, sandbox = true)
+                OnlineMatchScreen(assets, this, session, settings).also { session.connect() }
             }
-        } else {
-            // Только отдельный локальный/диагностический запуск без выбранного backend.
-            val configured = System.getProperty("mobachess.sandboxUrl")?.takeIf { it.isNotBlank() }
-                ?: System.getProperty("mobachess.serverUrl")?.takeIf { it.isNotBlank() }
-                ?: "wss://localhost:8765/ws"
-            val endpoint = java.net.URI(configured).resolve("/ws/sandbox").toString()
-            val session = OnlineGameSession(endpoint, System.getProperty("mobachess.ticket", "alice-local"),
-                dispatch = { action -> Gdx.app.postRunnable(action) }, sandbox = true)
-            OnlineMatchScreen(assets, this, session, settings).also { session.connect() }
         }
     }
-    override fun localMatch() = navigate {
-        val session = flow?.let { LocalDraftSession(it.clock) } ?: LocalDraftSession()
-        DraftScreen(assets, this, catalog, session)
+    override fun localMatch() {
+        if (!matchSearch.cancel()) return
+        navigate {
+            val session = flow?.let { LocalDraftSession(it.clock) } ?: LocalDraftSession()
+            DraftScreen(assets, this, catalog, session)
+        }
     }
     override fun match(session: GameSession) = navigate { MatchScreen(session, assets, false, this, settings) }
 
     override fun render() {
         music.update()
         presence?.update()
+        matchSearch.takeFoundSession()?.let { session ->
+            // Назначенный матч имеет приоритет над ещё не выполненными переходами из меню.
+            navigationVersion++
+            val previous = screen
+            setScreen(if (session.matchPhase == OnlineMatchPhase.MATCH)
+                OnlineMatchScreen(assets, this, session, settings)
+            else OnlineDraftScreen(assets, this, session, connect = false))
+            previous?.dispose()
+        }
         if (System.getProperty("mobachess.accountUiSmoke") == "true" && !accountUiPrepared && screen is AccountScreen) {
             val accountScreen = screen as AccountScreen
-            val password = requireNotNull(accountScreen.stage.root.findActor<com.badlogic.gdx.scenes.scene2d.ui.TextField>("account-password"))
-            check(password.isPasswordMode) { "Account password field must be masked" }
-            password.text = "masked-ui-sample"
-            accountScreen.stage.root.findActor<com.badlogic.gdx.scenes.scene2d.ui.TextField>("account-username").text = "Player"
+            val playtest = accountScreen.stage.root.findActor<com.badlogic.gdx.scenes.scene2d.ui.TextField>("account-playtest-key")
+            val password = accountScreen.stage.root.findActor<com.badlogic.gdx.scenes.scene2d.ui.TextField>("account-password")
+            if (playtest != null) {
+                check(playtest.isPasswordMode) { "Playtest key field must be masked" }
+                playtest.text = "CG" + "A".repeat(32)
+            } else {
+                check(requireNotNull(password).isPasswordMode) { "Account password field must be masked" }
+                password.text = "masked-ui-sample"
+                accountScreen.stage.root.findActor<com.badlogic.gdx.scenes.scene2d.ui.TextField>("account-username").text = "Player"
+            }
             accountUiPrepared = true
         }
         super.render()
@@ -306,6 +364,7 @@ class MobaChessApp(private val settingsStorage: Preferences? = null) : Game(), S
     override fun pause() { super.pause(); music.pause(); presence?.pause() }
     override fun resume() { super.resume(); music.resume(); presence?.resume() }
     override fun dispose() {
+        matchSearch.close()
         screen?.dispose()
         onlineUiFlow?.close()
         if (::assets.isInitialized) assets.dispose()

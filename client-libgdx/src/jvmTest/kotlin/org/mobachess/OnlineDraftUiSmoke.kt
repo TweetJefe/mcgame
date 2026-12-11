@@ -7,6 +7,9 @@ import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration
 import com.badlogic.gdx.graphics.Pixmap
 import com.badlogic.gdx.graphics.PixmapIO
+import com.badlogic.gdx.graphics.glutils.FrameBuffer
+import com.badlogic.gdx.graphics.glutils.HdpiMode
+import com.badlogic.gdx.graphics.glutils.HdpiUtils
 import com.badlogic.gdx.scenes.scene2d.Actor
 import com.badlogic.gdx.scenes.scene2d.Group
 import com.badlogic.gdx.scenes.scene2d.ui.Dialog
@@ -20,6 +23,9 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.mobachess.assets.GameAssets
 import org.mobachess.screen.OnlineDraftScreen
+import org.mobachess.screen.HeroDetailsPane
+import org.mobachess.screen.HeroesScreen
+import org.mobachess.presentation.HeroCatalog
 import org.mobachess.screen.ScreenNavigation
 import org.mobachess.session.GameSession
 import org.mobachess.session.online.OnlineGameSession
@@ -78,24 +84,213 @@ class OnlineDraftUiSmoke {
                     input.touchDown(position.x.toInt(), position.y.toInt(), 0, Input.Buttons.LEFT)
                     input.touchUp(position.x.toInt(), position.y.toInt(), 0, Input.Buttons.LEFT)
                 }
+                fun press(keycode: Int) {
+                    Gdx.input.inputProcessor.keyDown(keycode)
+                    Gdx.input.inputProcessor.keyUp(keycode)
+                }
                 fun screenshot(name: String) {
-                    val pixmap = Pixmap.createFromFrameBuffer(0, 0, 1600, 900)
+                    val pixmap = Pixmap.createFromFrameBuffer(0, 0, Gdx.graphics.backBufferWidth, Gdx.graphics.backBufferHeight)
                     try { PixmapIO.writePNG(Gdx.files.absolute(System.getProperty("mobachess.draftUiCapture") + "/$name.png"), pixmap, -1, true) }
                     finally { pixmap.dispose() }
                 }
                 emit("Authenticated", "{}", null)
-                emit("MatchFound", """{"side":"WHITE","rules_scope":"draft-v1","phase":"SELECTION"}""")
+                emit("MatchFound", """{"side":"WHITE","rules_scope":"draft-v1","phase":"SELECTION","player_names":{"WHITE":"PlayerOne","BLACK":"ТестовыйСоперник"}}""")
                 emit("DraftPresence", """{"player_side":"WHITE","connected":true,"reconnect_remaining_ms":null}""")
                 emit("DraftPresence", """{"player_side":"BLACK","connected":true,"reconnect_remaining_ms":null}""")
-                val selectionPayload = """{"phase":"SELECTION","step":0,"viewer_side":"WHITE","expected":{"side":"WHITE","kind":"BAN"},
-                  "catalog":[{"id":"ZEUS","display_name":"Зевс","role":"ROOK"}],"quotas":{"ROOK":1},"order":[{"side":"WHITE","kind":"BAN"}],
-                  "bans":[],"rosters":{"WHITE":[],"BLACK":[]},"available_heroes":["ZEUS"],"assignments":[],"placement_targets":{},
-                  "clocks":{"action_ms":0,"reserve_ms":{"WHITE":29000,"BLACK":60000},"preparation_ms":15000},"actions":[]}"""
+                val catalog = game.draft.MatchDraft().snapshot.catalog()
+                val catalogJson = catalog.heroes().joinToString { hero ->
+                    val role = game.draft.DraftRole.of(catalog.definition(hero)).name
+                    """{"id":"${hero.name}","display_name":"${hero.name}","role":"$role"}"""
+                }
+                val sequence = listOf(
+                    "WHITE BAN", "BLACK BAN", "BLACK PICK", "WHITE PICK", "BLACK BAN", "WHITE BAN",
+                    "WHITE PICK", "BLACK PICK", "BLACK PICK", "WHITE PICK", "WHITE BAN", "BLACK BAN",
+                    "WHITE PICK", "BLACK PICK", "BLACK PICK", "WHITE PICK"
+                )
+                fun payload(steps: List<String>, completed: List<String> = emptyList(), penalty: Boolean = false): String {
+                    fun stepJson(index: Int): String {
+                        val (side, kind) = steps[index].split(' ')
+                        return "\"side\":\"$side\",\"kind\":\"$kind\""
+                    }
+                    val order = steps.indices.joinToString { "{${stepJson(it)}}" }
+                    val actions = completed.mapIndexed { i, id ->
+                        """{"index":$i,${stepJson(i)},"hero_id":"$id","automatic":false,"elapsed_ms":500}"""
+                    }
+                    fun ids(names: List<String>) = names.joinToString { "\"$it\"" }
+                    fun done(kind: String) = ids(completed.filterIndexed { i, _ -> steps[i].endsWith(kind) })
+                    val available = catalog.heroes().map { it.name }.filterNot { it in completed }
+                    return """{"player_names":{"WHITE":"PlayerOne","BLACK":"ТестовыйСоперник"},"phase":"SELECTION","step":${completed.size},
+                      "viewer_side":"WHITE","expected":{${stepJson(completed.size)}},"catalog":[$catalogJson],
+                      "quotas":{"PAWN":2,"BISHOP":1,"KNIGHT":1,"ROOK":1},"order":[$order],"bans":[${done("BAN")}],
+                      "rosters":{"WHITE":[${done("WHITE PICK")}],"BLACK":[${done("BLACK PICK")}]},"available_heroes":[${ids(available)}],
+                      "assignments":[],"placement_targets":{},"resign_counts_as_loss":$penalty,
+                      "clocks":{"action_ms":0,"reserve_ms":{"WHITE":29000,"BLACK":60000},"preparation_ms":15000},"actions":[${actions.joinToString()}]}"""
+                }
+                fun verifyBranches(steps: List<String>, completed: Int = 0) {
+                    var previousY = Float.MAX_VALUE
+                    steps.forEachIndexed { index, expected ->
+                        val actor = ui.stage.root.findActor<Actor>("draft-step-${index + 1}")
+                        assertEquals(expected.startsWith("WHITE"), actor.x < 1335f)
+                        assertTrue(actor.y < previousY)
+                        previousY = actor.y
+                        if (index < completed) assertTrue(actor is org.mobachess.screen.DraftPortraitActor)
+                        else assertEquals(if (expected.endsWith("BAN")) "БАН" else "ПИК", (actor as Label).text.toString())
+                    }
+                }
+                val legacy = game.draft.MatchDraft.order().map { "${it.side()} ${it.kind()}" }
+                emit("DraftSnapshot", payload(legacy), version = 7)
+                draw()
+                verifyBranches(legacy)
+                val selectionPayload = payload(sequence)
                 emit("DraftSnapshot", selectionPayload)
                 draw()
+                verifyBranches(sequence)
+                val knights = catalog.heroes().filter { game.draft.DraftRole.of(catalog.definition(it)).name == "KNIGHT" }
+                val frames = (1..5).map { ui.stage.root.findActor<Actor>("draft-knight-slot-$it") }
+                knights.forEachIndexed { index, id ->
+                    val hero = ui.stage.root.findActor<Actor>("online-hero-${id.name}")
+                    val frame = frames[index]
+                    assertTrue(hero.x >= frame.x && hero.x + hero.width <= frame.x + frame.width)
+                }
                 assertTrue(all(ui.stage.root).filterIsInstance<Label>().any { it.text.contains("Запас • Белые") })
                 click(ui.stage.root.findActor<Actor>("online-hero-ZEUS")); draw()
                 assertFalse(ui.stage.root.findActor<Button>("online-confirm").isDisabled)
+                assertTrue(ui.stage.root.findActor<Label>("draft-art-opponent-name").text.contains("ТестовыйСоперник"))
+                // Каталог открывает тот же компонент через настоящий портрет, как пользователь.
+                var catalogMenus = 0
+                val catalogNavigation = object : ScreenNavigation by navigation {
+                    override fun menu() { catalogMenus++ }
+                }
+                val heroes = HeroesScreen(assets, catalogNavigation, HeroCatalog())
+                try {
+                    heroes.resize(1600, 900); heroes.show()
+                    fun drawHeroes() { heroes.render(1f / 60) }
+                    fun captureHeroes(name: String, width: Int = 1600, height: Int = 900) {
+                        val buffer = FrameBuffer(Pixmap.Format.RGBA8888, width, height, false)
+                        try {
+                            HdpiUtils.setMode(HdpiMode.Pixels)
+                            buffer.begin()
+                            heroes.resize(width, height)
+                            repeat(2) { drawHeroes() }
+                            val image = Pixmap.createFromFrameBuffer(0, 0, width, height)
+                            try { PixmapIO.writePNG(Gdx.files.absolute(System.getProperty("mobachess.draftUiCapture") + "/$name.png"), image, 6, true) }
+                            finally { image.dispose(); buffer.end() }
+                        } finally { buffer.dispose(); HdpiUtils.setMode(HdpiMode.Logical) }
+                        heroes.resize(1600, 900)
+                        drawHeroes()
+                    }
+                    drawHeroes()
+                    press(Input.Keys.TAB)
+                    assertSame("Tab выбирает возврат в меню", heroes.stage.root.findActor<Actor>("back"), heroes.stage.keyboardFocus)
+                    Gdx.input.inputProcessor.keyDown(Input.Keys.ENTER); drawHeroes()
+                    assertEquals("Нажатие ждёт отпускания клавиши", 0, catalogMenus)
+                    Gdx.input.inputProcessor.keyUp(Input.Keys.ENTER); drawHeroes()
+                    assertEquals("Enter вызывает меню один раз", 1, catalogMenus)
+                    press(Input.Keys.SPACE); drawHeroes()
+                    assertEquals("Space вызывает меню один раз", 2, catalogMenus)
+                    assertNull(heroes.stage.root.findActor<Actor>("local"))
+                    captureHeroes("catalog-1600")
+                    val hovered = heroes.stage.root.findActor<Button>("hero-BOUNTY_CROW")
+                    val hoverPoint = hovered.localToStageCoordinates(Vector2(hovered.width / 2f, hovered.height / 2f))
+                    heroes.stage.stageToScreenCoordinates(hoverPoint)
+                    Gdx.input.inputProcessor.mouseMoved(hoverPoint.x.toInt(), hoverPoint.y.toInt())
+                    drawHeroes()
+                    assertTrue("Портрет реагирует на наведение", hovered.isOver)
+                    captureHeroes("catalog-hover-1600")
+                    captureHeroes("catalog-narrow", 1000, 800)
+                    click(heroes.stage.root.findActor<Actor>("hero-SHIVA"))
+                    repeat(40) { drawHeroes() }
+                    assertTrue(heroes.detailOpen)
+                    val visibleBacks = all(heroes.stage.root).filter { it.name == "back" && generateSequence(it) { actor -> actor.parent }.all { actor -> actor.isVisible } }
+                    assertEquals("В описании один доступный возврат", 1, visibleBacks.size)
+                    captureHeroes("description-1600")
+                    captureHeroes("description-narrow", 1000, 800)
+                    val scrollBeforeResize = heroes.stage.root.findActor<HeroDetailsPane>("hero-description")
+                    scrollBeforeResize.scrollY = 108f
+                    scrollBeforeResize.updateVisualScroll()
+                    captureHeroes("description-narrow-scrolled", 1000, 800)
+                    assertEquals("Изменение размера сохраняет прокрутку", 108f, heroes.stage.root.findActor<HeroDetailsPane>("hero-description").scrollY, .01f)
+                    verifyScroll(heroes.stage.root.findActor("hero-description"), ::drawHeroes)
+                    screenshot("catalog-hero-details")
+                    Gdx.input.inputProcessor.keyDown(Input.Keys.ESCAPE)
+                    repeat(30) { drawHeroes() }
+                    assertFalse(heroes.detailOpen)
+                    assertNull(heroes.stage.scrollFocus)
+                    assertSame("После Esc фокус на доступном возврате", heroes.stage.root.findActor<Actor>("back"), heroes.stage.keyboardFocus)
+                    assertTrue(heroes.stage.root.findActor<Button>("hero-SHIVA").isChecked)
+                    captureHeroes("catalog-selected-1600")
+                    click(heroes.stage.root.findActor<Actor>("hero-SHIVA"))
+                    repeat(40) { drawHeroes() }
+                    assertEquals(0f, heroes.stage.root.findActor<HeroDetailsPane>("hero-description").scrollY, .01f)
+                    for (keycode in listOf(Input.Keys.ENTER, Input.Keys.SPACE)) {
+                        if (!heroes.detailOpen) {
+                            click(heroes.stage.root.findActor<Actor>("hero-SHIVA"))
+                            repeat(40) { drawHeroes() }
+                        }
+                        repeat(3) { press(Input.Keys.TAB) }
+                        assertSame("Tab не выбирает скрытое меню", heroes.stage.root.findActor<Actor>("back"), heroes.stage.keyboardFocus)
+                        Gdx.input.inputProcessor.keyDown(keycode); drawHeroes()
+                        assertTrue("Описание открыто до отпускания клавиши", heroes.detailOpen)
+                        Gdx.input.inputProcessor.keyUp(keycode); drawHeroes()
+                        assertFalse("Enter/Space возвращает в каталог", heroes.detailOpen)
+                        assertSame("Возврат восстанавливает рабочий фокус", heroes.stage.root.findActor<Actor>("back"), heroes.stage.keyboardFocus)
+                        assertEquals("Клавиша возврата не активирует подлежащее меню", 2, catalogMenus)
+                    }
+                } finally { heroes.hide(); heroes.dispose(); ui.show() }
+                val beforeHelp = sent.size
+                val beforeHelpState = active.draftState
+                val helpTrigger = ui.stage.root.findActor<Button>("draft-hero-help")
+                ui.stage.keyboardFocus = helpTrigger
+                click(helpTrigger)
+                repeat(30) { draw() }
+                val help = all(ui.stage.root).filterIsInstance<Dialog>().single()
+                assertEquals("hero-details-dialog", help.name)
+                verifyScroll(help.findActor("hero-details-scroll"), ::draw)
+                assertTrue(all(help).filterIsInstance<Label>().any { it.text.contains("Цепная молния") })
+                assertEquals(beforeHelp, sent.size)
+                assertSame(beforeHelpState, active.draftState)
+                screenshot("hero-details")
+                click(button("Закрыть")); repeat(30) { draw() }
+                assertFalse(all(ui.stage.root).any { it.name == "hero-details-dialog" })
+                assertSame(beforeHelpState, active.draftState)
+                assertEquals(beforeHelp, sent.size)
+                for (keycode in listOf(Input.Keys.ENTER, Input.Keys.SPACE)) {
+                    ui.stage.keyboardFocus = helpTrigger
+                    click(helpTrigger)
+                    repeat(30) { draw() }
+                    val modal = all(ui.stage.root).filterIsInstance<Dialog>().single()
+                    val close = modal.findActor<Actor>("hero-details-close")
+                    repeat(3) {
+                        press(Input.Keys.TAB)
+                        assertSame("Tab остаётся внутри модальной справки", close, ui.stage.keyboardFocus)
+                    }
+                    Gdx.input.inputProcessor.keyDown(keycode); draw()
+                    assertTrue("Модальная справка ждёт отпускания клавиши", all(ui.stage.root).any { it === modal })
+                    Gdx.input.inputProcessor.keyUp(keycode)
+                    repeat(30) { draw() }
+                    assertFalse("Клавиша закрывает справку и не открывает её повторно", all(ui.stage.root).any { it.name == "hero-details-dialog" })
+                    assertSame("Закрытие возвращает прежний фокус", helpTrigger, ui.stage.keyboardFocus)
+                    assertSame(beforeHelpState, active.draftState)
+                    assertEquals("Клавиши справки не отправляют команды драфта", beforeHelp, sent.size)
+                    assertEquals(0, menus)
+                }
+                println("HERO_DETAILS_KEYBOARD_OK catalog/menu/return, modal/tab/enter/space, focus restored, no underlying actions")
+                screenshot("opponent-name")
+                val guideSkin = com.badlogic.gdx.scenes.scene2d.ui.Skin().apply {
+                    add("default", button("Покинуть драфт").style)
+                    add("default", all(ui.stage.root).filterIsInstance<Label>().first().style)
+                    add("small", all(ui.stage.root).filterIsInstance<Label>().first().style)
+                }
+                val itemHelp = org.mobachess.screen.ItemDetailsDialog(assets, guideSkin).show(ui.stage)
+                repeat(30) { draw() }
+                assertTrue(all(itemHelp).filterIsInstance<Label>().any { it.text.contains("Mannequin") })
+                assertTrue(all(itemHelp).filterIsInstance<Label>().any { it.text.contains("Ginseng's Blessing") })
+                screenshot("item-details")
+                itemHelp.findActor<com.badlogic.gdx.scenes.scene2d.ui.ScrollPane>("item-details-scroll").scrollY = 10000f
+                repeat(30) { draw() }
+                screenshot("item-details-bottom")
+                click(button("Закрыть")); repeat(30) { draw() }
+                guideSkin.dispose()
                 emit("DraftPresence", """{"player_side":"BLACK","connected":false,"reconnect_remaining_ms":45000}""")
                 draw()
                 assertTrue(active.draftPaused)
@@ -146,10 +341,21 @@ class OnlineDraftUiSmoke {
                 draw()
                 assertFalse(active.draftResignPending)
                 assertTrue(all(ui.stage.root).filterIsInstance<Label>().any { it.text.contains("MATCH_NOT_STARTED") })
+                val chosenHeroes = listOf("FAUN", "BOLOTNIK", "SUN_WUKONG", "PHOENIX", "SHIVA")
+                emit("DraftSnapshot", payload(sequence, chosenHeroes, penalty = true), 9)
+                draw()
+                verifyBranches(sequence, chosenHeroes.size)
+                screenshot("selection-progress")
                 click(button("Покинуть драфт")); draw()
-                click(button("Отменить драфт")); draw()
+                assertTrue(all(ui.stage.root).filterIsInstance<Label>().any { it.text.contains("вам будет засчитано поражение") })
+                assertEquals(1, sent.count { JsonReader().parse(it).getString("type") == "Resign" })
+                screenshot("penalty-exit-confirmation")
+                click(button("Остаться")); draw()
+                assertEquals(1, sent.count { JsonReader().parse(it).getString("type") == "Resign" })
+                click(button("Покинуть драфт")); draw()
+                click(button("Выйти с поражением")); draw()
                 assertEquals(2, sent.count { JsonReader().parse(it).getString("type") == "Resign" })
-                emit("MatchCancelled", """{"reason":"DRAFT_RESIGNED","player_side":"WHITE"}""", 9)
+                emit("MatchCancelled", """{"reason":"DRAFT_RESIGNED_PENALTY","player_side":"WHITE"}""", 10)
                 draw()
                 assertEquals(OnlineMatchPhase.CANCELLED, active.matchPhase)
                 assertFalse(all(ui.stage.root).any { it is Dialog })
@@ -193,6 +399,83 @@ class OnlineDraftUiSmoke {
                 click(exit)
                 assertEquals(2, menus)
                 assertEquals(2, sent.count { JsonReader().parse(it).getString("type") == "Resign" })
+            }
+            /** Дробные жесты, wheel и drag обязаны остановиться ровно на последнем кадре ввода. */
+            private fun verifyScroll(pane: HeroDetailsPane, draw: () -> Unit) {
+                val nativeInput = Gdx.input
+                var eventTime = System.nanoTime()
+                // GestureDetector получает реальные интервалы событий и рассчитывает скорость drag.
+                Gdx.input = object : Input by nativeInput {
+                    override fun getCurrentEventTime() = eventTime
+                }
+                val input = Gdx.input.inputProcessor
+                fun event() { eventTime += 16_666_667L }
+                fun stationary() {
+                    val position = pane.scrollY
+                    val visible = pane.visualScrollY
+                    assertEquals("Текст не должен догонять цель после жеста", position, visible, .01f)
+                    repeat(90) { draw() }
+                    assertEquals("Сдвиг без новых событий", position, pane.scrollY, .01f)
+                    assertEquals("Видимый текст движется без новых событий", visible, pane.visualScrollY, .01f)
+                }
+                fun scroll(amount: Float) {
+                    event()
+                    assertTrue(input.scrolled(0f, amount))
+                    draw()
+                }
+                try {
+                    assertTrue("Нужно длинное описание", pane.maxY > 200f)
+                    assertSame(pane, pane.stage.scrollFocus)
+                    pane.scrollY = 100f
+                    pane.updateVisualScroll()
+                    draw()
+                    val forward = listOf(.1f, .2f, .15f, .05f, .8f, .4f)
+                    forward.forEach(::scroll)
+                    assertEquals(100f + forward.sum() * 36f, pane.scrollY, .01f)
+                    stationary()
+                    val reverse = listOf(-.05f, -.1f, -.2f)
+                    val beforeReverse = pane.scrollY
+                    reverse.forEach(::scroll)
+                    assertEquals(beforeReverse + reverse.sum() * 36f, pane.scrollY, .01f)
+                    stationary()
+                    val beforePrecise = pane.scrollY
+                    scroll(.005f)
+                    assertEquals(beforePrecise + .18f, pane.scrollY, .01f)
+                    stationary()
+                    scroll(-.005f)
+                    assertEquals(beforePrecise, pane.scrollY, .01f)
+                    val beforeWheel = pane.scrollY
+                    scroll(1f)
+                    assertEquals(beforeWheel + 36f, pane.scrollY, .01f)
+                    scroll(-1f)
+                    assertEquals(beforeWheel, pane.scrollY, .01f)
+                    stationary()
+
+                    pane.scrollY = pane.maxY / 2f
+                    pane.updateVisualScroll()
+                    draw()
+                    val beforeDrag = pane.scrollY
+                    val point = pane.localToStageCoordinates(Vector2(pane.width / 2f, pane.height / 2f))
+                    pane.stage.stageToScreenCoordinates(point)
+                    event(); input.touchDown(point.x.toInt(), point.y.toInt(), 0, Input.Buttons.LEFT)
+                    event(); input.touchDragged(point.x.toInt(), point.y.toInt() - 40, 0); draw()
+                    event(); input.touchDragged(point.x.toInt(), point.y.toInt() - 100, 0); draw()
+                    event(); input.touchUp(point.x.toInt(), point.y.toInt() - 100, 0, Input.Buttons.LEFT); draw()
+                    assertEquals("Перетаскивание следует за указателем", beforeDrag + 100f, pane.scrollY, 1f)
+                    assertFalse("После отпускания нет fling", pane.isFlinging)
+                    stationary()
+
+                    scroll(1000f)
+                    assertEquals(pane.maxY, pane.scrollY, .01f)
+                    stationary()
+                    scroll(-1000f)
+                    assertEquals(0f, pane.scrollY, .01f)
+                    stationary()
+                    // Оставляем на середине: обычные обновления экрана не сбрасывают позицию.
+                    scroll(3f)
+                    stationary()
+                    println("HERO_DETAILS_SCROLL_OK ${pane.name}: fractional/reverse/wheel/drag, stopped=${pane.scrollY}, visible=${pane.visualScrollY}")
+                } finally { Gdx.input = nativeInput }
             }
             override fun dispose() { screen?.dispose(); session?.close(); assets.dispose() }
         }, Lwjgl3ApplicationConfiguration().apply {

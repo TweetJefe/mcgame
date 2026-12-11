@@ -20,7 +20,8 @@ class OnlineMoveTimeline {
         val from: OnlineSquare,
         val to: OnlineSquare,
         val victims: List<OnlinePiece> = emptyList(),
-        var age: Float = 0f
+        var age: Float = 0f,
+        val eventId: Long? = null
     ) {
         val slide = BoardSlideAnimation(piece.id.toLong(), Position(from.row,from.column), Position(to.row,to.column))
         val duration get() = slide.duration
@@ -42,6 +43,9 @@ class OnlineMoveTimeline {
     private var version = -1L
     private var highWater = -1L
     val active: List<Playing> get() = java.util.List.copyOf(tracks.values.map { it.first() })
+    val queuedEventIds: Set<Long> get() = tracks.values.flatMapTo(mutableSetOf()) { queue ->
+        queue.mapNotNull { it.eventId }
+    }
     val busy get() = tracks.isNotEmpty()
     var startedCount = 0; private set
 
@@ -75,7 +79,11 @@ class OnlineMoveTimeline {
             if (from != actor.position || from == to || result != null && result.position != to) return@forEach
             if (result == null && events.none { it.targetId == actor.id && it.kind in setOf("CAPTURE", "COUNTER_CAPTURE") }) return@forEach
             val victims = before.pieces.filter { it.id == event.targetId && after.pieces.none { current -> current.id == it.id } }
-            add(Playing(OnlinePieceAppearance.displayed(before,actor),from,to,java.util.List.copyOf(victims.map { OnlinePieceAppearance.displayed(before,it) })))
+            val appearance = OnlinePieceAppearance.displayed(before, actor).let {
+                // BOX and MOVE may arrive together; animate the confirmed box, not its old occupant.
+                if (result?.boxed == true) it.copy(boxed = true, boxedThroughTurn = result.boxedThroughTurn) else it
+            }
+            add(Playing(appearance, from, to, java.util.List.copyOf(victims.map { OnlinePieceAppearance.displayed(before, it) }), eventId = event.id))
             castleRook(actor,event,before,after)?.let(::add)
         }
         highWater = maxOf(highWater, after.events.maxOfOrNull { it.id } ?: -1)
@@ -107,7 +115,9 @@ class OnlineMoveTimeline {
         return Playing(OnlinePieceAppearance.displayed(before,rook),rookFrom,rookTo)
     }
 
-    fun update(delta: Float) {
+    fun update(delta: Float): List<Playing> {
+        if (tracks.isEmpty()) return emptyList()
+        val landed = mutableListOf<Playing>()
         tracks.entries.removeAll { (_, queue) ->
             var remaining = delta.coerceAtLeast(0f)
             while (queue.isNotEmpty()) {
@@ -115,10 +125,11 @@ class OnlineMoveTimeline {
                 val used = minOf(remaining,first.duration-first.age)
                 first.age += used; remaining -= used
                 if (first.age < first.duration) break
-                queue.removeFirst()
+                landed.add(queue.removeFirst())
                 if (remaining <= 0f) break
             }
             queue.isEmpty()
         }
+        return landed
     }
 }
