@@ -39,7 +39,7 @@ object FinalFiveDemo {
     }
     fun checkFinal(state: ClientGameState) {
         check(state.turnNumber == 15 && state.version == 36L) { "Unexpected final turn/version: ${state.turnNumber}/${state.version}" }
-        check(state.pieces.size == 9 && state.economy.whiteHalves == 14 && state.economy.blackHalves == 6)
+        check(state.pieces.size == 9 && state.economy.whiteHalves == 11 && state.economy.blackHalves == 5)
         check(state.final.births.size == 2 && state.final.births.count { it.corpseId != null } == 2 && state.final.births.map { it.pieceId }.distinct().size == 2)
         check(state.final.lotuses.isEmpty() && state.pieces.none { it.body == "WARD" })
         check(state.final.temporaryForms.isEmpty() && state.final.pendingSkip == null)

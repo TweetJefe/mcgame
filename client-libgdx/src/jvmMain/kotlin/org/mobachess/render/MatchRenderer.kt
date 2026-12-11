@@ -41,6 +41,7 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry,
     private val kingHighlight = BoardCellHighlightRenderer(assets)
     private val statuses = FigureStatusRenderer(assets)
     private val wanted = CrowWantedRenderer(assets)
+    private val chargeBadges = LightningChargeBadgeRenderer(assets)
     private val portraitRenderer = CircularPortraitRenderer()
     val hudLayout = HudLayout(assets.texture(assets.hudPath).width, assets.texture(assets.hudPath).height)
     private val shapes = ShapeRenderer()
@@ -98,6 +99,7 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry,
         val state = controller.session.snapshot()
         wanted.update(Gdx.graphics.deltaTime)
         val wantedTargets = state.economy().marks().map { it.targetId() }.toSet()
+        val chargeIndicators = org.mobachess.presentation.LightningChargeIndicators.local(state)
         threatNotice = org.mobachess.presentation.KingThreatPresentation.local(state)
         statuses.update(controller.session,state.pieces().values.filter {
             it.position() != null && VisibilityRules.pieceVisible(state,it)
@@ -243,6 +245,10 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry,
                     }
                     if (previousTransform != null) batch.transformMatrix = previousTransform
                     if (actual.id() in wantedTargets) wantedBounds?.let { wanted.draw(batch, it, modelScale, opacity) }
+                    wantedBounds?.let { bounds ->
+                        chargeBadges.draw(batch, bounds.x, bounds.y, bounds.width, bounds.height, modelScale, opacity,
+                            chargeIndicators[actual.id()].orEmpty())
+                    }
                 }
             }
         yarn.drawWraps(batch, state, geometry, front = true)

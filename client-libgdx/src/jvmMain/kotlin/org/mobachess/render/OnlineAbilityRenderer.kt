@@ -18,6 +18,8 @@ class OnlineAbilityRenderer(private val assets: GameAssets,
                             private val settings: ClientSettings? = null) {
     private val pieceTypeBadges = PieceTypeBadgeRenderer(assets)
     private val wanted = CrowWantedRenderer(assets)
+    private val chargeBadges = LightningChargeBadgeRenderer(assets)
+    private var chargeIndicators: Map<Long, List<org.mobachess.presentation.LightningChargeIndicators.Stack>> = emptyMap()
     private val shadows = PieceShadowRenderer()
     private val clipping = PieceClipRenderer()
     private val outlines = PieceOutlineRenderer()
@@ -47,11 +49,12 @@ class OnlineAbilityRenderer(private val assets: GameAssets,
     }
     fun updateStatuses(state: org.mobachess.match.state.ClientGameState?, delta: Float, suppressReadiness: Set<Int> = emptySet()) {
         currentState = state
+        chargeIndicators = state?.let(org.mobachess.presentation.LightningChargeIndicators::online).orEmpty()
         wanted.update(delta)
         if (state == null) return
         statuses.update(state.matchId, state.pieces.associate { piece ->
             piece.id.toLong() to org.mobachess.presentation.animation.FigureStatusAnimation.active(piece.stunned,piece.blindTurns > 0,piece.silenced,piece.magicImmune,
-                piece.side == state.viewerSide && piece.ultimateReady && piece.id !in suppressReadiness)
+                piece.ultimateReady && piece.id !in suppressReadiness)
         }, delta)
     }
     private val hookRenderer = EbisuHookRenderer(assets)
@@ -62,6 +65,10 @@ class OnlineAbilityRenderer(private val assets: GameAssets,
         val bounds = drawModel(batch, geometry, appearance(piece), selected, anchor, scale, opacity, treeGrowth, depth, ground, rotation)
         if (bounds != null && currentState?.economy?.marks?.any { it.targetId == piece.id } == true) {
             wanted.draw(batch, bounds, depth * scale, opacity * visibility(piece.id))
+        }
+        bounds?.let {
+            chargeBadges.draw(batch, it.x, it.y, it.width, it.height, depth * scale, opacity * visibility(piece.id),
+                chargeIndicators[piece.id.toLong()].orEmpty())
         }
     }
 

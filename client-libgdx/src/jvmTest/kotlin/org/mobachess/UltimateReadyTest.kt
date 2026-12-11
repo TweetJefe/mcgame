@@ -1,5 +1,6 @@
 package org.mobachess
 
+import com.badlogic.gdx.utils.JsonReader
 import org.junit.Assert.*
 import org.junit.Test
 import org.mobachess.match.state.*
@@ -16,6 +17,37 @@ class UltimateReadyTest {
         assertFalse(piece.copy(ultimateCost=0).ultimateReady)
         assertFalse(piece.copy(resourcesVisible=false).ultimateReady)
         assertFalse(piece.copy(isIllusion=true).ultimateReady)
+    }
+
+    @Test fun publicReadinessIsAuthoritativeWithoutRevealingPrivateCharges() {
+        val piece = OnlinePiece(1, OnlineSide.BLACK, "ROOK", OnlineSquare(2, 2),
+            heroId="PUDGE", ultimateCharge=0, ultimateCost=1, resourcesVisible=false,
+            publicUltimateReady=true)
+        assertTrue(piece.ultimateReady)
+        assertFalse(piece.copy(publicUltimateReady=false).ultimateReady)
+        assertFalse(piece.copy(isIllusion=true).ultimateReady)
+        assertFalse(piece.copy(publicUltimateReady=null).ultimateReady)
+        assertFalse(piece.copy(resourcesVisible=true, ultimateCharge=2, publicUltimateReady=false).ultimateReady)
+    }
+
+    @Test fun snapshotsExposeReadinessToEitherSideAndClearItAfterSpending() {
+        for (viewer in OnlineSide.entries) for (ready in listOf(false, true, false)) {
+            val enemy = OnlineSide.entries.single { it != viewer }
+            val state = ClientGameState.decode("match", 1, JsonReader().parse("""
+                {"phase":"ACTIVE","viewer_side":"$viewer","active_side":"$enemy",
+                 "turn_number":1,"move_used":false,
+                 "pieces":[{"id":1,"side":"$enemy","body":"ROOK","hero_id":"PUDGE",
+                    "position":{"row":2,"column":2},"resources_visible":false,
+                    "ultimate_cost":1,"ultimate_charge":0,"cooldown":0,"ultimate_ready":$ready}],
+                 "clock":{"white_ns":100,"black_ns":100,"running_side":"$enemy"},
+                 "outcome":{"finished":false,"winner":null,"reason":null}}
+            """))
+            val piece = state.pieces.single()
+            assertEquals(ready, piece.ultimateReady)
+            assertFalse(piece.resourcesVisible)
+            assertEquals(0, piece.ultimateCharge)
+            assertEquals(0, piece.cooldown)
+        }
     }
 
     @Test fun torsoSlotAvoidsEveryOtherStatusForAllModelAnchors() {
