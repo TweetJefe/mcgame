@@ -134,11 +134,12 @@ class OnlineDraftUiSmoke {
                     val role = game.draft.DraftRole.of(catalog.definition(hero)).name
                     """{"id":"${hero.name}","display_name":"${hero.name}","role":"$role"}"""
                 }
-                val sequence = listOf(
+                val v3 = listOf(
                     "BLACK BAN", "WHITE BAN", "BLACK PICK", "WHITE PICK", "BLACK BAN", "WHITE BAN",
                     "WHITE PICK", "BLACK PICK", "BLACK PICK", "WHITE PICK", "WHITE BAN", "BLACK BAN",
                     "WHITE PICK", "BLACK PICK", "BLACK PICK", "WHITE PICK"
                 )
+                val sequence = MatchDraft.order().map { "${it.side()} ${it.kind()}" }
                 fun payload(steps: List<String>, completed: List<String> = emptyList(), penalty: Boolean = false,
                             restricted: Set<String> = emptySet()): String {
                     fun stepJson(index: Int): String {
@@ -155,7 +156,7 @@ class OnlineDraftUiSmoke {
                         catalog.heroes().map { it.name }.filterNot { it in completed || it in restricted }
                     } else emptyList()
                     val initial = completed.isEmpty()
-                    val actionMs = if (initial) 20000 else 0
+                    val actionMs = if (completed.size == 1) 0 else 20000
                     val whiteReserveMs = if (initial) 60000 else 29000
                     return """{"player_names":{"WHITE":"PlayerOne","BLACK":"ТестовыйСоперник"},"phase":"SELECTION","step":${completed.size},
                       "viewer_side":"WHITE","expected":{${stepJson(completed.size)}},"catalog":[$catalogJson],
@@ -176,14 +177,17 @@ class OnlineDraftUiSmoke {
                     }
                 }
                 val oldBans = listOf("WHITE BAN", "BLACK BAN")
-                val v1 = oldBans + MatchDraft.order().drop(2).map { "${it.side()} ${it.kind()}" }
-                val v2 = oldBans + sequence.drop(2)
-                emit("DraftSnapshot", payload(v1), version = 5)
-                draw()
-                verifyBranches(v1)
-                emit("DraftSnapshot", payload(v2), version = 6)
-                draw()
-                verifyBranches(v2)
+                val v1 = oldBans + listOf(
+                    "BLACK PICK", "WHITE PICK", "WHITE PICK", "BLACK PICK", "BLACK BAN", "WHITE BAN",
+                    "WHITE PICK", "BLACK PICK", "BLACK PICK", "WHITE PICK", "WHITE BAN", "BLACK BAN",
+                    "WHITE PICK", "BLACK PICK"
+                )
+                val v2 = oldBans + v3.drop(2)
+                listOf(v1, v2, v3).forEachIndexed { index, order ->
+                    emit("DraftSnapshot", payload(order), version = 4L + index)
+                    draw()
+                    verifyBranches(order)
+                }
                 emit("DraftSnapshot", payload(sequence), version = 7)
                 draw()
                 verifyBranches(sequence)
@@ -431,6 +435,32 @@ class OnlineDraftUiSmoke {
                 assertEquals(DraftPortraitStyle.ALLY, hero("ARES").frame?.style)
                 assertTrue(ui.stage.root.findActor<Button>("online-confirm").isDisabled)
                 screenshot("selection-late")
+                val beforeDoublePick = later + listOf("GINSENG", "CHRONOMLIN", "LUMESHARD")
+                emit("DraftSnapshot", payload(sequence, beforeDoublePick, penalty = true, restricted = setOf("KIKIMORA")), 12)
+                draw()
+                val confirm = ui.stage.root.findActor<Button>("online-confirm")
+                click(hero("PUDGE")); draw()
+                assertFalse(confirm.isDisabled)
+                click(confirm); draw()
+                assertTrue(confirm.isDisabled)
+                val firstPick = beforeDoublePick + "PUDGE"
+                emit("DraftSnapshot", payload(sequence, firstPick, penalty = true, restricted = setOf("IZBA", "KIKIMORA")), 13)
+                draw()
+                verifyBranches(sequence, firstPick.size)
+                assertEquals(DraftPortraitStyle.ALLY, hero("PUDGE").frame?.style)
+                assertEquals(DraftPortraitStyle.LOCKED, hero("IZBA").frame?.style)
+                assertEquals(DraftPortraitStyle.LOCKED, hero("KIKIMORA").frame?.style)
+                assertTrue(confirm.isDisabled)
+                click(hero("STRIX")); draw()
+                assertFalse(confirm.isDisabled)
+                screenshot("white-double-pick")
+                click(confirm); draw()
+                emit("DraftSnapshot", payload(sequence, firstPick + "STRIX", penalty = true), 14)
+                draw()
+                assertEquals(DraftPortraitStyle.ALLY, hero("STRIX").frame?.style)
+                assertFalse(active.canDraftChoose("BOUNTY_CROW"))
+                assertTrue(confirm.isDisabled)
+                assertEquals(2, sent.count { JsonReader().parse(it).getString("type") == "DraftPick" })
                 click(button("Покинуть драфт")); draw()
                 assertTrue(all(ui.stage.root).filterIsInstance<Label>().any { it.text.contains("вам будет засчитано поражение") })
                 assertEquals(1, sent.count { JsonReader().parse(it).getString("type") == "Resign" })
@@ -440,7 +470,7 @@ class OnlineDraftUiSmoke {
                 click(button("Покинуть драфт")); draw()
                 click(button("Выйти с поражением")); draw()
                 assertEquals(2, sent.count { JsonReader().parse(it).getString("type") == "Resign" })
-                emit("MatchCancelled", """{"reason":"DRAFT_RESIGNED_PENALTY","player_side":"WHITE"}""", 12)
+                emit("MatchCancelled", """{"reason":"DRAFT_RESIGNED_PENALTY","player_side":"WHITE"}""", 15)
                 draw()
                 assertEquals(OnlineMatchPhase.CANCELLED, active.matchPhase)
                 assertFalse(all(ui.stage.root).any { it is Dialog })
@@ -491,8 +521,8 @@ class OnlineDraftUiSmoke {
                 fun choose(id: String) {
                     assertEquals(MatchDraft.Result.SUCCESS, draft.choose(HeroType.valueOf(id)))
                 }
-                listOf("BOUNTY_CROW", "CHRONOMLIN", "LUMESHARD", "BOLOTNIK", "GINSENG",
-                    "PUDGE", "IZBA", "CLOWNGANGER", "ZEUS", "PHOENIX").forEach(::choose)
+                listOf("BOUNTY_CROW", "CHRONOMLIN", "LUMESHARD", "BOLOTNIK", "IZBA",
+                    "CLOWNGANGER", "GINSENG", "PUDGE", "PHOENIX", "ZEUS").forEach(::choose)
                 val local = DraftScreen(assets, navigation, HeroCatalog(), draft)
                 try {
                     local.resize(1600, 900)
@@ -502,8 +532,18 @@ class OnlineDraftUiSmoke {
                     val confirm = local.stage.root.findActor<Button>("confirm")
                     draw()
                     val pawns = setOf(HeroType.MOLEMINER, HeroType.SUN_WUKONG, HeroType.STRIX, HeroType.LESHY)
+                    // Перед третьей парой банов обоим игрокам нужны по две пешки.
+                    for (id in pawns) {
+                        assertEquals(DraftPortraitStyle.LOCKED, portrait(id.name).frame?.style)
+                        assertEquals(MatchDraft.Result.ROSTER_WOULD_BE_IMPOSSIBLE, draft.choose(id))
+                    }
+                    assertNull(portrait("FAUN").frame)
+                    capture("local-protected-bans")
+                    choose("FAUN")
+                    choose("SHIVA")
+                    draw()
                     assertEquals(pawns, draft.available().toSet())
-                    for (id in listOf("ARES", "KIKIMORA", "FAUN", "SHIVA")) {
+                    for (id in listOf("ARES", "KIKIMORA")) {
                         assertEquals(DraftPortraitStyle.LOCKED, portrait(id).frame?.style)
                         click(portrait(id))
                         draw()
@@ -517,16 +557,6 @@ class OnlineDraftUiSmoke {
                     click(confirm)
                     draw()
                     choose("LESHY")
-                    draw()
-                    // Обоим игрокам нужна ещё одна пешка, обе оставшиеся защищены от бана.
-                    for (id in listOf("MOLEMINER", "SUN_WUKONG")) {
-                        assertEquals(DraftPortraitStyle.LOCKED, portrait(id).frame?.style)
-                        assertEquals(MatchDraft.Result.ROSTER_WOULD_BE_IMPOSSIBLE, draft.choose(HeroType.valueOf(id)))
-                    }
-                    assertNull(portrait("FAUN").frame)
-                    capture("local-protected-bans")
-                    choose("FAUN")
-                    choose("SHIVA")
                     draw()
                     assertNull(portrait("MOLEMINER").frame)
                     choose("MOLEMINER")

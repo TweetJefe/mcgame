@@ -27,7 +27,7 @@ public class MatchDraftTest {
     }
     @Test public void exactSequenceAndFiveRequiredHeroesPerSide() {
         var time=new AtomicLong(); var d=create(time);
-        assertEquals(List.of("BB","WB","BP","WP","WP","BP","BB","WB","WP","BP","BP","WP","WB","BB","WP","BP"),
+        assertEquals(List.of("BB","WB","BP","WP","BB","WB","WP","BP","BP","WP","BB","WB","BP","WP","WP","BP"),
                 MatchDraft.order().stream().map(s->(s.side()==WHITE?"W":"B")+(s.kind()==MatchDraft.Kind.BAN?"B":"P")).toList());
         fill(d); var s=d.getSnapshot(); assertEquals(MatchDraft.Phase.PREPARATION,s.phase());
         assertEquals(6,s.bans().size()); assertEquals(16,s.actions().size());
@@ -45,7 +45,7 @@ public class MatchDraftTest {
     }
     @Test public void cannotBanLastTwoNeededKnights() {
         var d=create(new AtomicLong()); act(d,HeroType.FAUN); act(d,HeroType.BOLOTNIK);
-        act(d,HeroType.BOUNTY_CROW); act(d,HeroType.MOLEMINER); act(d,HeroType.LUMESHARD); act(d,HeroType.GINSENG);
+        act(d,HeroType.BOUNTY_CROW); act(d,HeroType.MOLEMINER);
         var before=d.getSnapshot();
         assertEquals(ROSTER_WOULD_BE_IMPOSSIBLE,d.ban(BLACK,HeroType.CLOWNGANGER));
         assertEquals(before,d.getSnapshot()); assertFalse(d.availableHeroes().contains(HeroType.PHOENIX));
@@ -53,33 +53,43 @@ public class MatchDraftTest {
     @Test public void cannotPickSecondKnight() {
         var d=create(new AtomicLong()); act(d,HeroType.SHIVA); act(d,HeroType.ZEUS);
         act(d,HeroType.FAUN); act(d,HeroType.CLOWNGANGER);
+        act(d,HeroType.BOUNTY_CROW); act(d,HeroType.MOLEMINER);
         assertEquals(ROSTER_WOULD_BE_IMPOSSIBLE,d.pick(WHITE,HeroType.PHOENIX));
     }
     @Test public void cannotPickThirdPawn() {
         var d=create(new AtomicLong()); act(d,HeroType.SHIVA); act(d,HeroType.ZEUS);
-        act(d,HeroType.FAUN); act(d,HeroType.BOUNTY_CROW); act(d,HeroType.MOLEMINER); act(d,HeroType.GINSENG);
-        act(d,HeroType.ARES); act(d,HeroType.BOLOTNIK);
+        act(d,HeroType.FAUN); act(d,HeroType.BOUNTY_CROW);
+        act(d,HeroType.GINSENG); act(d,HeroType.BOLOTNIK);
+        act(d,HeroType.MOLEMINER); act(d,HeroType.ARES); act(d,HeroType.PUDGE);
         assertEquals(ROSTER_WOULD_BE_IMPOSSIBLE,d.pick(WHITE,HeroType.CHRONOMLIN));
     }
     @Test public void lastKnightIsProtectedWhenOnlyOneSideStillNeedsIt() {
         var d=create(new AtomicLong()); act(d,HeroType.FAUN); act(d,HeroType.MOLEMINER);
-        act(d,HeroType.BOUNTY_CROW); act(d,HeroType.CLOWNGANGER); act(d,HeroType.LUMESHARD); act(d,HeroType.GINSENG);
+        act(d,HeroType.BOUNTY_CROW); act(d,HeroType.CLOWNGANGER);
         act(d,HeroType.BOLOTNIK);
         assertEquals(ROSTER_WOULD_BE_IMPOSSIBLE,d.ban(WHITE,HeroType.PHOENIX));
     }
     @Test public void rookReserveIsProtectedToo() {
         var d=create(new AtomicLong()); act(d,HeroType.SHIVA); act(d,HeroType.ZEUS);
-        act(d,HeroType.BOUNTY_CROW); act(d,HeroType.MOLEMINER); act(d,HeroType.LUMESHARD); act(d,HeroType.GINSENG);
+        act(d,HeroType.BOUNTY_CROW); act(d,HeroType.MOLEMINER);
         assertEquals(ROSTER_WOULD_BE_IMPOSSIBLE,d.ban(BLACK,HeroType.PUDGE));
     }
     @Test public void reservePersistsAndBasicTimeResetsForConsecutiveActions() {
-        var t=new AtomicLong(); var d=create(t); act(d,HeroType.SHIVA); seconds(t,30); act(d,HeroType.ZEUS);
-        assertEquals(Duration.ofSeconds(50).toNanos(),d.getSnapshot().reserveNanos().get(WHITE).longValue());
-        act(d,HeroType.FAUN); act(d,HeroType.BOUNTY_CROW);
-        assertEquals(WHITE,d.getSnapshot().expected().side());
-        assertEquals(Duration.ofSeconds(20).toNanos(),d.getSnapshot().actionNanos());
-        seconds(t,25); act(d,HeroType.LUMESHARD);
-        assertEquals(Duration.ofSeconds(45).toNanos(),d.getSnapshot().reserveNanos().get(WHITE).longValue());
+        var time = new AtomicLong();
+        var draft = create(time);
+        advanceToWhiteDoublePick(draft);
+        seconds(time, 30);
+        assertEquals(SUCCESS, draft.pick(WHITE, draft.availableHeroes().getFirst()));
+        var second = draft.getSnapshot();
+        assertEquals(Duration.ofSeconds(50).toNanos(), second.reserveNanos().get(WHITE).longValue());
+        assertEquals(Duration.ofSeconds(20).toNanos(), second.actionNanos());
+        var next = draft.availableHeroes().getFirst();
+        assertEquals(WRONG_SIDE, draft.pick(BLACK, next));
+        seconds(time, 25);
+        assertEquals(SUCCESS, draft.pick(WHITE, next));
+        assertEquals(Duration.ofSeconds(45).toNanos(), draft.getSnapshot().reserveNanos().get(WHITE).longValue());
+        assertEquals(BLACK, draft.getSnapshot().expected().side());
+        assertEquals(5, draft.getSnapshot().rosters().get(WHITE).size());
     }
     @Test public void snapshotDoesNotDoubleSpendReserve() {
         var t=new AtomicLong(); var d=create(t); seconds(t,30);
@@ -87,12 +97,24 @@ public class MatchDraftTest {
         assertEquals(Duration.ofSeconds(50).toNanos(),first.reserveNanos().get(BLACK).longValue());
         assertEquals(0,d.tick().actions().size());
     }
+    private static void advanceToWhiteDoublePick(MatchDraft draft) {
+        for (int i = 0; i < 13; i++) act(draft, draft.availableHeroes().getFirst());
+        assertEquals(WHITE, draft.getSnapshot().expected().side());
+        assertEquals(MatchDraft.Kind.PICK, draft.getSnapshot().expected().kind());
+    }
     @Test public void expiredCommandCannotAccidentallyMakeTheNextConsecutivePick() {
-        var t=new AtomicLong(); var d=create(t); act(d,HeroType.SHIVA); act(d,HeroType.ZEUS); act(d,HeroType.FAUN);
-        seconds(t,80);
-        assertEquals(ACTION_EXPIRED,d.pick(WHITE,HeroType.BOUNTY_CROW));
-        assertEquals(4,d.getSnapshot().actions().size()); assertEquals(4,d.getSnapshot().step());
-        assertEquals(WHITE,d.getSnapshot().expected().side());
+        var time = new AtomicLong();
+        var draft = create(time);
+        advanceToWhiteDoublePick(draft);
+        var hero = draft.availableHeroes().getLast();
+        seconds(time, 80);
+        assertEquals(ACTION_EXPIRED, draft.pick(WHITE, hero));
+        var state = draft.getSnapshot();
+        assertEquals(14, state.actions().size());
+        assertTrue(state.actions().getLast().automatic());
+        assertEquals(14, state.step());
+        assertEquals(WHITE, state.expected().side());
+        assertEquals(MatchDraft.Kind.PICK, state.expected().kind());
     }
     @Test public void timeoutAtExactBoundaryAutomaticallyActsAndConsumesReserve() {
         var t=new AtomicLong(); var d=create(t); seconds(t,79); assertEquals(0,d.tick().actions().size());

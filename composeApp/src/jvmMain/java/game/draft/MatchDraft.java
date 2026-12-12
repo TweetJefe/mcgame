@@ -42,11 +42,11 @@ public final class MatchDraft {
     private static final List<Step> ORDER = List.of(
             new Step(BLACK, Kind.BAN), new Step(WHITE, Kind.BAN),
             new Step(BLACK, Kind.PICK), new Step(WHITE, Kind.PICK),
-            new Step(WHITE, Kind.PICK), new Step(BLACK, Kind.PICK),
             new Step(BLACK, Kind.BAN), new Step(WHITE, Kind.BAN),
             new Step(WHITE, Kind.PICK), new Step(BLACK, Kind.PICK),
             new Step(BLACK, Kind.PICK), new Step(WHITE, Kind.PICK),
-            new Step(WHITE, Kind.BAN), new Step(BLACK, Kind.BAN),
+            new Step(BLACK, Kind.BAN), new Step(WHITE, Kind.BAN),
+            new Step(BLACK, Kind.PICK), new Step(WHITE, Kind.PICK),
             new Step(WHITE, Kind.PICK), new Step(BLACK, Kind.PICK));
 
     private final HeroRules rules;
