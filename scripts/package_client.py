@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import shutil
 import subprocess
 import tempfile
 import zipfile
@@ -135,26 +136,48 @@ def package(stage, output, target, java_home, run_smoke=False, version="1.0.0",
         raise FileExistsError(f"Архив уже существует: {archive_path}; выберите пустой output")
     with tempfile.TemporaryDirectory(prefix="client-image-", dir=output.parent) as temp:
         destination = Path(temp)
+        macos = target.startswith("macos")
+        package_input = stage
+        if macos:
+            # jpackage подписывает .app при создании. Включаем настройки до подписи,
+            # не меняя общий staging Gradle и не добавляя в него локальные файлы.
+            package_input = destination / "input"
+            package_input.mkdir()
+            for path in stage.glob("*.jar"):
+                shutil.copyfile(path, package_input / path.name)
+            (package_input / "cursedgrid.properties").write_text(public_config, encoding="utf-8")
         executable = java_home / "bin" / ("jpackage.exe" if os.name == "nt" else "jpackage")
         command = [str(executable), "--type", "app-image", "--name", APP, "--app-version", version,
-                   "--vendor", "CursedGrid", "--input", str(stage), "--dest", str(destination),
+                   "--vendor", "CursedGrid", "--input", str(package_input), "--dest", str(destination),
                    "--main-jar", jar, "--main-class", MAIN_CLASS, "--add-modules", "ALL-MODULE-PATH"]
         command += ["--java-options", "-Dmobachess.clientConfig=$APPDIR/cursedgrid.properties"]
-        if target.startswith("macos"):
+        if macos:
             command += ["--java-options", "-XstartOnFirstThread", "--mac-package-identifier", "org.mobachess.client"]
         subprocess.run(command, check=True)
-        image = destination / (APP + (".app" if target.startswith("macos") else ""))
+        image = destination / (APP + (".app" if macos else ""))
+        if macos:
+            # Проверяем именно тот ZIP, который скачают игроки, включая вложенный runtime.
+            packed = destination / archive_path.name
+            extracted = destination / "extracted"
+            subprocess.run(["/usr/bin/ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", str(image), str(packed)], check=True)
+            subprocess.run(["/usr/bin/ditto", "-x", "-k", str(packed), str(extracted)], check=True)
+            image = extracted / image.name
+            subprocess.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", "--verbose=2", str(image)], check=True)
         app_dir, _ = image_paths(image, target)
-        app_dir.mkdir(parents=True, exist_ok=True)
-        (app_dir / "cursedgrid.properties").write_text(public_config, encoding="utf-8")
+        config_path = app_dir / "cursedgrid.properties"
+        if macos:
+            if config_path.read_text(encoding="utf-8") != public_config:
+                raise ValueError("Конфигурация в архиве macOS отличается от заданной")
+        else:
+            app_dir.mkdir(parents=True, exist_ok=True)
+            config_path.write_text(public_config, encoding="utf-8")
         verify_image(image, stage, target)
         if run_runtime_smoke:
             runtime_smoke(image, target, output.parent / (target + "-smoke"))
         if run_smoke:
             smoke(image, target, output.parent / (target + "-smoke"))
-        if target.startswith("macos"):
-            # ditto сохраняет executable bits, symlinks и атрибуты .app для Archive Utility.
-            subprocess.run(["/usr/bin/ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", str(image), str(archive_path)], check=True)
+        if macos:
+            packed.rename(archive_path)
         else:
             with zipfile.ZipFile(archive_path, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
                 for path in sorted(image.rglob("*")):

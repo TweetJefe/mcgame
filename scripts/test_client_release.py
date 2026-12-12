@@ -4,6 +4,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -89,6 +90,57 @@ class ReleaseToolTest(unittest.TestCase):
             with zipfile.ZipFile(path) as archive:
                 self.assertIn("mode=standard", archive.read("MobaChess/app/cursedgrid.properties").decode())
             self.assertEqual(f"{package.sha256(path)}  {path.name}", (output / (path.name + ".sha256")).read_text().strip())
+
+    def test_mac_packages_config_before_signing_and_checks_extracted_app(self):
+        for target in ("macos-arm64", "macos-x64"):
+            with self.subTest(target=target), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                stage, output, java = root / "stage", root / "output", root / "jdk"
+                stage.mkdir()
+                java.mkdir()
+                (java / "release").write_text('JAVA_VERSION="21.0.13"')
+                with zipfile.ZipFile(stage / "main.jar", "w") as archive:
+                    archive.writestr(package.MAIN_ENTRY, b"fixture")
+                config = root / "playtest.properties"
+                config.write_text("mode=playtest\n", encoding="utf-8")
+                verified = []
+
+                def run(command, check):
+                    self.assertTrue(check)
+                    if command[0] == "/usr/bin/ditto":
+                        if command[1] == "-c":
+                            Path(command[-1]).write_bytes(b"fixture")
+                        else:
+                            dest = Path(command[-1])
+                            shutil.copytree(dest.parent / "MobaChess.app", dest / "MobaChess.app")
+                    elif command[0] == "/usr/bin/codesign":
+                        self.assertTrue({"--verify", "--deep", "--strict"}.issubset(command))
+                        extracted = Path(command[-1])
+                        self.assertEqual("extracted", extracted.parent.name)
+                        verified.append(extracted)
+                        if len(verified) == 1:
+                            raise package.subprocess.CalledProcessError(1, command)
+                    else:
+                        source = Path(command[command.index("--input") + 1])
+                        self.assertEqual(config.read_bytes(), (source / "cursedgrid.properties").read_bytes())
+                        self.assertEqual((stage / "main.jar").read_bytes(), (source / "main.jar").read_bytes())
+                        dest = Path(command[command.index("--dest") + 1])
+                        shutil.copytree(source, dest / "MobaChess.app/Contents/app")
+
+                def build():
+                    return package.package(stage, output, target, java, run_runtime_smoke=True, client_config=config)
+
+                with patch.object(package, "host_target", return_value=package.TARGETS[target]), \
+                        patch.object(package.subprocess, "run", side_effect=run), \
+                        patch.object(package, "verify_image"), patch.object(package, "runtime_smoke") as smoke, \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    with self.assertRaises(package.subprocess.CalledProcessError):
+                        build()
+                    self.assertEqual([], list(output.iterdir()))
+                    smoke.assert_not_called()
+                    self.assertTrue(build().is_file())
+                    smoke.assert_called_once_with(verified[-1], target, root.resolve() / (target + "-smoke"))
+                    self.assertEqual([stage / "main.jar"], list(stage.iterdir()))
 
     def test_runtime_smoke_requires_fresh_report_from_packaged_launcher(self):
         with tempfile.TemporaryDirectory() as temp:
