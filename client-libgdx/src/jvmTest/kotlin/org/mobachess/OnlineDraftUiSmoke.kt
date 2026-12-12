@@ -478,7 +478,8 @@ class OnlineDraftUiSmoke {
                 }
                 listOf("BOUNTY_CROW", "CHRONOMLIN", "LUMESHARD", "BOLOTNIK", "GINSENG",
                     "PUDGE", "IZBA", "CLOWNGANGER", "ZEUS", "PHOENIX").forEach(::choose)
-                val local = DraftScreen(assets, navigation, HeroCatalog(), draft)
+                var handoffs = 0
+                val local = DraftScreen(assets, navigation, HeroCatalog(), draft) { handoffs++ }
                 try {
                     local.resize(1600, 900)
                     local.show()
@@ -499,10 +500,13 @@ class OnlineDraftUiSmoke {
                     draw()
                     assertFalse(confirm.isDisabled)
                     capture("local-pawns-only")
+                    assertEquals(0, handoffs)
                     click(confirm)
                     draw()
+                    assertEquals(1, handoffs)
                     choose("LESHY")
                     draw()
+                    assertEquals("Белые продолжают баном без передачи хода", 1, handoffs)
                     // Обоим игрокам нужна ещё одна пешка, обе оставшиеся защищены от бана.
                     for (id in listOf("MOLEMINER", "SUN_WUKONG")) {
                         assertEquals(DraftPortraitStyle.LOCKED, portrait(id).frame?.style)

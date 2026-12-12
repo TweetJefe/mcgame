@@ -2,6 +2,8 @@ package org.mobachess
 
 import com.badlogic.gdx.Preferences
 import com.badlogic.gdx.audio.Sound
+import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Files
+import com.badlogic.gdx.backends.lwjgl3.audio.Wav
 import org.junit.Assert.*
 import org.junit.Test
 import org.mobachess.audio.BoardSound
@@ -11,6 +13,16 @@ import org.mobachess.settings.ClientSettings
 import java.lang.reflect.Proxy
 
 class BoardSoundPlayerTest {
+    @Test fun packagedTurnCueIsShortAndDecodesInDesktopPlayer() {
+        val file = Lwjgl3Files().classpath(BoardSound.YOUR_TURN.path)
+        Wav.WavInputStream(file).use { input ->
+            val duration = input.dataRemaining * 8f / input.channels / input.bitDepth / input.sampleRate
+            assertTrue(duration in .2f..1.5f)
+            val samples = input.readBytes()
+            assertTrue(samples.any { it.toInt() != 0 })
+        }
+    }
+
     @Test fun cachesAudioHonorsLiveVolumeAndDisposesOnce() {
         val values = mutableMapOf<String, Any>()
         val prefs = Proxy.newProxyInstance(Preferences::class.java.classLoader, arrayOf(Preferences::class.java)) { proxy, method, args ->

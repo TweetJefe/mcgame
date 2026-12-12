@@ -262,6 +262,7 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
 
     private val boardSoundPlayer = org.mobachess.audio.BoardSoundPlayer(settings)
     private val boardSounds = org.mobachess.audio.LocalBoardSoundTimeline()
+    private var previousSide = initialSession.snapshot().active()
 
     override fun render(delta: Float) {
         Gdx.gl.glClearColor(.025f,.018f,.012f,1f); Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT)
@@ -274,8 +275,13 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
         flashes.update(controller.session,controller.session.snapshot(),delta)
         renderer.draw(batch,viewport.camera.combined,controller,drag,flashes)
         kingThreat.refresh(renderer.threatNotice)
-        boardSounds.update(controller.session, controller.session.snapshot(), renderer.threatNotice, drag::isFloating)
+        val confirmed = controller.session.snapshot()
+        boardSounds.update(controller.session, confirmed, renderer.threatNotice, drag::isFloating)
             ?.let(boardSoundPlayer::play)
+        if (sandboxPanel == null && !confirmed.outcome().isFinished && previousSide != confirmed.active()) {
+            boardSoundPlayer.play(org.mobachess.audio.BoardSound.YOUR_TURN)
+        }
+        previousSide = confirmed.active()
         val modalOpen = stage.actors.any { it is Window && it.isVisible && it.isModal }
         if (modalOpen) renderer.drawOverlay(batch, viewport.camera.combined, viewport.worldWidth, viewport.worldHeight)
         stage.act(delta.coerceAtMost(.1f)); stage.draw()

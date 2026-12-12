@@ -8,6 +8,8 @@ import com.badlogic.gdx.graphics.Pixmap
 import com.badlogic.gdx.graphics.PixmapIO
 import org.mobachess.assets.GameAssets
 import org.mobachess.audio.BackgroundMusic
+import org.mobachess.audio.BoardSound
+import org.mobachess.audio.BoardSoundPlayer
 import org.mobachess.presentation.HeroCatalog
 import org.mobachess.render.BrightnessRenderer
 import org.mobachess.screen.DraftScreen
@@ -48,6 +50,7 @@ class MobaChessApp(
     private lateinit var assets: GameAssets
     private lateinit var settings: ClientSettings
     private lateinit var music: BackgroundMusic
+    private lateinit var turnSounds: BoardSoundPlayer
     private lateinit var brightness: BrightnessRenderer
     private val catalog = HeroCatalog()
     private val flow = if (System.getProperty("mobachess.flowSmoke") == "true") UiFlowSmoke(this) else null
@@ -67,7 +70,7 @@ class MobaChessApp(
     private var navigationVersion = 0L
     private val matchSearch = matchSearchOverride ?: MatchSearchController(createSession = {
         val account = requireNotNull(accountSession)
-        OnlineGameSession(dispatch = { action -> Gdx.app.postRunnable(action) }, ticketSupplier = account::ticket)
+        OnlineGameSession(dispatch = { action -> Gdx.app.postRunnable(action) }, ticketSupplier = account::ticket).withTurnSound()
     })
     override val onlineConfigured: Boolean get() = launchConfig.playtest || backendUrl != null
     override val accountName: String? get() = accountSession?.identity?.username
@@ -75,9 +78,20 @@ class MobaChessApp(
         private set
     override val accountNotice: String? get() = accountSession?.state?.storageWarning ?: accountSession?.error
 
+    private fun playTurnSound() = turnSounds.play(BoardSound.YOUR_TURN)
+
+    private fun OnlineGameSession.withTurnSound() = apply { onYourTurn = ::playTurnSound }
+
+    private fun directMatch(serverUrl: String): OnlineMatchScreen {
+        val session = OnlineGameSession(serverUrl, System.getProperty("mobachess.ticket", "alice-local"),
+            dispatch = { Gdx.app.postRunnable(it) }).withTurnSound()
+        return OnlineMatchScreen(assets, this, session, settings).also { session.connect() }
+    }
+
     override fun create() {
         val preferences = settingsStorage ?: Gdx.app.getPreferences("mobachess-client")
         settings = ClientSettings(preferences)
+        turnSounds = BoardSoundPlayer(settings)
         serverAddresses = ServerAddressSettings(preferences)
         music = BackgroundMusic(settings).also { it.start() }
         brightness = BrightnessRenderer(settings)
@@ -96,8 +110,7 @@ class MobaChessApp(
             (System.getProperty("mobachess.ebisuUiSmoke") == "true" || (System.getProperty("mobachess.threeHeroesUiSmoke") == "true" || System.getProperty("mobachess.nextThreeHeroesUiSmoke") == "true" || System.getProperty("mobachess.terrainTrioUiSmoke") == "true" || System.getProperty("mobachess.lifeTrioUiSmoke") == "true" || System.getProperty("mobachess.finalFiveUiSmoke") == "true")) -> {
                 println("ONLINE_HEROES_UI_SMOKE_START")
                 assets = GameAssets()
-                setScreen(org.mobachess.screen.OnlineMatchScreen(assets, this,
-                    System.getProperty("mobachess.serverUrl"), System.getProperty("mobachess.ticket", "alice-local"), settings))
+                setScreen(directMatch(System.getProperty("mobachess.serverUrl")))
             }
             System.getProperty("mobachess.smoke") == "true" -> {
                 assets = GameAssets()
@@ -115,7 +128,7 @@ class MobaChessApp(
                         if (launchConfig.playtest) showAuthentication(AuthEntry.LOGIN)
                         else serverAddress()
                     }
-                    else navigate { OnlineMatchScreen(assets, this, serverUrl, System.getProperty("mobachess.ticket", "alice-local"), settings) }
+                    else navigate { directMatch(serverUrl) }
                 })
             }
         }
@@ -260,7 +273,7 @@ class MobaChessApp(
                 ticketSupplier = { account.inviteTicket(inviteId) },
                 resumeTicketSupplier = account::ticket,
                 onMatchFound = { account.cancelInvite(inviteId); Unit }
-            ), invitation = invite)
+            ).withTurnSound(), invitation = invite)
         }
     }
     override fun pendingResult(matchId: String?) { pendingResultMatchId = matchId }
@@ -319,7 +332,7 @@ class MobaChessApp(
         if (!matchSearch.cancel()) return
         navigate {
             val session = flow?.let { LocalDraftSession(it.clock) } ?: LocalDraftSession()
-            DraftScreen(assets, this, catalog, session)
+            DraftScreen(assets, this, catalog, session, ::playTurnSound)
         }
     }
     override fun match(session: GameSession) = navigate { MatchScreen(session, assets, false, this, settings) }
@@ -378,6 +391,7 @@ class MobaChessApp(
         friendsFeed?.close()
         presence?.close()
         accountSession?.close()
+        turnSounds.dispose()
         music.dispose(); brightness.dispose()
     }
 }

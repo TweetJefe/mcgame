@@ -10,7 +10,7 @@ import org.mobachess.session.DraftSession
 
 /** Драфт и расстановка обеих сторон; право на действие определяет сессия. */
 class DraftScreen(assets: GameAssets, navigation: ScreenNavigation, private val catalog: HeroCatalog,
-                  val session: DraftSession) : SimpleScreen(assets, navigation) {
+                  val session: DraftSession, private val onHandoff: () -> Unit = {}) : SimpleScreen(assets, navigation) {
     private var selected: HeroType? = null
     private var displayedStep = -1
     private var side = FigureColor.WHITE
@@ -76,6 +76,7 @@ class DraftScreen(assets: GameAssets, navigation: ScreenNavigation, private val 
         preparationView.cancelDrag()
         // По таймеру шаг может смениться без нажатия кнопки подтверждения.
         if (displayedStep != state.step()) {
+            if (displayedStep >= 0 && MatchDraft.order()[displayedStep].side() != state.expected().side()) onHandoff()
             displayedStep = state.step()
             selected = null
         }

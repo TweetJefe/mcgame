@@ -8,8 +8,8 @@ import org.mobachess.session.online.*
 import org.mobachess.transport.game.*
 
 class OnlineDraftTest {
-    private fun payload(phase: String="SELECTION", step: Int=0, clock: Int=30000, available: String="[\"ZEUS\"]") = """
-      {"phase":"$phase","step":$step,"viewer_side":"WHITE","expected":${if(phase=="SELECTION") "{\"side\":\"WHITE\",\"kind\":\"BAN\"}" else "null"},
+    private fun payload(phase: String="SELECTION", step: Int=0, clock: Int=30000, available: String="[\"ZEUS\"]", expectedSide: String = "WHITE") = """
+      {"phase":"$phase","step":$step,"viewer_side":"WHITE","expected":${if(phase=="SELECTION") "{\"side\":\"$expectedSide\",\"kind\":\"BAN\"}" else "null"},
       "catalog":[{"id":"ZEUS","display_name":"Зевс","role":"ROOK"}],"quotas":{"ROOK":1},"order":[{"side":"WHITE","kind":"BAN"}],
       "bans":[],"rosters":{"WHITE":["ZEUS"],"BLACK":[]},"available_heroes":$available,
       "assignments":[{"hero_id":"ZEUS","side":"WHITE","square":{"row":0,"column":0}}],"placement_targets":{"ZEUS":[{"row":0,"column":7}]},
@@ -44,9 +44,9 @@ class OnlineDraftTest {
             incoming(GameProtocol.decode("""{"protocol_version":1,"type":"$type","request_id":${request?.let { "\"$it\"" }?:"null"},"match_id":${match?.let { "\"$it\"" }?:"null"},"state_version":${version?:"null"},"payload":$payload}"""))
         }
     }
-    private class Harness(initialPresence: Boolean = true):AutoCloseable {
+    private class Harness(initialPresence: Boolean = true, sandbox: Boolean = false):AutoCloseable {
         val transports=mutableListOf<Fake>()
-        val session=OnlineGameSession("wss://unused","ticket",{it()},createTransport={message,error->Fake(message,error).also(transports::add)})
+        val session=OnlineGameSession("wss://unused","ticket",{it()},createTransport={message,error->Fake(message,error).also(transports::add)}, sandbox = sandbox)
         val wire get()=transports.last()
         fun online(side: String = "WHITE") { wire.emit("DraftPresence", payload="""{"player_side":"$side","connected":true,"reconnect_remaining_ms":null}""") }
         init {
@@ -98,6 +98,86 @@ class OnlineDraftTest {
         }
     }
     private val game="""{"phase":"ACTIVE","viewer_side":"WHITE","active_side":"WHITE","turn_number":1,"move_used":false,"pieces":[],"clock":{"white_ns":99,"black_ns":99},"outcome":{"finished":false}}"""
+    @Test fun draftNotifiesOncePerOwnStepAfterPresenceAndNeverForClockOrResume() {
+        Harness(initialPresence = false).use { h ->
+            var cues = 0
+            h.session.onYourTurn = { cues++ }
+            h.wire.emit("DraftSnapshot", 1, payload())
+            h.online()
+            assertEquals(0, cues)
+            h.online("BLACK")
+            assertEquals(1, cues)
+            h.wire.emit("DraftSnapshot", 1, payload(clock = 10000))
+            h.session.connect()
+            h.wire.emit("Authenticated", match = null)
+            h.online()
+            h.online("BLACK")
+            h.wire.emit("DraftSnapshot", 1, payload(clock = 8000))
+            h.wire.emit("DraftSnapshot", 2, payload(step = 1, expectedSide = "BLACK"))
+            assertEquals(1, cues)
+            h.wire.emit("DraftSnapshot", 3, payload(step = 2))
+            assertEquals(2, cues)
+            h.wire.emit("DraftSnapshot", 4, payload("PREPARATION", step = 16))
+            assertEquals(2, cues)
+        }
+    }
+
+    @Test fun gameNotifiesOnlyOnConfirmedOwnTurnsIncludingFirstAndExtraTurn() {
+        Harness().use { h ->
+            var cues = 0
+            h.session.onYourTurn = { cues++ }
+            h.wire.emit("MatchStarted", payload = """{"side":"WHITE","rules_scope":"draft-v1"}""")
+            fun snapshot(version: Long, turn: Int, side: String, finished: Boolean = false) {
+                val state = """{"phase":"ACTIVE","viewer_side":"WHITE","active_side":"$side","turn_number":$turn,
+                    "move_used":false,"pieces":[],"clock":{"white_ns":99,"black_ns":99},"outcome":{"finished":$finished}}"""
+                h.wire.emit("Snapshot", version, state)
+            }
+            snapshot(1, 1, "WHITE")
+            assertEquals(1, cues)
+            snapshot(1, 1, "WHITE")
+            snapshot(2, 1, "WHITE")
+            snapshot(3, 2, "BLACK")
+            snapshot(1, 1, "WHITE")
+            assertEquals(1, cues)
+            snapshot(4, 3, "WHITE")
+            assertEquals(2, cues)
+            h.session.connect()
+            h.wire.emit("Authenticated", match = null)
+            snapshot(4, 3, "WHITE")
+            assertEquals(2, cues)
+            snapshot(5, 5, "WHITE")
+            assertEquals(3, cues)
+            snapshot(6, 7, "WHITE", finished = true)
+            assertEquals(3, cues)
+        }
+    }
+
+    @Test fun blackWaitsForTheirFirstTurn() {
+        Harness().use { h ->
+            var cues = 0
+            h.session.onYourTurn = { cues++ }
+            h.wire.emit("MatchStarted", payload = """{"side":"BLACK","rules_scope":"draft-v1"}""")
+            fun view(turn: Int, active: String) = """{"phase":"ACTIVE","viewer_side":"BLACK","active_side":"$active",
+                "turn_number":$turn,"move_used":false,"pieces":[],"clock":{"white_ns":90,"black_ns":90},"outcome":{"finished":false}}"""
+            h.wire.emit("Snapshot", 1, view(1, "WHITE"))
+            assertEquals(0, cues)
+            h.wire.emit("Snapshot", 2, view(2, "BLACK"))
+            assertEquals(1, cues)
+        }
+    }
+
+    @Test fun sandboxDoesNotAnnounceTurns() {
+        Harness(sandbox = true).use { h ->
+            var cues = 0
+            h.session.onYourTurn = { cues++ }
+            h.wire.emit("MatchStarted", payload = """{"side":"WHITE","rules_scope":"sandbox"}""")
+            val sandbox = game.dropLast(1) + ""","sandbox":{"enabled":true,"catalog":[{"body":"PAWN","title":"Пешка"}]}}"""
+            h.wire.emit("Snapshot", 1, sandbox)
+            assertNotNull(h.session.state)
+            assertEquals(0, cues)
+        }
+    }
+
     @Test fun matchStartedSeparatesDraftRevisionFromGameVersionAndRepeatedStartDoesNotResetBoard() {
         Harness().use { h->
             h.wire.emit("DraftSnapshot",60,payload("COMPLETE",available="[]"))

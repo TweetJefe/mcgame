@@ -44,6 +44,19 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
             this.onMatchFound = onMatchFound
         }
     private var onMatchFound: (() -> Unit)? = null
+
+    // Обрабатываем подтверждения на UI-потоке даже при свёрнутом окне, независимо от отрисовки.
+    var onYourTurn: (() -> Unit)? = null
+    private var announcedDraftStep = -1
+
+    private fun announceDraftTurn() {
+        val draft = draftState ?: return
+        if (draftPaused || draftResignPending || draft.phase != OnlineDraftPhase.SELECTION ||
+            draft.expected?.side != draft.viewerSide || draft.step == announcedDraftStep) return
+        announcedDraftStep = draft.step
+        onYourTurn?.invoke()
+    }
+
     var playerNames: Map<OnlineSide, String> = emptyMap(); private set
     val opponentName: String? get() {
         val viewer = state?.viewerSide ?: draftState?.viewerSide ?: matchStart?.side ?: return null
@@ -177,7 +190,30 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
             }
             "MatchFound" -> {
                 val id = requireNotNull(message.matchId)
-                if (id != matchId) { playerNames = emptyMap(); presence.clear(); draftSnapshotReady = false; draftError = null; draftResignPending = false; draftResignRequest = null; state = null; draftState = null; matchStart = null; storageStatus = null; completionStatus = null; pendingBuy = null; purchaseError = null; clearSelection(); visuals.reset(); movements.reset(); boardSounds.reset(); bountyCoins.reset(); goldIncome.reset(); sightPulses.reset(); rootConsumption.reset() }
+                if (id != matchId) {
+                    announcedDraftStep = -1
+                    playerNames = emptyMap()
+                    presence.clear()
+                    draftSnapshotReady = false
+                    draftError = null
+                    draftResignPending = false
+                    draftResignRequest = null
+                    state = null
+                    draftState = null
+                    matchStart = null
+                    storageStatus = null
+                    completionStatus = null
+                    pendingBuy = null
+                    purchaseError = null
+                    clearSelection()
+                    visuals.reset()
+                    movements.reset()
+                    boardSounds.reset()
+                    bountyCoins.reset()
+                    goldIncome.reset()
+                    sightPulses.reset()
+                    rootConsumption.reset()
+                }
                 matchId = id
                 onMatchFound?.let { complete ->
                     onMatchFound = null
@@ -191,6 +227,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
                 val side = org.mobachess.match.state.OnlineSide.valueOf(message.payload.getString("player_side"))
                 presence[side] = OnlineDraftPresence(message.payload.getBoolean("connected"),
                     message.payload.get("reconnect_remaining_ms")?.takeUnless { it.isNull }?.asLong())
+                announceDraftTurn()
             }
             "MatchCancelled" -> {
                 if (message.matchId != matchId || state != null) return
@@ -223,6 +260,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
                 matchPhase = OnlineMatchPhase.DRAFT
                 clearSelection()
                 status = "Драфт: ${draftState!!.phase} • шаг ${draftState!!.step}"
+                announceDraftTurn()
             }
             "MatchStarted" -> {
                 val id = requireNotNull(message.matchId)
@@ -264,6 +302,10 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
                 matchPhase = OnlineMatchPhase.MATCH
                 if (oldVersion != state?.version) clearSelection()
                 status = sandboxEditorStatus ?: if (state!!.outcome.finished) "Матч завершён: ${state!!.outcome.reason}" else "Состояние игры обновлено"
+                if (!sandbox && connected && confirmed.phase == "ACTIVE" && !confirmed.outcome.finished &&
+                    confirmed.activeSide == confirmed.viewerSide && previous?.turnNumber != confirmed.turnNumber) {
+                    onYourTurn?.invoke()
+                }
             }
             "SightTargets" -> {
                 if (targetRequest == null) return
