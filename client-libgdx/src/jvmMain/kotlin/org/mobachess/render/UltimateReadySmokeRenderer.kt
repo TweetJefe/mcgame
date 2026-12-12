@@ -12,7 +12,8 @@ import org.mobachess.assets.UltimateReadySmokeStyle
 class UltimateReadySmokeRenderer(private val assets: GameAssets) : Disposable {
     private val sheets = mutableMapOf<String, List<TextureRegion>>()
     private val blender = SpriteFrameBlender()
-    private val monochromeBlender = SpriteFrameBlender(monochrome = true)
+    // Светлая основа сохраняет цвет тонирования: оранжевый дым не уходит в бурый.
+    private val monochromeBlender = SpriteFrameBlender(monochrome = true, brightness = 2f)
     private val vertices = FloatArray(40)
 
     fun draw(batch: SpriteBatch, heroId: String?, age: Float, x: Float, y: Float,

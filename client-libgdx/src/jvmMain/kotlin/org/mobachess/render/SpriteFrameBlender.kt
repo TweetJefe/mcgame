@@ -6,11 +6,14 @@ import com.badlogic.gdx.graphics.glutils.ShaderProgram
 import com.badlogic.gdx.utils.Disposable
 
 /** Смешивает соседние кадры одним проходом, сохраняя прозрачность и яркость общих участков. */
-class SpriteFrameBlender(private val monochrome: Boolean = false) : Disposable {
+class SpriteFrameBlender(
+    private val monochrome: Boolean = false,
+    private val brightness: Float = 1f
+) : Disposable {
     private var program: ShaderProgram? = null
 
     fun draw(batch: SpriteBatch, current: TextureRegion, next: TextureRegion, blend: Float, draw: () -> Unit) {
-        if (!monochrome && (current === next || blend <= 0f)) {
+        if (!monochrome && brightness == 1f && (current === next || blend <= 0f)) {
             draw()
             return
         }
@@ -24,6 +27,7 @@ class SpriteFrameBlender(private val monochrome: Boolean = false) : Disposable {
         shader.setUniformf("u_frameOffset", next.u - current.u, next.v - current.v)
         shader.setUniformf("u_frameBlend", blend.coerceIn(0f, 1f))
         shader.setUniformf("u_monochrome", if (monochrome) 1f else 0f)
+        shader.setUniformf("u_brightness", brightness)
         try {
             draw()
             batch.flush()
@@ -62,6 +66,7 @@ class SpriteFrameBlender(private val monochrome: Boolean = false) : Disposable {
             uniform vec2 u_frameOffset;
             uniform float u_frameBlend;
             uniform float u_monochrome;
+            uniform float u_brightness;
             void main() {
                 vec4 first = texture2D(u_texture, v_texCoords);
                 vec4 second = texture2D(u_texture, v_texCoords + u_frameOffset);
@@ -70,7 +75,7 @@ class SpriteFrameBlender(private val monochrome: Boolean = false) : Disposable {
                 vec3 color = alpha > 0.00001 ? premultiplied / alpha : vec3(0.0);
                 float luminance = dot(color, vec3(0.299, 0.587, 0.114));
                 color = mix(color, vec3(luminance), u_monochrome);
-                gl_FragColor = v_color * vec4(color, alpha);
+                gl_FragColor = v_color * vec4(color * u_brightness, alpha);
             }
         """
     }

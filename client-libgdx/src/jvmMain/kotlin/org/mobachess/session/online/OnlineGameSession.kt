@@ -485,10 +485,18 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
         return request
     }
     /** Проверки доступности — только UX; окончательное решение принимает сервер. */
+    fun canOpenShop(pieceId: Int): Boolean {
+        val current = state ?: return false
+        val piece = current.pieces.firstOrNull { it.id == pieceId && it.side == current.viewerSide }
+            ?: return false
+        return connected && matchPhase == OnlineMatchPhase.MATCH && !current.outcome.finished &&
+            current.items.catalog.isNotEmpty() && current.items.inventory(pieceId) != null &&
+            (!current.items.heroShopOnly || piece.body == "KING" ||
+                piece.heroId != null && piece.heroId != "ILLUSION" && !piece.isIllusion)
+    }
     fun canBuyItem(pieceId: Int, itemId: String): Boolean {
         val current = state ?: return false
-        if (!connected || buyPending || matchPhase != OnlineMatchPhase.MATCH || current.outcome.finished ||
-            current.activeSide != current.viewerSide || current.pieces.none { it.id == pieceId && it.side == current.viewerSide }) return false
+        if (!canOpenShop(pieceId) || buyPending || current.activeSide != current.viewerSide) return false
         if (current.items.purchaseUsed) return false
         val item = current.items.catalog.firstOrNull { it.itemId == itemId } ?: return false
         val inventory = current.items.inventory(pieceId) ?: return false

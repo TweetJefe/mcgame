@@ -311,8 +311,7 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         val selected = state?.pieces?.firstOrNull { it.id == focusedId }
         val luck = session.visuals.active.lastOrNull { it.ability == EbisuLuckAnimation.ABILITY }
         heroHud.refresh(focusedId, luck)
-        openShop.isDisabled = !session.connected || selected == null ||
-            state.outcome.finished || selected.side != state.viewerSide || state.items.inventory(selected.id) == null || luck != null
+        openShop.isDisabled = selected == null || !session.canOpenShop(selected.id) || luck != null
         val halves = state?.let {
             if (it.viewerSide == OnlineSide.WHITE) it.economy.whiteHalves else it.economy.blackHalves
         } ?: 0

@@ -77,12 +77,28 @@ class OnlineDraftUiSmoke {
                 fun draw() { ui.render(1f / 60) }
                 fun all(actor: Actor): List<Actor> = listOf(actor) + if (actor is Group) actor.children.flatMap(::all) else emptyList()
                 fun button(text: String): TextButton = all(ui.stage.root).filterIsInstance<TextButton>().first { it.text.toString() == text && generateSequence<Actor>(it) { actor -> actor.parent }.all { actor -> actor.isVisible } }
-                fun click(actor: Actor) {
+                fun click(actor: Actor, mouseButton: Int = Input.Buttons.LEFT) {
                     val position = actor.localToStageCoordinates(Vector2(actor.width / 2, actor.height / 2))
                     actor.stage.stageToScreenCoordinates(position)
                     val input = Gdx.input.inputProcessor
-                    input.touchDown(position.x.toInt(), position.y.toInt(), 0, Input.Buttons.LEFT)
-                    input.touchUp(position.x.toInt(), position.y.toInt(), 0, Input.Buttons.LEFT)
+                    input.touchDown(position.x.toInt(), position.y.toInt(), 0, mouseButton)
+                    input.touchUp(position.x.toInt(), position.y.toInt(), 0, mouseButton)
+                }
+                fun verifyTeaser() {
+                    val teaser = checkNotNull(ui.stage.root.findActor<Actor>("draft-knight-teaser"))
+                    assertEquals(com.badlogic.gdx.scenes.scene2d.Touchable.disabled, teaser.touchable)
+                    val snapshot = active.draftState
+                    val commandCount = sent.size
+                    val disabled = ui.stage.root.findActor<Button>("online-confirm").isDisabled
+                    for (mouseButton in listOf(Input.Buttons.LEFT, Input.Buttons.RIGHT, Input.Buttons.MIDDLE)) {
+                        click(teaser, mouseButton); draw()
+                        assertEquals(commandCount, sent.size)
+                        assertSame(snapshot, active.draftState)
+                        assertEquals(disabled, ui.stage.root.findActor<Button>("online-confirm").isDisabled)
+                        assertTrue(all(ui.stage.root).filterIsInstance<Dialog>().isEmpty())
+                    }
+                    assertTrue(snapshot!!.catalog.none { it.id == "KRAMPUS" })
+                    assertTrue(snapshot.availableHeroes.none { it == "KRAMPUS" })
                 }
                 fun press(keycode: Int) {
                     Gdx.input.inputProcessor.keyDown(keycode)
@@ -145,6 +161,8 @@ class OnlineDraftUiSmoke {
                 emit("DraftSnapshot", selectionPayload)
                 draw()
                 verifyBranches(sequence)
+                verifyTeaser()
+                screenshot("krampus-teaser")
                 val knights = catalog.heroes().filter { game.draft.DraftRole.of(catalog.definition(it)).name == "KNIGHT" }
                 val frames = (1..5).map { ui.stage.root.findActor<Actor>("draft-knight-slot-$it") }
                 knights.forEachIndexed { index, id ->
@@ -345,6 +363,7 @@ class OnlineDraftUiSmoke {
                 emit("DraftSnapshot", payload(sequence, chosenHeroes, penalty = true), 9)
                 draw()
                 verifyBranches(sequence, chosenHeroes.size)
+                verifyTeaser()
                 screenshot("selection-progress")
                 click(button("Покинуть драфт")); draw()
                 assertTrue(all(ui.stage.root).filterIsInstance<Label>().any { it.text.contains("вам будет засчитано поражение") })

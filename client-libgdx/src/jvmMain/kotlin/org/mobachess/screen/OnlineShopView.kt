@@ -83,8 +83,7 @@ internal class OnlineShopView(
 
     fun open(id: Int) {
         val state = session.state ?: return
-        if (!session.connected || state.outcome.finished || state.items.catalog.isEmpty()
-            || state.items.inventory(id) == null || state.pieces.none { it.id == id && it.side == state.viewerSide }) return
+        if (!session.canOpenShop(id)) return
         pieceId = id
         matchId = state.matchId
         submittedHere = false
@@ -109,7 +108,7 @@ internal class OnlineShopView(
         val piece = state?.pieces?.find { it.id == id && it.side == state.viewerSide }
         val slots = state?.items?.inventory(id)?.slots
         if (!session.connected || state == null || state.matchId != matchId || state.outcome.finished
-            || piece == null || slots == null || state.items.catalog.isEmpty()) {
+            || piece == null || slots == null || !session.canOpenShop(id)) {
             close()
             return
         }
@@ -233,6 +232,7 @@ internal class OnlineShopView(
     }
 
     private fun purchaseErrorText(code: String): String = when (code) {
+        "SHOP_REQUIRES_HERO_OR_KING" -> "Покупать предметы могут только герои и король."
         "INSUFFICIENT_GOLD" -> "Для покупки не хватает золота."
         "PURCHASE_LIMIT_REACHED" -> "В этом ходу вы уже купили предмет."
         "INVENTORY_FULL" -> "Все слоты этой фигуры заняты."
