@@ -27,7 +27,7 @@ public class MatchDraftTest {
     }
     @Test public void exactSequenceAndFiveRequiredHeroesPerSide() {
         var time=new AtomicLong(); var d=create(time);
-        assertEquals(List.of("BB","WB","BP","WP","BB","WB","WP","BP","BP","WP","BB","WB","BP","WP","WP","BP"),
+        assertEquals(List.of("BB","WB","BP","WP","WB","BB","WP","BP","BP","WP","BB","WB","BP","WP","WP","BP"),
                 MatchDraft.order().stream().map(s->(s.side()==WHITE?"W":"B")+(s.kind()==MatchDraft.Kind.BAN?"B":"P")).toList());
         fill(d); var s=d.getSnapshot(); assertEquals(MatchDraft.Phase.PREPARATION,s.phase());
         assertEquals(6,s.bans().size()); assertEquals(16,s.actions().size());
@@ -43,11 +43,22 @@ public class MatchDraftTest {
         assertEquals(SUCCESS, draft.pick(BLACK, HeroType.FAUN));
         assertEquals(SUCCESS, draft.pick(WHITE, HeroType.ZEUS));
     }
+    @Test public void banRoundsOpenWithAlternatingSidesWithoutChangingDoublePicks() {
+        var draft = create(new AtomicLong());
+        fill(draft);
+        var actions = draft.getSnapshot().actions();
+        assertEquals(List.of(BLACK, WHITE, WHITE, BLACK, BLACK, WHITE), actions.stream()
+                .filter(action -> action.kind() == MatchDraft.Kind.BAN)
+                .map(MatchDraft.Action::side).toList());
+        assertEquals(List.of(BLACK, WHITE, WHITE, BLACK, BLACK, WHITE, BLACK, WHITE, WHITE, BLACK),
+                actions.stream().filter(action -> action.kind() == MatchDraft.Kind.PICK)
+                        .map(MatchDraft.Action::side).toList());
+    }
     @Test public void cannotBanLastTwoNeededKnights() {
         var d=create(new AtomicLong()); act(d,HeroType.FAUN); act(d,HeroType.BOLOTNIK);
         act(d,HeroType.BOUNTY_CROW); act(d,HeroType.MOLEMINER);
         var before=d.getSnapshot();
-        assertEquals(ROSTER_WOULD_BE_IMPOSSIBLE,d.ban(BLACK,HeroType.CLOWNGANGER));
+        assertEquals(ROSTER_WOULD_BE_IMPOSSIBLE,d.ban(WHITE,HeroType.CLOWNGANGER));
         assertEquals(before,d.getSnapshot()); assertFalse(d.availableHeroes().contains(HeroType.PHOENIX));
     }
     @Test public void cannotPickSecondKnight() {
@@ -67,12 +78,12 @@ public class MatchDraftTest {
         var d=create(new AtomicLong()); act(d,HeroType.FAUN); act(d,HeroType.MOLEMINER);
         act(d,HeroType.BOUNTY_CROW); act(d,HeroType.CLOWNGANGER);
         act(d,HeroType.BOLOTNIK);
-        assertEquals(ROSTER_WOULD_BE_IMPOSSIBLE,d.ban(WHITE,HeroType.PHOENIX));
+        assertEquals(ROSTER_WOULD_BE_IMPOSSIBLE,d.ban(BLACK,HeroType.PHOENIX));
     }
     @Test public void rookReserveIsProtectedToo() {
         var d=create(new AtomicLong()); act(d,HeroType.SHIVA); act(d,HeroType.ZEUS);
         act(d,HeroType.BOUNTY_CROW); act(d,HeroType.MOLEMINER);
-        assertEquals(ROSTER_WOULD_BE_IMPOSSIBLE,d.ban(BLACK,HeroType.PUDGE));
+        assertEquals(ROSTER_WOULD_BE_IMPOSSIBLE,d.ban(WHITE,HeroType.PUDGE));
     }
     @Test public void reservePersistsAndBasicTimeResetsForConsecutiveActions() {
         var time = new AtomicLong();
