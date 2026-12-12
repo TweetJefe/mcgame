@@ -156,7 +156,7 @@ class OnlineDraftScreen(assets: GameAssets, navigation: ScreenNavigation, val se
         if (preparing) {
             preparationView.clock(seconds(state.clocks.preparationMs))
             preparationView.notice(listOfNotNull(selectionNotice(state).takeIf { it.isNotBlank() },
-                "Оставшихся героев сервер расставит по окончании времени.").joinToString("\n\n"))
+                "Когда время закончится, оставшиеся герои займут места автоматически.").joinToString("\n\n"))
         } else preparationView.cancelDrag()
         val choiceClock = OnlineDraftClockPresentation.from(state.clocks, state.expected?.side)
         if (choosing) artView.clocks(
@@ -175,7 +175,7 @@ class OnlineDraftScreen(assets: GameAssets, navigation: ScreenNavigation, val se
             OnlineDraftPhase.COMPLETE -> "Драфт завершён • ждём начала матча"
         })
         clocks.setText(if (state.phase == OnlineDraftPhase.PREPARATION)
-            "Серверное время подготовки: ${seconds(state.clocks.preparationMs)} с"
+            "Время на подготовку: ${seconds(state.clocks.preparationMs)} с"
         else "${choiceClock.label}${choiceClock.seconds?.let { ": $it с" } ?: ""}   •   Запас белых: ${seconds(state.clocks.reserveMs[OnlineSide.WHITE] ?: 0)} с   •   Запас чёрных: ${seconds(state.clocks.reserveMs[OnlineSide.BLACK] ?: 0)} с")
         rosters.setText(OnlineSide.entries.joinToString("\n") { side -> "${sideName(side)}: ${state.rosters[side].orEmpty().joinToString(", ") { heroName(state, it) }.ifBlank { "—" }}" } +
             "\nБаны: ${state.bans.joinToString(", ") { heroName(state, it) }.ifBlank { "—" }}")
@@ -266,8 +266,8 @@ class OnlineDraftScreen(assets: GameAssets, navigation: ScreenNavigation, val se
         val penalty = session.draftState?.resignCountsAsLoss == true
         val explanation = if (session.connected && penalty)
             "Вы уже покидали предыдущий драфт. При повторном выходе вам будет засчитано поражение, а сопернику — победа. Покинуть драфт?"
-            else if (session.connected) "Отменить драфт без поражения? Следующий выход до завершения партии будет засчитан как поражение. Дождитесь подтверждения сервера."
-            else "Связь потеряна. Выйти в меню? Если вы не вернётесь вовремя, сервер отменит драфт без поражения."
+            else if (session.connected) "Отменить драфт без поражения? Следующий выход до завершения партии будет засчитан как поражение. Дождитесь подтверждения."
+            else "Связь потеряна. Выйти в меню? Если вы не вернётесь вовремя, драфт будет отменён без поражения."
         dialog.contentTable.add(label(explanation).apply { setWrap(true) }).width(850f).pad(24f)
         dialog.button("Остаться", false)
         dialog.button(if (session.connected && penalty) "Выйти с поражением" else if (session.connected) "Отменить драфт" else "В меню", true, skin.get("danger", TextButton.TextButtonStyle::class.java))

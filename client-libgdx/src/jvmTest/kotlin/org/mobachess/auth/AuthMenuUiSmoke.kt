@@ -242,6 +242,8 @@ object AuthMenuUiSmoke {
                     assertNotNull(playtest.stage.root.findActor<TextButton>("account-open-bot"))
                     assertNull(playtest.stage.root.findActor<Actor>("account-remember"))
                     assertNull(playtest.stage.root.findActor<Actor>("account-password-login"))
+                    assertNull(playtest.stage.root.findActor<Actor>("server-change"))
+                    assertEquals("Выйти из игры", playtest.stage.root.findActor<TextButton>("back").text.toString())
                     capture(playtest, "playtest-mode")
                     capture(playtest, "playtest-mode-compact", 1280, 720)
                 } finally { playtest.dispose(); playtestAccount.close() }

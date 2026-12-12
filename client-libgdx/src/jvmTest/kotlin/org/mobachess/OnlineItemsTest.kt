@@ -219,7 +219,7 @@ class OnlineItemsTest {
 
             h.wire.emit("Error", error, request = clear)
             assertFalse(h.session.sandboxEditorPending)
-            assertEquals("Ошибка игрового сервера: INVALID_PAYLOAD", h.session.sandboxEditorStatus)
+            assertEquals("Ошибка игры: INVALID_PAYLOAD", h.session.sandboxEditorStatus)
             h.wire.emit("Snapshot", payload(sandbox = true), 1)
             assertEquals(h.session.sandboxEditorStatus, h.session.status)
             assertTrue(h.session.sandboxResetResources())

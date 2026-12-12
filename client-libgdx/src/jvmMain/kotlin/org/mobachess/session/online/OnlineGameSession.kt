@@ -138,7 +138,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
                     // onOpen приходит с сетевого потока и может опоздать после close/reconnect.
                     deliver { next.send(GameProtocol.encode("Authenticate", payload = mapOf("ticket" to admission))) }
                 }
-            } catch (_: Exception) { next.close(); disconnected("Ошибка подключения к игровому серверу") }
+            } catch (_: Exception) { next.close(); disconnected("Не удалось войти в матч") }
         }
         val supplier = if (matchId != null) resumeTicketSupplier ?: ticketSupplier else ticketSupplier
         if (supplier == null) open(url, ticket)
@@ -263,7 +263,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
                 confirmSandboxEdit()
                 matchPhase = OnlineMatchPhase.MATCH
                 if (oldVersion != state?.version) clearSelection()
-                status = sandboxEditorStatus ?: if (state!!.outcome.finished) "Матч завершён: ${state!!.outcome.reason}" else "Подтверждён сервером"
+                status = sandboxEditorStatus ?: if (state!!.outcome.finished) "Матч завершён: ${state!!.outcome.reason}" else "Состояние игры обновлено"
             }
             "SightTargets" -> {
                 if (targetRequest == null) return
@@ -336,7 +336,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
             }
             "Error" -> {
                 val code = message.payload.getString("code", "UNKNOWN")
-                status = "Ошибка игрового сервера: $code"
+                status = "Ошибка игры: $code"
                 pendingBuy?.takeIf { it.matches(message) }?.let {
                     pendingBuy = null
                     purchaseError = code
@@ -378,9 +378,20 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
         connected = false; pendingBuy = null; draftResignPending = false; draftResignRequest = null; clearSelection()
         if (disposed || draftCancellation != null || retryTask != null || connectionPhase == OnlineConnectionPhase.FAILED) return
         val delay = retryPolicy.nextDelay(error)
-        if (delay == null) { connectionPhase = OnlineConnectionPhase.FAILED; generation++; status = "$error. Автовосстановление остановлено"; return }
+        if (delay == null) {
+            connectionPhase = OnlineConnectionPhase.FAILED
+            generation++
+            val reason = when {
+                error.startsWith("Invalid server message") || "(4400)" in error -> "Ошибка данных матча"
+                "(4401)" in error -> "Войдите в игру снова"
+                "(4409)" in error -> "Активно другое подключение"
+                else -> "Связь потеряна"
+            }
+            status = "$reason. Автовосстановление остановлено"
+            return
+        }
         connectionPhase = OnlineConnectionPhase.RETRYING
-        status = "$error. Переподключение через $delay сек…"
+        status = "Связь потеряна. Повторная попытка через $delay сек…"
         val attempt = generation
         retryTask = retryScheduler.schedule(delay) {
             dispatch { if (!disposed && generation == attempt) connectAttempt() }
@@ -588,9 +599,9 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
         val request = UUID.randomUUID().toString()
         pendingSandboxEdit = PendingCommand(request, current.matchId, current.version, type)
         sandboxEditorStatus = when (type) {
-            "SandboxClear" -> "Очистка доски. Ожидание подтверждения сервера…"
-            "SandboxPlace" -> "Размещение фигуры. Ожидание подтверждения сервера…"
-            else -> "Сброс ресурсов. Ожидание подтверждения сервера…"
+            "SandboxClear" -> "Очистка доски. Ждём подтверждения…"
+            "SandboxPlace" -> "Размещение фигуры. Ждём подтверждения…"
+            else -> "Сброс ресурсов. Ждём подтверждения…"
         }
         status = sandboxEditorStatus!!
         send(type, payload, request, current.version)

@@ -66,6 +66,9 @@ object SettingsUiSmoke {
                 } as Preferences
                 val settings = ClientSettings(preferences)
                 val nav = Navigation()
+                open(SettingsScreen(assets, nav, settings, playtestMode = true))
+                assertNull(screen!!.stage.root.findActor<Actor>("server-change"))
+                assertNotNull(screen!!.stage.root.findActor<Actor>("back"))
                 open(SettingsScreen(assets, nav, settings))
                 val panel = actor<SettingsPanel>("client-settings-panel")
                 assertEquals(900f, panel.width, .01f)

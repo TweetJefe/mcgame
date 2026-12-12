@@ -197,12 +197,15 @@ class AccountScreen(
         if (next != Form.KEY) {
             divider()
             val footer = Table()
-            footer.add(control("Изменить сервер", "server-change", true, navigation::serverAddress)).left().expandX().height(36f)
+            if (!playtestMode) {
+                footer.add(control("Изменить сервер", "server-change", true, navigation::serverAddress))
+                    .left().expandX().height(36f)
+            }
             footer.add(control(when (next) {
                 Form.RECOVER -> "Вернуться ко входу"
                 Form.ROTATE -> "Вернуться в профиль"
                 else -> if (requiredSignIn && account.identity == null) "Выйти из игры" else "В меню"
-            }, "back", true, ::back)).right().height(36f)
+            }, "back", true, ::back)).right().expandX().height(36f)
             panel.add(footer).row()
         }
         focusFirstField()
@@ -238,10 +241,12 @@ class AccountScreen(
         }
         warningBox = warning
         panel.add(warning).height(0f).row()
-        divider()
-        panel.add(control("Изменить сервер", "server-change", true, navigation::serverAddress).apply {
-            label.setAlignment(Align.left)
-        }).left().height(38f).row()
+        if (!playtestMode) {
+            divider()
+            panel.add(control("Изменить сервер", "server-change", true, navigation::serverAddress).apply {
+                label.setAlignment(Align.left)
+            }).left().height(38f).row()
+        }
         profileBack = control("В меню", "back", true, ::back).apply {
             setBounds(1320f, 797f, 180f, 44f)
             this@AccountScreen.stage.addActor(this)

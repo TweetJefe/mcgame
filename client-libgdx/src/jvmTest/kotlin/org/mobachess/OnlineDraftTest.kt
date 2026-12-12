@@ -271,7 +271,7 @@ class OnlineDraftTest {
             assertTrue(h.session.draftResignPending)
             h.wire.emit("Error", 8, """{"code":"MATCH_NOT_STARTED"}""", request=request)
             assertFalse(h.session.draftResignPending)
-            assertEquals("Ошибка игрового сервера: MATCH_NOT_STARTED", h.session.draftError)
+            assertEquals("Ошибка игры: MATCH_NOT_STARTED", h.session.draftError)
             h.wire.emit("DraftSnapshot", 8, payload())
             assertNotNull(h.session.draftError)
             assertTrue(h.session.resign())

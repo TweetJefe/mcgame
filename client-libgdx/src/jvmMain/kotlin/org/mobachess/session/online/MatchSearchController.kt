@@ -76,7 +76,7 @@ class MatchSearchController(
 
     private fun failureNotice(status: String): String = when {
         status.startsWith("ProtocolError:") -> "Не удалось подключиться"
-        status.startsWith("Ошибка игрового сервера:") -> "Сервер отклонил поиск"
+        status.startsWith("Ошибка игры:") -> "Не удалось начать поиск"
         status.contains("Автовосстановление остановлено") -> "Связь потеряна · повторите поиск"
         else -> status
     }

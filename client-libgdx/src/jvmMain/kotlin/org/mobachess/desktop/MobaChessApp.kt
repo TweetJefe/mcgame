@@ -54,7 +54,7 @@ class MobaChessApp(
     private var frames = 0
     private var captured = false
     private var accountUiPrepared = false
-    private val initialBackendUrl = launchConfig.backendUrl
+    private val initialBackendUrl = launchConfig.initialBackendUrl
     private var backendUrl: String? = initialBackendUrl
     private lateinit var serverAddresses: ServerAddressSettings
     private var accountSession: AccountSession? = null
@@ -69,7 +69,7 @@ class MobaChessApp(
         val account = requireNotNull(accountSession)
         OnlineGameSession(dispatch = { action -> Gdx.app.postRunnable(action) }, ticketSupplier = account::ticket)
     })
-    override val onlineConfigured: Boolean get() = backendUrl != null
+    override val onlineConfigured: Boolean get() = launchConfig.playtest || backendUrl != null
     override val accountName: String? get() = accountSession?.identity?.username
     override var restoringAccount = false
         private set
@@ -112,11 +112,8 @@ class MobaChessApp(
                     assets = ready
                     val serverUrl = System.getProperty("mobachess.serverUrl")
                     if (serverUrl.isNullOrBlank()) {
-                        val address = initialBackendUrl ?: serverAddresses.address.takeIf(String::isNotBlank)
-                        if (launchConfig.playtest && address != null) {
-                            if (backendUrl != address) configureBackend(address)
-                            showAuthentication(AuthEntry.LOGIN)
-                        } else serverAddress()
+                        if (launchConfig.playtest) showAuthentication(AuthEntry.LOGIN)
+                        else serverAddress()
                     }
                     else navigate { OnlineMatchScreen(assets, this, serverUrl, System.getProperty("mobachess.ticket", "alice-local"), settings) }
                 })
@@ -163,18 +160,20 @@ class MobaChessApp(
         }
     }
 
-    override fun serverAddress() = navigate {
-        ServerAddressScreen(assets, this, backendUrl ?: serverAddresses.address,
+    override fun serverAddress() {
+        if (launchConfig.playtest) return
+        navigate { addressScreen() }
+    }
+
+    private fun addressScreen() = ServerAddressScreen(assets, this, backendUrl ?: serverAddresses.address,
             connect = { selected ->
                 serverAddresses.remember(selected)
                 configureBackend(selected)
                 val account = accountSession
                 if (account == null) showBackendError()
-                else if (launchConfig.playtest) showAuthentication(AuthEntry.LOGIN)
                 else navigate { StartupAuthScreen(assets, this, account, ::showAuthentication) }
             },
             offline = { closeBackend(); menu() })
-    }
 
     private fun showAuthentication(entry: AuthEntry) {
         authEntry = entry
@@ -273,13 +272,21 @@ class MobaChessApp(
     private fun backendErrorScreen(): Screen =
         object : org.mobachess.screen.SimpleScreen(assets, this) {
             init {
-                root.add(label(backendError ?: "Адрес платформы не настроен", true)).padBottom(24f).row()
-                root.add(button("Изменить сервер", "server-change", this@MobaChessApp::serverAddress)).width(300f).height(48f).row()
+                if (launchConfig.playtest) {
+                    root.add(label("Не удалось открыть плейтест. Попробуйте ещё раз.", true)).padBottom(24f).row()
+                    root.add(button("Повторить", "playtest-retry") {
+                        configureBackend(requireNotNull(initialBackendUrl))
+                        showAuthentication(AuthEntry.LOGIN)
+                    }).width(300f).height(48f).row()
+                } else {
+                    root.add(label(backendError ?: "Адрес платформы не настроен", true)).padBottom(24f).row()
+                    root.add(button("Изменить сервер", "server-change", this@MobaChessApp::serverAddress)).width(300f).height(48f).row()
+                }
                 root.add(button("Выйти из игры", "back") { Gdx.app.exit() }).width(300f).height(48f)
             }
         }
     override fun heroes() = navigate { HeroesScreen(assets, this, catalog) }
-    override fun settings() = navigate { SettingsScreen(assets, this, settings) }
+    override fun settings() = navigate { SettingsScreen(assets, this, settings, playtestMode = launchConfig.playtest) }
     override fun sandbox() {
         if (!matchSearch.cancel()) return
         navigate {

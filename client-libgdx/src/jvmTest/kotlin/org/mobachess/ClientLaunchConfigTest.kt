@@ -19,10 +19,20 @@ class ClientLaunchConfigTest {
         assertEquals("https://t.me/cursedgrid_test?start=wave-2", config.telegramBotUrl)
     }
 
+    @Test fun playtestDefaultsToCursedGridAndRespectsAnExplicitTestEndpoint() {
+        val values = Properties().apply { setProperty("mode", "playtest") }
+        assertEquals("https://api.cursedgrid.com", ClientLaunchConfig.parse(values).initialBackendUrl)
+        values.setProperty("backendUrl", "   ")
+        assertEquals("https://api.cursedgrid.com", ClientLaunchConfig.parse(values).initialBackendUrl)
+        values.setProperty("backendUrl", "https://localhost:8443")
+        assertEquals("https://localhost:8443", ClientLaunchConfig.parse(values).initialBackendUrl)
+    }
+
     @Test fun emptyConfigurationKeepsStandardModeAndManualServerSelection() {
         val config = ClientLaunchConfig.parse(Properties())
         assertEquals(ClientMode.STANDARD, config.mode)
         assertNull(config.backendUrl)
+        assertNull(config.initialBackendUrl)
         assertNull(config.telegramBotUrl)
     }
 

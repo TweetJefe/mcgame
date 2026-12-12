@@ -103,7 +103,7 @@ internal class OnlineSkillView(private val assets: GameAssets, private val skin:
         button.isChecked = selected
         val reason = when {
             !model.own || skill.passive -> ""
-            !status.connected -> "Нет подключения к серверу"
+            !status.connected -> "Связь потеряна"
             status.finished -> "Матч завершён"
             ready -> "Готово"
             else -> unavailableReason(ability?.code)

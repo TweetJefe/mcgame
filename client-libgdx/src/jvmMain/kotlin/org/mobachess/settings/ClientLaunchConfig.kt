@@ -15,7 +15,11 @@ data class ClientLaunchConfig(
 ) {
     val playtest: Boolean get() = mode == ClientMode.PLAYTEST
 
+    val initialBackendUrl: String? get() = backendUrl ?: if (playtest) PLAYTEST_URL else null
+
     companion object {
+        private const val PLAYTEST_URL = "https://api.cursedgrid.com"
+
         fun load(): ClientLaunchConfig {
             val values = Properties()
             System.getProperty("mobachess.clientConfig")?.let { filename ->

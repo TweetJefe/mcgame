@@ -7,7 +7,12 @@ import org.mobachess.assets.setUiFontScale
 import org.mobachess.screen.menu.MenuDecoration
 import org.mobachess.settings.ClientSettings
 
-class SettingsScreen(assets: GameAssets, navigation: ScreenNavigation, settings: ClientSettings) : SimpleScreen(assets, navigation) {
+class SettingsScreen(
+    assets: GameAssets,
+    navigation: ScreenNavigation,
+    settings: ClientSettings,
+    playtestMode: Boolean = false,
+) : SimpleScreen(assets, navigation) {
     init {
         val content = Table()
         content.add(label("ПАРАМЕТРЫ КЛИЕНТА", true).apply { color = MenuDecoration.CORAL })
@@ -23,8 +28,10 @@ class SettingsScreen(assets: GameAssets, navigation: ScreenNavigation, settings:
         footer.add(button("Назад", "back", navigation::menu).apply {
             style = skin.get("primary", TextButton.TextButtonStyle::class.java)
         }).width(180f).height(48f).padRight(12f)
-        footer.add(button("Изменить сервер", "server-change", navigation::serverAddress))
-            .width(240f).height(48f)
+        if (!playtestMode) {
+            footer.add(button("Изменить сервер", "server-change", navigation::serverAddress))
+                .width(240f).height(48f)
+        }
         footer.add(label("Сохраняется автоматически", true).apply { color = muted }).right().expandX()
         content.add(footer).growX().padTop(22f)
         root.add(content)

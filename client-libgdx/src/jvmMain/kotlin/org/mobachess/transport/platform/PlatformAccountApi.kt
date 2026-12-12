@@ -240,7 +240,7 @@ class PlatformAccountApi(val backendUrl: String, private val transport: Platform
                 "code_expired" -> "Код входа истёк. Получите новый командой /login у Telegram-бота."
                 "playtest_not_started" -> "Плейтест ещё не начался. Проверьте дату в Telegram-боте."
                 "playtest_ended" -> "Этот плейтест завершён. Следите за следующими этапами в Telegram."
-                else -> if (response.status == 404) "Плейтесты на этом сервере недоступны."
+                else -> if (response.status == 404) "Плейтест сейчас недоступен. Попробуйте позже."
                     else "Проверьте ключ плейтеста или одноразовый код входа."
             }
         }

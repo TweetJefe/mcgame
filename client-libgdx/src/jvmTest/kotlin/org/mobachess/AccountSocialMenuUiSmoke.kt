@@ -108,6 +108,9 @@ object AccountSocialMenuUiSmoke {
             }
             private fun profileSteps() {
                 step {
+                    open(AccountScreen(assets, nav, account, playtestMode = true))
+                    assertEquals(longName, actor<Label>("account-profile-name").text.toString())
+                    assertNull(current!!.stage.root.findActor<Actor>("server-change"))
                     open(AccountScreen(assets, nav, account))
                     assertEquals(longName, actor<Label>("account-profile-name").text.toString())
                     assertTrue(actor<Actor>("account-storage-warning").isVisible)
