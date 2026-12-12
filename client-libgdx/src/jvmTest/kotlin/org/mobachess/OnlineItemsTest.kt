@@ -13,11 +13,56 @@ class OnlineItemsTest {
     private fun items(slots: String = "[null,null,null]", stock: Int = 3) = """{"catalog":$catalog,"inventories":[{"piece_id":3,"slots":$slots}],"branch_stock":$stock}"""
     private fun payload(shop: String? = items(), active: String = "WHITE", gold: Int = 20, finished: Boolean = false) = """
         {"phase":"${if (finished) "FINISHED" else "ACTIVE"}","viewer_side":"WHITE","active_side":"$active","turn_number":1,"move_used":false,
-        "pieces":[{"id":3,"side":"WHITE","body":"ROOK","position":{"row":0,"column":0}},{"id":9,"side":"BLACK","body":"ROOK","position":{"row":7,"column":0}}],
+        "pieces":[{"id":3,"side":"WHITE","body":"ROOK","hero_id":"PUDGE","position":{"row":0,"column":0}},{"id":9,"side":"BLACK","body":"ROOK","hero_id":"PUDGE","position":{"row":7,"column":0}}],
         "economy":{"white_halves":$gold,"black_halves":12},${shop?.let { "\"items\":$it," }.orEmpty()}
         "clock":{"white_ns":99,"black_ns":99},"outcome":{"finished":$finished}}
     """
     private fun state(version: Long, shop: String? = items()) = ClientGameState.decode("match", version, JsonReader().parse(payload(shop)))
+
+    @Test fun onlyHeroesAndKingCanOpenShopOrSendPurchases() {
+        Harness().use { h ->
+            val ordinary = payload(items()).replace(",\"hero_id\":\"PUDGE\"", "")
+            val sent = h.wire.sent.size
+            h.wire.emit("Snapshot", ordinary, 2)
+            assertFalse(h.session.canOpenShop(3))
+            assertFalse(h.session.buyItem(3, "WITHERED_BRANCH"))
+            assertEquals(sent, h.wire.sent.size)
+            h.wire.emit("Snapshot", ordinary.replace("\"body\":\"ROOK\"", "\"body\":\"KING\""), 3)
+            assertTrue(h.session.canOpenShop(3))
+            assertTrue(h.session.canBuyItem(3, "WITHERED_BRANCH"))
+            h.wire.emit("Snapshot", payload(items()), 4)
+            assertTrue(h.session.canOpenShop(3))
+            assertTrue(h.session.buyItem(3, "WITHERED_BRANCH"))
+        }
+    }
+
+    @Test fun ordinaryPieceAndIllusionStayIneligibleEvenWithMoneyAndFreeSlots() {
+        Harness().use { h ->
+            for ((index, body) in listOf("PAWN", "KNIGHT", "BISHOP", "ROOK", "QUEEN").withIndex()) {
+                val ordinary = payload(items()).replace(",\"hero_id\":\"PUDGE\"", "")
+                    .replace("\"body\":\"ROOK\"", "\"body\":\"$body\"")
+                h.wire.emit("Snapshot", ordinary, index + 2L)
+                assertFalse(h.session.canOpenShop(3))
+                assertFalse(h.session.canBuyItem(3, "WITHERED_BRANCH"))
+            }
+            h.wire.emit("Snapshot", payload(items()).replace("PUDGE", "ILLUSION"), 8)
+            assertFalse(h.session.canOpenShop(3))
+        }
+    }
+
+    @Test fun oldMatchShopPolicyAllowsOrdinaryBuyerAndExistingItemsRemainUsable() {
+        Harness().use { h ->
+            val inventory = items("[\"WITHERED_BRANCH\",null,null]")
+            val ordinary = payload(inventory).replace(",\"hero_id\":\"PUDGE\"", "")
+            h.wire.emit("Snapshot", ordinary, 2)
+            assertFalse(h.session.canOpenShop(3))
+            assertTrue(h.session.canUseItem(3, 0))
+            val legacy = ordinary.replace("\"items\":{", "\"items\":{\"hero_shop_only\":false,")
+            h.wire.emit("Snapshot", legacy, 3)
+            assertTrue(h.session.canOpenShop(3))
+            assertTrue(h.session.canBuyItem(3, "WITHERED_BRANCH"))
+        }
+    }
 
     @Test fun catalogNullableSlotsAndStockDecodeWithoutInventingEnemyInventory() {
         val state = state(1, items("[null,\"GINSENGS_ROOT\",null]", 2))
