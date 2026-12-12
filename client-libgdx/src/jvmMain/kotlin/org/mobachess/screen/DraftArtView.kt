@@ -18,6 +18,7 @@ import game.heroes.HeroType
 import org.mobachess.assets.setUiFontScale
 import org.mobachess.assets.GameAssets
 import org.mobachess.assets.HeroPortraitCatalog
+import org.mobachess.assets.DraftTeaserArt
 
 data class DraftArtHero(val id: String, val title: String, val role: String,
                         val available: Boolean, val banned: Boolean, val picked: Boolean)
@@ -226,6 +227,14 @@ class DraftArtView(private val assets: GameAssets, private val skin: Skin,
                     portrait.addListener(Tooltip(Label(hero.title + if (showHelp != null) "\nПКМ — описание героя" else "", skin, "small")))
                     portraits.addActor(portrait)
                 }
+            }
+            if (role == "KNIGHT" && members.size < DraftArtLayout.KNIGHT_SLOTS &&
+                assets.manager.isLoaded(DraftTeaserArt.PATH)) {
+                val r = DraftArtLayout.gallery(row, DraftArtLayout.KNIGHT_SLOTS - 1)
+                portraits.addActor(DraftTeaserActor(DraftTeaserArt.poster(assets.texture(DraftTeaserArt.PATH))).apply {
+                    name = "draft-knight-teaser"
+                    setBounds(r.x, r.y, r.width, r.height)
+                })
             }
         }
         drawOrder(order, actions, step)
