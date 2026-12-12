@@ -122,14 +122,20 @@ class ReleaseToolTest(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 publish.validate_webhook(value)
 
-    def test_notification_has_three_download_links_and_disables_mentions(self):
+    def test_notification_names_one_platform_and_disables_mentions(self):
         release = {"name": "@everyone `release`\n" * 100, "tag_name": "v1.2.3", "html_url": "https://github.com/o/r/releases/tag/v1.2.3"}
-        assets = {f"MobaChess-{target}.zip": {"browser_download_url": f"https://github.com/o/r/releases/download/v1.2.3/MobaChess-{target}.zip"} for target in publish.TARGETS}
-        notice = publish.notification(release, assets)
-        self.assertEqual({"parse": []}, notice["allowed_mentions"])
-        self.assertEqual(3, len(notice["embeds"][0]["fields"]))
-        self.assertLessEqual(len(notice["embeds"][0]["title"]), 200)
-        self.assertNotIn("@", notice["embeds"][0]["title"])
+        self.assertEqual(set(package.TARGETS), set(publish.LABELS))
+        for target, label in publish.LABELS.items():
+            with self.subTest(target=target):
+                url = f"https://github.com/o/r/releases/download/v1.2.3/MobaChess-{target}.zip"
+                notice = publish.notification(release, target, url)
+                self.assertEqual({"parse": []}, notice["allowed_mentions"])
+                embed, = notice["embeds"]
+                self.assertIn(label, embed["title"])
+                self.assertLessEqual(len(embed["title"]), 256)
+                self.assertNotIn("@", embed["title"])
+                self.assertIn(url, embed["description"])
+                self.assertEqual(1, embed["description"].count(".zip"))
 
     def test_discord_rate_limit_retries_bounded_and_errors_hide_url(self):
         url = "https://discord.com/api/webhooks/123/private-token"
@@ -146,29 +152,51 @@ class ReleaseToolTest(unittest.TestCase):
         self.assertNotIn("private-token", str(caught.exception))
         self.assertNotIn(url, str(caught.exception))
 
-    def test_publisher_uploads_only_known_assets_including_checksum_pairs_then_notifies(self):
-        with tempfile.TemporaryDirectory() as temp:
-            directory = Path(temp)
-            assets = []
-            for target in publish.TARGETS:
+    def test_each_platform_uploads_and_notifies_independently(self):
+        env = {"GH_REPO": "o/r", "RELEASE_SHA": "a" * 40,
+               "DISCORD_RELEASE_WEBHOOK": "https://discord.com/api/webhooks/123/private-token"}
+        for target in package.TARGETS:
+            with self.subTest(target=target), tempfile.TemporaryDirectory() as temp:
+                directory = Path(temp)
                 archive = directory / f"MobaChess-{target}.zip"
                 archive.write_bytes(b"standalone app fixture")
                 check = directory / (archive.name + ".sha256")
                 check.write_text(f"{package.sha256(archive)}  {archive.name}\n")
-                for path in (archive, check):
-                    assets.append({"name": path.name, "state": "uploaded", "digest": "sha256:" + package.sha256(path), "browser_download_url": "https://github.com/o/r/releases/download/v1.2.3/" + path.name})
-            (directory / "DO-NOT-UPLOAD.secret").write_text("local")
-            release = {"tag_name": "v1.2.3", "html_url": "https://github.com/o/r/releases/tag/v1.2.3", "assets": assets}
-            with patch.dict(os.environ, {"GH_REPO": "o/r", "RELEASE_SHA": "a" * 40, "DISCORD_RELEASE_WEBHOOK": "https://discord.com/api/webhooks/123/private-token"}), patch.object(publish, "release_info", return_value=release), patch.object(publish, "resolve_tag_commit", return_value="a" * 40), patch.object(publish.subprocess, "run") as run, patch.object(publish, "send_discord") as notify, contextlib.redirect_stdout(io.StringIO()):
-                publish.publish("v1.2.3", directory)
-                self.assertEqual(6, run.call_count)
-                for call in run.call_args_list:
-                    self.assertIn("--clobber", call.args[0])
-                    self.assertNotIn("DO-NOT-UPLOAD.secret", " ".join(call.args[0]))
-                notify.assert_called_once()
-            check.write_text("mismatch")
+                (directory / "DO-NOT-UPLOAD.secret").write_text("local")
+                assets = [{"name": path.name, "state": "uploaded", "digest": "sha256:" + package.sha256(path),
+                           "browser_download_url": "https://github.com/o/r/releases/download/v1.2.3/" + path.name}
+                          for path in (archive, check)]
+                # Другой runner ещё загружает свою сборку.
+                other = next(key for key in package.TARGETS if key != target)
+                assets.append({"name": f"MobaChess-{other}.zip", "state": "starter"})
+                release = {"tag_name": "v1.2.3", "html_url": "https://github.com/o/r/releases/tag/v1.2.3", "assets": assets}
+                with contextlib.ExitStack() as stack:
+                    stack.enter_context(patch.dict(os.environ, env))
+                    stack.enter_context(patch.object(publish, "release_info", return_value=release))
+                    stack.enter_context(patch.object(publish, "resolve_tag_commit", return_value=env["RELEASE_SHA"]))
+                    run = stack.enter_context(patch.object(publish.subprocess, "run"))
+                    notify = stack.enter_context(patch.object(publish, "send_discord"))
+                    stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
+                    publish.publish("v1.2.3", directory, target)
+                    self.assertEqual([str(archive), str(check)], [call.args[0][4] for call in run.call_args_list])
+                    notify.assert_called_once_with(env["DISCORD_RELEASE_WEBHOOK"],
+                        publish.notification(release, target, assets[0]["browser_download_url"]))
+
+                    notify.reset_mock()
+                    assets[1]["digest"] = "sha256:wrong"
+                    with self.assertRaisesRegex(RuntimeError, "GitHub"):
+                        publish.publish("v1.2.3", directory, target)
+                    notify.assert_not_called()
+
+    def test_local_assets_reject_missing_or_invalid_checksum_for_requested_target(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            (directory / "MobaChess-windows-x64.zip").write_bytes(b"fixture")
+            with self.assertRaisesRegex(ValueError, "Не хватает"):
+                publish.local_assets(directory, "windows-x64")
+            (directory / "MobaChess-windows-x64.zip.sha256").write_text("mismatch")
             with self.assertRaisesRegex(ValueError, "Checksum"):
-                publish.local_assets(directory)
+                publish.local_assets(directory, "windows-x64")
 
     def test_resolve_annotated_tag_outputs_commit_sha_and_version(self):
         commit = "a" * 40
@@ -189,7 +217,7 @@ class ReleaseToolTest(unittest.TestCase):
     def test_publisher_rejects_moved_tag_before_uploads(self):
         with patch.dict(os.environ, {"GH_REPO": "o/r", "RELEASE_SHA": "a" * 40}), patch.object(publish, "release_info", return_value={}), patch.object(publish, "resolve_tag_commit", return_value="b" * 40), patch.object(publish.subprocess, "run") as upload:
             with self.assertRaisesRegex(ValueError, "перемещён"):
-                publish.publish("v1.2.3", Path("unused"))
+                publish.publish("v1.2.3", Path("unused"), "windows-x64")
             upload.assert_not_called()
 
 

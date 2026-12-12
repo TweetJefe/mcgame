@@ -1,14 +1,23 @@
-name: Client release
+name: Build and publish one client platform
 
 on:
-  release:
-    types: [published]
-  workflow_dispatch:
+  workflow_call:
     inputs:
       tag:
-        description: 'Existing published release tag (build only; no upload or Discord)'
         required: true
         type: string
+      target:
+        required: true
+        type: string
+      runner:
+        required: true
+        type: string
+      arch:
+        required: true
+        type: string
+    secrets:
+      DISCORD_RELEASE_WEBHOOK:
+        required: false
 
 # Windows runner использует cp1252 для перенаправленного stdout без UTF-8 mode.
 env:
@@ -19,7 +28,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: client-release-${{ github.event.release.tag_name || inputs.tag }}
+  group: client-release-${{ inputs.target }}-${{ inputs.tag }}
   cancel-in-progress: false
 
 jobs:
@@ -45,29 +54,16 @@ jobs:
       - name: Resolve published tag and verify main ancestry
         id: release
         env:
-          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          RELEASE_TAG: ${{ inputs.tag }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: python scripts/publish_client_release.py resolve
 
   build:
-    name: Build ${{ matrix.target }}
+    name: Build ${{ inputs.target }}
     needs: resolve
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ inputs.runner }}
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - target: windows-x64
-            runner: windows-2022
-            arch: x64
-          - target: macos-arm64
-            runner: macos-15
-            arch: aarch64
-          - target: macos-x64
-            runner: macos-15-intel
-            arch: x64
     steps:
       - uses: actions/checkout@v7
         with:
@@ -77,7 +73,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          architecture: ${{ matrix.arch }}
+          architecture: ${{ inputs.arch }}
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
@@ -92,14 +88,14 @@ jobs:
       - name: Package native app and verify Java, JNI and resources
         shell: bash
         env:
-          BUILD_TARGET: ${{ matrix.target }}
+          BUILD_TARGET: ${{ inputs.target }}
           APP_VERSION: ${{ needs.resolve.outputs.app_version }}
           CLIENT_CONFIG_FILE: ${{ vars.CLIENT_CONFIG_FILE || 'config/client-playtest.properties' }}
         run: python scripts/package_client.py --target "$BUILD_TARGET" --app-version "$APP_VERSION" --java-home "$JAVA_HOME" --client-config "$CLIENT_CONFIG_FILE" --runtime-smoke
       - name: Retain release archives
         uses: actions/upload-artifact@v7
         with:
-          name: client-${{ matrix.target }}
+          name: client-${{ inputs.target }}
           path: |
             build/client-release/*.zip
             build/client-release/*.zip.sha256
@@ -110,7 +106,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: diagnostics-${{ matrix.target }}
+          name: diagnostics-${{ inputs.target }}
           path: build/*-smoke/
           if-no-files-found: ignore
           retention-days: 7
@@ -133,14 +129,14 @@ jobs:
           python-version: '3.12'
       - uses: actions/download-artifact@v8
         with:
-          pattern: client-*
-          merge-multiple: true
+          name: client-${{ inputs.target }}
           path: dist
-      - name: Publish only after every platform succeeded
+      - name: Publish ${{ inputs.target }} and notify Discord
         env:
           RELEASE_TAG: ${{ needs.resolve.outputs.tag }}
+          BUILD_TARGET: ${{ inputs.target }}
           RELEASE_SHA: ${{ needs.resolve.outputs.sha }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           DISCORD_RELEASE_WEBHOOK: ${{ secrets.DISCORD_RELEASE_WEBHOOK }}
-        run: python scripts/publish_client_release.py publish --directory dist
+        run: python scripts/publish_client_release.py publish --directory dist --target "$BUILD_TARGET"

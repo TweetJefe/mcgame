@@ -13,8 +13,11 @@ import urllib.request
 
 from package_client import app_version, sha256
 
-TARGETS = ("windows-x64", "macos-arm64", "macos-x64")
-LABELS = ("Windows x64", "macOS Apple Silicon", "macOS Intel")
+LABELS = {
+    "windows-x64": "Windows x64",
+    "macos-arm64": "macOS Apple Silicon",
+    "macos-x64": "macOS Intel",
+}
 
 
 def gh(*args, binary=False):
@@ -77,20 +80,19 @@ def resolve(tag):
     return release
 
 
-def local_assets(directory):
-    result = []
-    for target in TARGETS:
-        archive = directory / f"MobaChess-{target}.zip"
-        checksum = directory / (archive.name + ".sha256")
-        if not archive.is_file() or not checksum.is_file():
-            raise ValueError(f"Не хватает архива или checksum для {target}")
-        expected = f"{sha256(archive)}  {archive.name}"
-        if checksum.read_text(encoding="utf-8").strip() != expected:
-            raise ValueError(f"Checksum не соответствует {archive.name}")
-        if archive.stat().st_size >= 2 * 1024**3:
-            raise ValueError(f"{archive.name} превышает лимит GitHub Release asset 2 GiB")
-        result += [archive, checksum]
-    return result
+def local_assets(directory, target):
+    if target not in LABELS:
+        raise ValueError(f"Неизвестная платформа: {target}")
+    archive = directory / f"MobaChess-{target}.zip"
+    checksum = directory / (archive.name + ".sha256")
+    if not archive.is_file() or not checksum.is_file():
+        raise ValueError(f"Не хватает архива или checksum для {target}")
+    expected = f"{sha256(archive)}  {archive.name}"
+    if checksum.read_text(encoding="utf-8").strip() != expected:
+        raise ValueError(f"Checksum не соответствует {archive.name}")
+    if archive.stat().st_size >= 2 * 1024**3:
+        raise ValueError(f"{archive.name} превышает лимит GitHub Release asset 2 GiB")
+    return archive, checksum
 
 
 def validate_webhook(url):
@@ -101,12 +103,17 @@ def validate_webhook(url):
         raise ValueError("Secret DISCORD_RELEASE_WEBHOOK должен содержать HTTPS Discord incoming webhook URL")
 
 
-def notification(release, assets):
+def notification(release, target, download_url):
     title = re.sub(r"[\x00-\x1f\x7f@`*_~|]", "", release.get("name") or release["tag_name"])[:180]
-    fields = [{"name": label, "value": f"[Скачать ZIP]({assets[f'MobaChess-{target}.zip']['browser_download_url']})", "inline": False}
-              for target, label in zip(TARGETS, LABELS)]
-    return {"allowed_mentions": {"parse": []}, "embeds": [{"title": f"MobaChess: {title}", "url": release["html_url"],
-            "description": "Готовые приложения со встроенной Java. Распакуйте архив целиком.", "fields": fields}]}
+    return {
+        "allowed_mentions": {"parse": []},
+        "embeds": [{
+            "title": f"MobaChess · {LABELS[target]} · {title}",
+            "url": release["html_url"],
+            "description": f"[Скачать ZIP для {LABELS[target]}]({download_url})\n"
+                           "Java уже внутри. Распакуйте архив целиком.",
+        }],
+    }
 
 
 def send_discord(url, payload):
@@ -136,25 +143,24 @@ def send_discord(url, payload):
             raise RuntimeError("Discord network error; delivery uncertain, webhook URL скрыт") from None
 
 
-def publish(tag, directory):
+def publish(tag, directory, target):
     repo = repository()
-    release = release_info(repo, tag)
+    release_info(repo, tag)
     expected_sha = os.environ.get("RELEASE_SHA", "")
     if not re.fullmatch(r"[0-9a-f]{40}", expected_sha) or resolve_tag_commit(repo, tag) != expected_sha:
         raise ValueError("Release tag перемещён либо RELEASE_SHA не задан; assets не опубликованы")
-    files = local_assets(directory)
+    archive, checksum = local_assets(directory, target)
     webhook = os.environ.get("DISCORD_RELEASE_WEBHOOK", "")
     validate_webhook(webhook)  # Проверка секрета до любых upload.
-    # Повторный запуск заменяет только шесть известных файлов согласованными archive/checksum парами.
-    # Остальные assets существующего Release не затрагиваются.
-    for path in files:
+    # Другие платформы могут одновременно публиковать свои файлы в тот же Release.
+    for path in (archive, checksum):
         subprocess.run(["gh", "release", "upload", tag, str(path), "--repo", repo, "--clobber"], check=True)
     complete = release_info(repo, tag)
     assets = {asset["name"]: asset for asset in complete["assets"]}
     if any(path.name not in assets or assets[path.name].get("state") != "uploaded"
-           or assets[path.name].get("digest") != "sha256:" + sha256(path) for path in files):
+           or assets[path.name].get("digest") != "sha256:" + sha256(path) for path in (archive, checksum)):
         raise RuntimeError("GitHub не подтвердил все assets; Discord уведомление не отправлено")
-    send_discord(webhook, notification(complete, assets))
+    send_discord(webhook, notification(complete, target, assets[archive.name]["browser_download_url"]))
     print("Готовые assets прикреплены к существующему Release; одно Discord уведомление отправлено")
 
 
@@ -162,6 +168,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=("resolve", "publish"))
     parser.add_argument("--tag", default=os.environ.get("RELEASE_TAG"))
+    parser.add_argument("--target", choices=LABELS)
     parser.add_argument("--directory", type=Path, default=Path("release-assets"))
     args = parser.parse_args()
     if not args.tag:
@@ -170,7 +177,9 @@ def main():
         if args.command == "resolve":
             resolve(args.tag)
         else:
-            publish(args.tag, args.directory.resolve())
+            if not args.target:
+                parser.error("Для publish укажите --target")
+            publish(args.tag, args.directory.resolve(), args.target)
     except (ValueError, RuntimeError) as error:
         parser.exit(1, f"{error}\n")
     except subprocess.CalledProcessError:

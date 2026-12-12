@@ -1,0 +1,27 @@
+name: Client release - Windows x64
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing published release tag (build only; no upload or Discord)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    permissions:
+      contents: write
+    uses: ./.github/workflows/client-release.yml
+    with:
+      tag: ${{ github.event.release.tag_name || inputs.tag }}
+      target: windows-x64
+      runner: windows-2022
+      arch: x64
+    secrets:
+      DISCORD_RELEASE_WEBHOOK: ${{ secrets.DISCORD_RELEASE_WEBHOOK }}
