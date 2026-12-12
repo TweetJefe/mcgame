@@ -27,13 +27,21 @@ public class MatchDraftTest {
     }
     @Test public void exactSequenceAndFiveRequiredHeroesPerSide() {
         var time=new AtomicLong(); var d=create(time);
-        assertEquals(List.of("WB","BB","BP","WP","WP","BP","BB","WB","WP","BP","BP","WP","WB","BB","WP","BP"),
+        assertEquals(List.of("BB","WB","BP","WP","WP","BP","BB","WB","WP","BP","BP","WP","WB","BB","WP","BP"),
                 MatchDraft.order().stream().map(s->(s.side()==WHITE?"W":"B")+(s.kind()==MatchDraft.Kind.BAN?"B":"P")).toList());
         fill(d); var s=d.getSnapshot(); assertEquals(MatchDraft.Phase.PREPARATION,s.phase());
         assertEquals(6,s.bans().size()); assertEquals(16,s.actions().size());
         for(var side:List.of(WHITE,BLACK)) for(var role:DraftRole.values())
             assertEquals(role.required(),s.rosters().get(side).stream().filter(h->DraftRole.of(s.catalog().definition(h))==role).count());
         assertTrue(s.assignments().isEmpty());
+    }
+    @Test public void whiteCanAnswerBlackBanBeforeFirstPick() {
+        var draft = create(new AtomicLong());
+        assertEquals(SUCCESS, draft.ban(BLACK, HeroType.GINSENG));
+        assertEquals(SUCCESS, draft.ban(WHITE, HeroType.PHOENIX));
+        assertEquals(UNAVAILABLE_HERO, draft.pick(BLACK, HeroType.PHOENIX));
+        assertEquals(SUCCESS, draft.pick(BLACK, HeroType.FAUN));
+        assertEquals(SUCCESS, draft.pick(WHITE, HeroType.ZEUS));
     }
     @Test public void cannotBanLastTwoNeededKnights() {
         var d=create(new AtomicLong()); act(d,HeroType.FAUN); act(d,HeroType.BOLOTNIK);
@@ -65,9 +73,9 @@ public class MatchDraftTest {
         assertEquals(ROSTER_WOULD_BE_IMPOSSIBLE,d.ban(BLACK,HeroType.PUDGE));
     }
     @Test public void reservePersistsAndBasicTimeResetsForConsecutiveActions() {
-        var t=new AtomicLong(); var d=create(t); seconds(t,30); act(d,HeroType.SHIVA);
+        var t=new AtomicLong(); var d=create(t); act(d,HeroType.SHIVA); seconds(t,30); act(d,HeroType.ZEUS);
         assertEquals(Duration.ofSeconds(50).toNanos(),d.getSnapshot().reserveNanos().get(WHITE).longValue());
-        act(d,HeroType.ZEUS); act(d,HeroType.FAUN); act(d,HeroType.BOUNTY_CROW);
+        act(d,HeroType.FAUN); act(d,HeroType.BOUNTY_CROW);
         assertEquals(WHITE,d.getSnapshot().expected().side());
         assertEquals(Duration.ofSeconds(20).toNanos(),d.getSnapshot().actionNanos());
         seconds(t,25); act(d,HeroType.LUMESHARD);
@@ -76,7 +84,7 @@ public class MatchDraftTest {
     @Test public void snapshotDoesNotDoubleSpendReserve() {
         var t=new AtomicLong(); var d=create(t); seconds(t,30);
         var first=d.getSnapshot(); assertEquals(first,d.getSnapshot());
-        assertEquals(Duration.ofSeconds(50).toNanos(),first.reserveNanos().get(WHITE).longValue());
+        assertEquals(Duration.ofSeconds(50).toNanos(),first.reserveNanos().get(BLACK).longValue());
         assertEquals(0,d.tick().actions().size());
     }
     @Test public void expiredCommandCannotAccidentallyMakeTheNextConsecutivePick() {
@@ -89,7 +97,7 @@ public class MatchDraftTest {
     @Test public void timeoutAtExactBoundaryAutomaticallyActsAndConsumesReserve() {
         var t=new AtomicLong(); var d=create(t); seconds(t,79); assertEquals(0,d.tick().actions().size());
         seconds(t,1); var s=d.tick(); assertEquals(1,s.actions().size()); assertTrue(s.actions().getFirst().automatic());
-        assertEquals(0,s.reserveNanos().get(WHITE).longValue()); assertEquals(BLACK,s.expected().side());
+        assertEquals(0,s.reserveNanos().get(BLACK).longValue()); assertEquals(WHITE,s.expected().side());
         assertEquals(Duration.ofSeconds(20).toNanos(),s.actionNanos());
     }
     @Test public void delayedTickCompletesWholeDraftAndPreparationWithoutRestartingClocks() {
@@ -156,8 +164,8 @@ public class MatchDraftTest {
     }
     @Test public void invalidCommandsDoNotChangeSelectionAndSnapshotsAreImmutable() {
         var d=create(new AtomicLong()); var before=d.getSnapshot();
-        assertEquals(WRONG_SIDE,d.ban(BLACK,HeroType.PUDGE)); assertEquals(WRONG_PHASE,d.pick(WHITE,HeroType.PUDGE));
-        assertEquals(UNAVAILABLE_HERO,d.ban(WHITE,HeroType.BABA_YAGA)); assertEquals(before,d.getSnapshot());
+        assertEquals(WRONG_SIDE,d.ban(WHITE,HeroType.PUDGE)); assertEquals(WRONG_PHASE,d.pick(BLACK,HeroType.PUDGE));
+        assertEquals(UNAVAILABLE_HERO,d.ban(BLACK,HeroType.BABA_YAGA)); assertEquals(before,d.getSnapshot());
         assertThrows(UnsupportedOperationException.class,()->before.rosters().get(WHITE).add(HeroType.PUDGE));
     }
 }

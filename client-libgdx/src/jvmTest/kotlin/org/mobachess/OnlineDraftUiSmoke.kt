@@ -135,7 +135,7 @@ class OnlineDraftUiSmoke {
                     """{"id":"${hero.name}","display_name":"${hero.name}","role":"$role"}"""
                 }
                 val sequence = listOf(
-                    "WHITE BAN", "BLACK BAN", "BLACK PICK", "WHITE PICK", "BLACK BAN", "WHITE BAN",
+                    "BLACK BAN", "WHITE BAN", "BLACK PICK", "WHITE PICK", "BLACK BAN", "WHITE BAN",
                     "WHITE PICK", "BLACK PICK", "BLACK PICK", "WHITE PICK", "WHITE BAN", "BLACK BAN",
                     "WHITE PICK", "BLACK PICK", "BLACK PICK", "WHITE PICK"
                 )
@@ -154,12 +154,15 @@ class OnlineDraftUiSmoke {
                     val available = if (steps[completed.size].startsWith("WHITE")) {
                         catalog.heroes().map { it.name }.filterNot { it in completed || it in restricted }
                     } else emptyList()
+                    val initial = completed.isEmpty()
+                    val actionMs = if (initial) 20000 else 0
+                    val whiteReserveMs = if (initial) 60000 else 29000
                     return """{"player_names":{"WHITE":"PlayerOne","BLACK":"ТестовыйСоперник"},"phase":"SELECTION","step":${completed.size},
                       "viewer_side":"WHITE","expected":{${stepJson(completed.size)}},"catalog":[$catalogJson],
                       "quotas":{"PAWN":2,"BISHOP":1,"KNIGHT":1,"ROOK":1},"order":[$order],"bans":[${done("BAN")}],
                       "rosters":{"WHITE":[${done("WHITE PICK")}],"BLACK":[${done("BLACK PICK")}]},"available_heroes":[${ids(available)}],
                       "assignments":[],"placement_targets":{},"resign_counts_as_loss":$penalty,
-                      "clocks":{"action_ms":0,"reserve_ms":{"WHITE":29000,"BLACK":60000},"preparation_ms":15000},"actions":[${actions.joinToString()}]}"""
+                      "clocks":{"action_ms":$actionMs,"reserve_ms":{"WHITE":$whiteReserveMs,"BLACK":60000},"preparation_ms":0},"actions":[${actions.joinToString()}]}"""
                 }
                 fun verifyBranches(steps: List<String>, completed: Int = 0) {
                     var previousY = Float.MAX_VALUE
@@ -172,14 +175,26 @@ class OnlineDraftUiSmoke {
                         else assertEquals(if (expected.endsWith("BAN")) "БАН" else "ПИК", (actor as Label).text.toString())
                     }
                 }
-                val legacy = game.draft.MatchDraft.order().map { "${it.side()} ${it.kind()}" }
-                emit("DraftSnapshot", payload(legacy), version = 7)
+                val oldBans = listOf("WHITE BAN", "BLACK BAN")
+                val v1 = oldBans + MatchDraft.order().drop(2).map { "${it.side()} ${it.kind()}" }
+                val v2 = oldBans + sequence.drop(2)
+                emit("DraftSnapshot", payload(v1), version = 5)
                 draw()
-                verifyBranches(legacy)
-                val selectionPayload = payload(sequence)
-                emit("DraftSnapshot", selectionPayload)
+                verifyBranches(v1)
+                emit("DraftSnapshot", payload(v2), version = 6)
+                draw()
+                verifyBranches(v2)
+                emit("DraftSnapshot", payload(sequence), version = 7)
                 draw()
                 verifyBranches(sequence)
+                click(hero("ZEUS")); draw()
+                assertTrue(ui.stage.root.findActor<Button>("online-confirm").isDisabled)
+                screenshot("black-first-ban")
+                val selectionPayload = payload(sequence, listOf("FAUN"))
+                emit("DraftSnapshot", selectionPayload)
+                draw()
+                verifyBranches(sequence, completed = 1)
+                assertEquals(DraftPortraitStyle.BANNED, hero("FAUN").frame?.style)
                 verifyTeaser()
                 screenshot("krampus-teaser")
                 val knights = catalog.heroes().filter { game.draft.DraftRole.of(catalog.definition(it)).name == "KNIGHT" }
