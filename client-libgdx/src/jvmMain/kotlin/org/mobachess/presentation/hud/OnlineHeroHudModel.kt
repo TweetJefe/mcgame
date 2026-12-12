@@ -1,10 +1,10 @@
 package org.mobachess.presentation.hud
 
-import game.heroes.HeroType
 import org.mobachess.assets.OnlineSkillIconCatalog
 import org.mobachess.match.state.ClientGameState
 import org.mobachess.match.state.OnlineAbility
 import org.mobachess.match.state.OnlinePiece
+import org.mobachess.match.state.OnlineSide
 import org.mobachess.presentation.OnlinePieceAppearance
 
 data class OnlineHudSkill(val title: String, val iconPath: String?, val ability: OnlineAbility?, val passive: Boolean)
@@ -15,15 +15,19 @@ data class OnlineHeroHudModel(
     val cooldown: Int?, val ultimateCharge: Int?, val skills: List<OnlineHudSkill>, val inventory: List<String?>
 ) {
     companion object {
-        fun ownHeroes(state: ClientGameState?): List<OnlineHeroHudModel> {
+        fun sidebarHeroes(state: ClientGameState?, sandbox: Boolean = false): List<OnlineHeroHudModel> {
             if (state == null) return emptyList()
-            return state.pieces.asSequence()
-                .filter { it.side == state.viewerSide && it.heroId != null }
-                .filter { OnlinePieceAppearance.displayed(state, it).heroId != HeroType.ILLUSION.name }
+            fun heroes(side: OnlineSide) = state.pieces.asSequence()
+                .filter { it.side == side && it.heroId != null && !OnlinePieceAppearance.isIllusion(state, it) }
                 .sortedBy { it.id }
                 .map { fromPiece(state, it) }
                 .filter { it.skills.isNotEmpty() }
                 .toList()
+
+            val own = heroes(state.viewerSide)
+            // В редакторе игрок управляет обоими цветами, а viewerSide меняется вместе с ходом.
+            if (!sandbox || own.isNotEmpty()) return own
+            return heroes(if (state.viewerSide == OnlineSide.WHITE) OnlineSide.BLACK else OnlineSide.WHITE)
         }
 
         fun from(state: ClientGameState?, pieceId: Int?): OnlineHeroHudModel {

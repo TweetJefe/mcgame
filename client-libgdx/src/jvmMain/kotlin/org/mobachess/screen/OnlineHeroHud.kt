@@ -29,7 +29,7 @@ internal class OnlineHeroHud(
 ) : Group() {
     val layout = HudLayout(assets.texture(assets.hudPath).width, assets.texture(assets.hudPath).height)
     private val portrait = OnlineHeroPortrait(assets).apply { name = "online-hero-portrait" }
-    val sidebar = OnlineHeroSidebar(assets, skin)
+    val sidebar = OnlineHeroSidebar(assets, skin, session.sandbox)
     private val controls = Group().apply { touchable = Touchable.childrenOnly }
     private val luckStatus = Label("", skin).apply { name = "online-ebisu-luck-status"; isVisible = false; setAlignment(Align.center); setUiFontScale(.88f); touchable = Touchable.disabled }
     private val resources = Label("", skin, "small").apply { name = "online-hero-resources"; setAlignment(Align.center); touchable = Touchable.disabled }

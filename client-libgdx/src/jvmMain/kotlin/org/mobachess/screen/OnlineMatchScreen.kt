@@ -167,7 +167,7 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         val leftColumn = Table().apply {
             setBounds(24f, 24f, geometry.x - 48f, 656f)
             touchable = Touchable.childrenOnly
-            add(heroHud.sidebar).width(212f).minHeight(0f).expandY().top().row()
+            add(heroHud.sidebar).expandY().top().row()
             add(abilityPanel).width(270f).padTop(12f).row()
             add(statusLabel).growX().minHeight(38f).padTop(12f).row()
         }

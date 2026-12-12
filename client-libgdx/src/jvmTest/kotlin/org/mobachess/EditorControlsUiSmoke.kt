@@ -14,6 +14,7 @@ import com.badlogic.gdx.graphics.glutils.HdpiMode
 import com.badlogic.gdx.graphics.glutils.HdpiUtils
 import com.badlogic.gdx.math.Vector2
 import com.badlogic.gdx.scenes.scene2d.Actor
+import com.badlogic.gdx.scenes.scene2d.Group
 import com.badlogic.gdx.scenes.scene2d.Stage
 import com.badlogic.gdx.scenes.scene2d.ui.Button
 import com.badlogic.gdx.scenes.scene2d.ui.Label
@@ -175,10 +176,16 @@ object EditorControlsUiSmoke {
         fun emit(type:String,payload:String,request:String?=null) {
             incoming(GameProtocol.decode("""{"protocol_version":1,"type":"$type","request_id":${request?.let { "\"$it\"" } ?: "null"},"match_id":"editor-smoke","state_version":$version,"payload":$payload}"""))
         }
-        fun snapshot()=emit("Snapshot","""{"phase":"ACTIVE","viewer_side":"WHITE","active_side":"WHITE","turn_number":1,"move_used":false,
+        fun snapshot(side: String = "WHITE", heroes: List<Int> = emptyList()) {
+            val pieces = heroes.joinToString("") { id ->
+                """,{"id":$id,"side":"WHITE","body":"PAWN","hero_id":"MOLEMINER",
+                    "position":{"row":${id / 8},"column":${id % 8}},"resources_visible":${side == "WHITE"},"ultimate_charge":2}"""
+            }
+            emit("Snapshot","""{"phase":"ACTIVE","viewer_side":"$side","active_side":"$side","turn_number":1,"move_used":false,
             "pieces":[{"id":1,"side":"WHITE","body":"KING","position":{"row":0,"column":0}},
-            {"id":2,"side":"BLACK","body":"KING","position":{"row":7,"column":7}}],"events":[],
+            {"id":2,"side":"BLACK","body":"KING","position":{"row":7,"column":7}}$pieces],"events":[],
             "sandbox":{"enabled":true,"unlimited":true,"catalog":[$catalog]},"clock":{"white_ns":99000000000,"black_ns":99000000000},"outcome":{"finished":false}}""")
+        }
         fun count(type:String)=sent.count { JsonReader().parse(it).getString("type")==type }
         fun settle() {
             val request=JsonReader().parse(sent.last()).getString("request_id")
@@ -192,6 +199,28 @@ object EditorControlsUiSmoke {
         val screen=OnlineMatchScreen(assets,navigation,wire.session)
         val ui=Ui(screen,screen.stage)
         try {
+            val sidebar = ui.actor<Group>("online-hero-sidebar")
+            fun show(side: String, ids: IntRange) {
+                wire.version++
+                wire.snapshot(side, ids.toList())
+                ui.render()
+                assertEquals(ids.take(5).map { "online-sidebar-$it" }, sidebar.children.map { it.name })
+                assertEquals(!ids.isEmpty(), sidebar.isVisible)
+            }
+            show("WHITE", 3..13)
+            fun displayedWidth(name: String): Float {
+                val actor = ui.actor<Actor>(name)
+                return actor.localToStageCoordinates(Vector2(actor.width, 0f)).x - actor.localToStageCoordinates(Vector2()).x
+            }
+            assertEquals(70.4f, displayedWidth("online-sidebar-3-portrait"), .1f)
+            assertEquals(63.8f, displayedWidth("online-sidebar-3-skill-1"), .1f)
+            assertEquals(25.3f, displayedWidth("online-sidebar-3-ultimate-charge"), .1f)
+            show("BLACK", 3..13)
+            assertNull(sidebar.findActor("online-sidebar-3-ultimate-charge"))
+            ui.capture("sidebar-black-turn", 1280, 720)
+            show("BLACK", 4..13)
+            show("WHITE", 4..6)
+            show("WHITE", IntRange.EMPTY)
             ui.click("online-sandbox-editor")
             val panel=ui.actor<OnlineSandboxPanel>("online-sandbox-panel")
             ui.capture("online-opening")

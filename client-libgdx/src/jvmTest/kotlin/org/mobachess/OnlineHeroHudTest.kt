@@ -40,17 +40,27 @@ class OnlineHeroHudTest {
                 "born_turn":2,"expires_after_turn":5,"extended":false}]},
              "clock":{"white_ns":100,"black_ns":100},"outcome":{"finished":false}}
         """))
-        val rows = OnlineHeroHudModel.ownHeroes(snapshot)
+        val rows = OnlineHeroHudModel.sidebarHeroes(snapshot)
         assertEquals(listOf(1, 2, 5, 6, 7, 8), rows.map { it.piece?.id })
         rows.forEach { assertEquals(OnlineHeroHudModel.from(snapshot, it.piece?.id), it) }
     }
 
     @Test fun sidebarCanBeEmptyAndKeepsHiddenResourcesPrivate() {
-        assertTrue(OnlineHeroHudModel.ownHeroes(null).isEmpty())
-        assertTrue(OnlineHeroHudModel.ownHeroes(state(enemy = true)).isEmpty())
-        val hidden = OnlineHeroHudModel.ownHeroes(state(visible = false)).single()
+        assertTrue(OnlineHeroHudModel.sidebarHeroes(null).isEmpty())
+        assertTrue(OnlineHeroHudModel.sidebarHeroes(state(enemy = true)).isEmpty())
+        val hidden = OnlineHeroHudModel.sidebarHeroes(state(visible = false)).single()
         assertNull(hidden.cooldown)
         assertNull(hidden.ultimateCharge)
+    }
+
+    @Test fun onlySandboxShowsTheOtherColorIfTheActiveSideHasNoHeroes() {
+        val other = state(enemy = true, visible = false)
+        assertTrue(OnlineHeroHudModel.sidebarHeroes(other).isEmpty())
+        val row = OnlineHeroHudModel.sidebarHeroes(other, sandbox = true).single()
+        assertEquals(OnlineHeroHudModel.from(other, 2), row)
+        assertFalse(row.own)
+        assertNull(row.cooldown)
+        assertNull(row.ultimateCharge)
     }
 
     @Test fun ownHudUsesServerResourcesAndEbisuLuckMetadata() {

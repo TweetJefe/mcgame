@@ -248,7 +248,10 @@ class AbilityHelpUiSmoke {
                 step {
                     assertFalse((actor("online-sidebar-1-skill-0") as Button).isDisabled)
                     assertNull(stage.root.findActor("online-sidebar-2"))
-                    assertEquals(76f, actor("online-sidebar-1").y - actor("online-sidebar-3").y, .1f)
+                    val portrait = actor("online-sidebar-3-portrait")
+                    val top = portrait.localToStageCoordinates(Vector2(0f, portrait.height)).y
+                    val next = actor("online-sidebar-1-portrait").localToStageCoordinates(Vector2()).y
+                    assertEquals(12f, next - top, .1f)
                     emit("Snapshot", initial, 1)
                     capture("sidebar-capture")
                 }
