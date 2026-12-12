@@ -5,13 +5,11 @@ import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.graphics.g2d.TextureRegion
 import com.badlogic.gdx.scenes.scene2d.Stage
 import com.badlogic.gdx.scenes.scene2d.ui.Dialog
-import com.badlogic.gdx.scenes.scene2d.ui.Image
 import com.badlogic.gdx.scenes.scene2d.ui.Skin
 import com.badlogic.gdx.scenes.scene2d.ui.ScrollPane
 import com.badlogic.gdx.scenes.scene2d.ui.TextButton
 import com.badlogic.gdx.scenes.scene2d.ui.Window
 import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable
-import com.badlogic.gdx.utils.Scaling
 import game.heroes.HeroType
 import org.mobachess.assets.GameAssets
 import org.mobachess.presentation.HeroGuide
@@ -43,8 +41,9 @@ class HeroDetailsDialog(private val assets: GameAssets, private val skin: Skin) 
         val scroll = HeroDetailsPane(entry, skin, scrollStyle = scrollStyle).apply {
             name = "hero-details-scroll"
         }
-        HeroType.entries.firstOrNull { it.name == heroId }?.let(assets::heroSprite)?.let { sprite ->
-            dialog.contentTable.add(Image(sprite).apply { setScaling(Scaling.fit) })
+        val hero = HeroType.entries.firstOrNull { it.name == heroId }
+        if (hero != null) assets.heroSprite(hero)?.let { sprite ->
+            dialog.contentTable.add(HeroModelImage(assets, hero, entry.name, sprite, assets.font))
                 .width(portraitWidth).height(bodyHeight).padRight(30f)
         }
         dialog.contentTable.add(scroll).width(width - portraitWidth - 90f).height(bodyHeight)

@@ -179,6 +179,7 @@ class OnlineDraftUiSmoke {
                 val catalogNavigation = object : ScreenNavigation by navigation {
                     override fun menu() { catalogMenus++ }
                 }
+                captureHeroNameplates(assets)
                 val heroes = HeroesScreen(assets, catalogNavigation, HeroCatalog())
                 try {
                     heroes.resize(1600, 900); heroes.show()

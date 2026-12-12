@@ -113,7 +113,8 @@ class HeroesScreen(assets: GameAssets, navigation: ScreenNavigation, private val
         val header = Table().apply { setBounds(54f, 778f, width - 108f, 86f) }
         val close = control("Все герои", "back", ::back)
         header.add(close).width(174f).height(46f).left()
-        header.add(title(guide.entry(hero).name)).expandX().left().padLeft(30f)
+        val entry = guide.entry(hero)
+        header.add(title(entry.name)).expandX().left().padLeft(30f)
         header.add(caption(catalog.groupName(DraftRole.of(catalog.definition(hero))))).right()
         detailLayer.addActor(header)
         detailLayer.addActor(Image(line()).apply { setBounds(54f, 766f, width - 108f, 1f) })
@@ -132,9 +133,15 @@ class HeroesScreen(assets: GameAssets, navigation: ScreenNavigation, private val
         val modelWidth = region.regionWidth * fit
         val modelHeight = region.regionHeight * fit
         val target = Rectangle(portraitX + (portraitWidth - modelWidth) / 2f, portraitY + (portraitHeight - modelHeight) / 2f, modelWidth, modelHeight)
-        detailLayer.addActor(if (source != null) HeroRevealActor(card.portraitRegion, region, source, target)
-            else Image(region).apply { setBounds(target.x, target.y, target.width, target.height) })
-        val scroll = HeroDetailsPane(guide.entry(hero), skin, font = fonts.body, scrollStyle = scrollStyle()).apply {
+        val model = if (source != null) {
+            HeroRevealActor(assets, hero, entry.name, fonts.heading, card.portraitRegion, region, source, target)
+        } else {
+            HeroModelImage(assets, hero, entry.name, region, fonts.heading).apply {
+                setBounds(target.x, target.y, target.width, target.height)
+            }
+        }
+        detailLayer.addActor(model)
+        val scroll = HeroDetailsPane(entry, skin, font = fonts.body, scrollStyle = scrollStyle()).apply {
             name = "hero-description"
             setBounds(textX, 74f, width - textX - 54f, 656f)
         }

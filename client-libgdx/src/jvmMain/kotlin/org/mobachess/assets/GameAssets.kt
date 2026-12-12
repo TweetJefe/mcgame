@@ -50,7 +50,7 @@ class GameAssets(loadImmediately: Boolean = true) : Disposable {
             minFilter = Texture.TextureFilter.MipMapLinearLinear
             magFilter = Texture.TextureFilter.Linear
         }
-        ItemIconCatalog.files.values.filter { Gdx.files.internal(it).exists() }.forEach {
+        (ItemIconCatalog.files.values + HeroNameplateArt.PATH).filter { Gdx.files.internal(it).exists() }.forEach {
             manager.load(it, Texture::class.java, thumbnails)
         }
         if (loadImmediately) manager.finishLoading()
