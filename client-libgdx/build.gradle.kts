@@ -291,6 +291,18 @@ tasks.register<JavaExec>("matchSearchUiSmoke") {
 }
 
 
+tasks.register<JavaExec>("abilityHelpUiSmoke") {
+    group = "verification"
+    description = "Проверка панелей способностей и подсказок в матче без сети"
+    dependsOn("jvmTestClasses")
+    mainClass.set("org.junit.runner.JUnitCore")
+    args("org.mobachess.AbilityHelpUiSmoke")
+    classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
+        kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+    systemProperty("mobachess.abilityHelpUiSmoke", "true")
+}
+
 // Оба пользовательских пути справки: каталог и окно героя поверх онлайн-драфта.
 tasks.register<JavaExec>("heroDetailsUiSmoke") {
     group = "verification"

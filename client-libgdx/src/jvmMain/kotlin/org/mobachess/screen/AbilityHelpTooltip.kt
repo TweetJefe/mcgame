@@ -39,7 +39,7 @@ class AbilityHelpTooltip(private val assets: GameAssets, private val skin: Skin)
     fun hide() = manager.hideAll()
 
     fun attach(actor: Actor, help: AbilityHelp?, fallback: String, slot: Int,
-               availability: String = "", borrowed: Boolean = false) {
+               availability: String = "", borrowed: Boolean = false, showKey: Boolean = true) {
         val panel = Table().apply { name = "ability-help-popup"; touchable = Touchable.disabled }
         val title = help?.title ?: fallback
         line(panel, (if (borrowed && !title.startsWith("Копия: ")) "Копия: " else "") + title, gold = true, scale = 1.15f)
@@ -50,7 +50,7 @@ class AbilityHelpTooltip(private val assets: GameAssets, private val skin: Skin)
                 help.slot == 1 -> "Ультимейт"
                 else -> "Навык"
             }
-            val key = if (!help.passive && slot in 0..1) " · ${if (slot == 0) "Q" else "W"}" else ""
+            val key = if (showKey && !help.passive && slot in 0..1) " · ${if (slot == 0) "Q" else "W"}" else ""
             line(panel, "$category$key · ${help.heroName}", muted = true)
             line(panel, help.description)
             help.details.forEach { line(panel, "• $it") }
@@ -63,12 +63,12 @@ class AbilityHelpTooltip(private val assets: GameAssets, private val skin: Skin)
         install(actor, panel)
     }
 
-    fun attachOverview(actor: Actor, guide: HeroGuide?) {
+    fun attachOverview(actor: Actor, guide: HeroGuide?, showOnClick: Boolean = false) {
         if (guide == null) return
         val panel = Table().apply { name = "hero-help-popup"; touchable = Touchable.disabled }
         line(panel, guide.heroName, gold = true, scale = 1.15f)
         line(panel, guide.overview)
-        install(actor, panel)
+        install(actor, panel, showOnClick)
     }
 
     private fun line(panel: Table, text: String, gold: Boolean = false, muted: Boolean = false, scale: Float = 1f) {
@@ -80,9 +80,18 @@ class AbilityHelpTooltip(private val assets: GameAssets, private val skin: Skin)
         panel.add(label).width(448f).left().padBottom(8f).row()
     }
 
-    private fun install(actor: Actor, panel: Table) {
+    private fun install(actor: Actor, panel: Table, showOnClick: Boolean = false) {
         val lines = panel.children.filterIsInstance<Label>().map { it to it.fontScaleX }
         val tooltip = object : Tooltip<Table>(panel, manager) {
+            override fun touchDown(event: InputEvent, x: Float, y: Float, pointer: Int, button: Int): Boolean {
+                if (!showOnClick) return super.touchDown(event, x, y, pointer, button)
+                if (!container.hasParent()) {
+                    mouseMoved(event, x, y)
+                    manager.enter(this)
+                    manager.instant()
+                }
+                return true
+            }
             override fun enter(event: InputEvent, x: Float, y: Float, pointer: Int, fromActor: Actor?) {
                 super.enter(event, x, y, pointer, fromActor)
                 if (pointer == -1) position(event.listenerActor, x, y)

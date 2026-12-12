@@ -8,6 +8,9 @@ import com.badlogic.gdx.graphics.GL20
 import com.badlogic.gdx.graphics.Pixmap
 import com.badlogic.gdx.graphics.PixmapIO
 import com.badlogic.gdx.graphics.g2d.TextureRegion
+import com.badlogic.gdx.graphics.glutils.FrameBuffer
+import com.badlogic.gdx.graphics.glutils.HdpiMode
+import com.badlogic.gdx.graphics.glutils.HdpiUtils
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration
 import com.badlogic.gdx.math.Vector2
@@ -21,11 +24,14 @@ import com.badlogic.gdx.scenes.scene2d.ui.Table
 import com.badlogic.gdx.scenes.scene2d.ui.TextButton
 import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener
 import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable
+import com.badlogic.gdx.utils.JsonReader
+import com.badlogic.gdx.utils.JsonWriter
 import com.badlogic.gdx.utils.viewport.FitViewport
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.mobachess.assets.GameAssets
+import org.mobachess.assets.UiFonts
 import org.mobachess.presentation.help.HelpContext
 import org.mobachess.presentation.help.HeroAbilityHelp
 import org.mobachess.render.BoardGeometry
@@ -104,7 +110,7 @@ class AbilityHelpUiSmoke {
                     incoming!!(GameProtocol.decode("""{"protocol_version":1,"type":"$type","request_id":null,"match_id":"help","state_version":$version,"payload":$payload}"""))
                 }
                 emit("Authenticated", "{}", null)
-                emit("Snapshot", """{"phase":"ACTIVE","viewer_side":"WHITE","active_side":"WHITE","turn_number":1,"move_used":false,
+                val initial = """{"phase":"ACTIVE","viewer_side":"WHITE","active_side":"WHITE","turn_number":1,"move_used":false,
                     "pieces":[
                     {"id":1,"side":"WHITE","body":"ROOK","hero_id":"PUDGE","position":{"row":1,"column":1},"cooldown":0,"ultimate_charge":7,"abilities":[
                     {"id":"HOOK","display_name":"Крюк","selection":"SQUARE","available":true},{"id":"EBISU_LUCK","display_name":"Испытать удачу","selection":"NONE","available":true}]},
@@ -113,12 +119,58 @@ class AbilityHelpUiSmoke {
                     {"id":"DISPLACE","display_name":"Сдвиг","selection":"SQUARE","available":true},{"id":"COPY_SPELL","display_name":"Копирование","selection":"SQUARE","available":true},
                     {"id":"HOOK","display_name":"Крюк","selection":"SQUARE","available":true,"borrowed":true}]},
                     {"id":4,"side":"BLACK","body":"ROOK","hero_id":"PUDGE","position":{"row":5,"column":6},"resources_visible":false,"cooldown":4321,"ultimate_charge":9876},
-                    {"id":5,"side":"WHITE","body":"EGG","hero_id":"PHOENIX","position":{"row":4,"column":1}}],
-                    "clock":{"white_ns":99000000000,"black_ns":99000000000},"outcome":{"finished":false}}""")
+                    {"id":5,"side":"WHITE","body":"EGG","hero_id":"PHOENIX","position":{"row":4,"column":1}},
+                    {"id":6,"side":"WHITE","body":"BISHOP","hero_id":"LUMESHARD","position":{"row":0,"column":2},"cooldown":2,"ultimate_charge":3,
+                    "abilities":[{"id":"LASER","display_name":"Луч","selection":"SQUARE","available":false,"code":"ABILITY_COOLDOWN"},{"id":"TELEPORT","display_name":"Телепорт","selection":"SQUARE","available":true}]}],
+                    "clock":{"white_ns":99000000000,"black_ns":99000000000},"outcome":{"finished":false}}"""
+                emit("Snapshot", initial)
                 online = OnlineMatchScreen(assets, navigation, session)
                 online.resize(1600, 900); online.show()
                 stage = online.stage; renderFrame = online::render
-                session.select(1)
+                step {
+                    assertNull(session.selectedPiece)
+                    assertNull(stage.root.findActor("online-sidebar-4"))
+                    assertNull(stage.root.findActor("online-sidebar-3-extra-0"))
+                    assertTrue(actor("online-sidebar-6").localToStageCoordinates(Vector2()).y > 200f)
+                    session.select(6)
+                }
+                step {
+                    capture("sidebar")
+                    for (suffix in listOf("cooldown", "ultimate-charge")) {
+                        val lower = actor("online-hud-$suffix") as Label
+                        assertEquals(lower.text.toString(), (actor("online-sidebar-6-$suffix") as Label).text.toString())
+                    }
+                    for (slot in 0..1) {
+                        val lower = actor("online-hud-skill-$slot") as Button
+                        assertEquals(lower.isDisabled, (actor("online-sidebar-6-skill-$slot") as Button).isDisabled)
+                    }
+                    session.select(3)
+                    session.selectAbility("DISPLACE")
+                }
+                step {
+                    val before = sent.toList()
+                    val last = actor("online-sidebar-6")
+                    val controls = actor("Обычное перемещение")
+                    assertTrue(last.localToStageCoordinates(Vector2()).y >
+                        controls.localToStageCoordinates(Vector2(0f, controls.height)).y)
+                    assertTrue(last.localToStageCoordinates(Vector2(last.width, 0f)).x < BoardGeometry().x)
+                    captureSmallMatch()
+                    hover("online-sidebar-1-portrait")
+                    click(actor("online-sidebar-1-portrait"))
+                    assertPopupContains("Эбису")
+                    hover("online-sidebar-1-skill-1")
+                    click(actor("online-sidebar-1-skill-1"))
+                    assertFalse((actor("online-sidebar-1-skill-1") as Button).isChecked)
+                    assertEquals(3, session.selectedPiece)
+                    assertEquals("DISPLACE", session.selectedAbility)
+                    assertEquals(before, sent)
+                    hover("online-sidebar-6-skill-0")
+                }
+                step(.55f) {
+                    assertPopupContains("Перезарядка")
+                    assertFalse(popupText().contains(" · Q"))
+                    session.select(1)
+                }
                 step { hover("online-hero-portrait") }
                 step(.55f) {
                     assertPopupContains("Эбису")
@@ -184,6 +236,33 @@ class AbilityHelpUiSmoke {
                 }
                 step(.55f) {
                     assertPopupContains(requireNotNull(HeroAbilityHelp.resolve("PUDGE", 0, "HOOK", HelpContext.ONLINE)).title)
+                    session.connect()
+                }
+                step {
+                    assertTrue((actor("online-sidebar-1-skill-0") as Button).isDisabled)
+                    emit("Authenticated", "{}", null)
+                    val captured = JsonReader().parse(initial)
+                    captured.get("pieces").remove(1)
+                    emit("Snapshot", captured.toJson(JsonWriter.OutputType.json), 2)
+                }
+                step {
+                    assertFalse((actor("online-sidebar-1-skill-0") as Button).isDisabled)
+                    assertNull(stage.root.findActor("online-sidebar-2"))
+                    assertEquals(76f, actor("online-sidebar-1").y - actor("online-sidebar-3").y, .1f)
+                    emit("Snapshot", initial, 1)
+                    capture("sidebar-capture")
+                }
+                step {
+                    assertNull(stage.root.findActor("online-sidebar-2"))
+                    emit("Snapshot", initial.replace("\"id\":2,", "\"id\":9,"), 3)
+                }
+                step {
+                    assertNotNull(actor("online-sidebar-9"))
+                    session.select(1)
+                }
+                step { hover("online-sidebar-1-skill-1") }
+                step(.55f) {
+                    assertPopupContains("Испытать удачу")
                     online.hide()
                     assertNoPopup()
                 }
@@ -280,7 +359,7 @@ class AbilityHelpUiSmoke {
             private fun assertNoPopup() = assertFalse(all(stage.root).any { it.name == "ability-help-popup" || it.name == "hero-help-popup" })
             private fun assertNormalFont() {
                 all(popup()).filterIsInstance<Label>().forEach {
-                    assertTrue("Actual guide text must keep the normal 15 px font", it.fontScaleX >= .999f)
+                    assertTrue("Actual guide text must keep the normal 15 px font", it.fontScaleX / UiFonts.BASE_SCALE >= .999f)
                 }
             }
             private fun assertPopupFits() {
@@ -311,8 +390,24 @@ class AbilityHelpUiSmoke {
                 Gdx.input.inputProcessor.touchDown(point.x.toInt(), point.y.toInt(), 0, Input.Buttons.LEFT)
                 Gdx.input.inputProcessor.touchUp(point.x.toInt(), point.y.toInt(), 0, Input.Buttons.LEFT)
             }
-            private fun capture(name: String) {
-                val image = Pixmap.createFromFrameBuffer(0, 0, 1600, 900)
+            private fun captureSmallMatch() {
+                val buffer = FrameBuffer(Pixmap.Format.RGBA8888, 1280, 720, false)
+                try {
+                    HdpiUtils.setMode(HdpiMode.Pixels)
+                    buffer.begin()
+                    online.resize(buffer.width, buffer.height)
+                    online.render(0f)
+                    capture("sidebar-1280x720", buffer.width, buffer.height)
+                } finally {
+                    buffer.end()
+                    buffer.dispose()
+                    HdpiUtils.setMode(HdpiMode.Logical)
+                    online.resize(Gdx.graphics.width, Gdx.graphics.height)
+                    online.render(0f)
+                }
+            }
+            private fun capture(name: String, width: Int = Gdx.graphics.backBufferWidth, height: Int = Gdx.graphics.backBufferHeight) {
+                val image = Pixmap.createFromFrameBuffer(0, 0, width, height)
                 try { PixmapIO.writePNG(Gdx.files.absolute("build/reports/ability-help/$name.png"), image, 6, true) }
                 finally { image.dispose() }
             }

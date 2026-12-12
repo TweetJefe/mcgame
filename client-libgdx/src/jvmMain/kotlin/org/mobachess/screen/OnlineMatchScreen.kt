@@ -164,20 +164,16 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         root.add(header).growX().row()
         root.add().grow().row()
         statusLabel.setWrap(true)
-        val statusOverlay = Table().apply {
-            setFillParent(true); touchable = Touchable.childrenOnly
-            bottom().left().padLeft(24f).padBottom(24f)
-            add(statusLabel).width(290f).minHeight(38f)
-        }
-        val controlsOverlay = Table().apply {
-            setFillParent(true); touchable = Touchable.childrenOnly
-            left().padLeft(24f)
-            add(abilityPanel).width(270f)
+        val leftColumn = Table().apply {
+            setBounds(24f, 24f, geometry.x - 48f, 656f)
+            touchable = Touchable.childrenOnly
+            add(heroHud.sidebar).width(212f).minHeight(0f).expandY().top().row()
+            add(abilityPanel).width(270f).padTop(12f).row()
+            add(statusLabel).growX().minHeight(38f).padTop(12f).row()
         }
 
         openShop.isDisabled = true
-        stage.addActor(statusOverlay)
-        stage.addActor(controlsOverlay)
+        stage.addActor(leftColumn)
         stage.addActor(heroHud)
         stage.addActor(clockOverlay)
         stage.addActor(walletOverlay)

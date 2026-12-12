@@ -19,6 +19,40 @@ class OnlineHeroHudTest {
          "clock":{"white_ns":100,"black_ns":100},"outcome":{"finished":false}}
         """))
 
+    @Test fun sidebarUsesViewerSideAndTheSameSlotsEvenDuringOpponentsTurn() {
+        fun piece(id: Int, extra: String, side: String = "BLACK") =
+            """{"id":$id,"side":"$side","body":"ROOK","position":{"row":${id / 8},"column":${id % 8}}$extra}"""
+        val heroes = listOf(7, 2, 5, 6, 8, 1).map { id ->
+            piece(id, ""","hero_id":"PUDGE","cooldown":$id,"ultimate_charge":2,
+                "abilities":[${ability("HOOK", available = false)}]""")
+        }
+        val others = listOf(
+            piece(3, ""),
+            piece(4, ""","hero_id":"ARES"""", "WHITE"),
+            piece(9, ""","hero_id":"PUDGE","is_illusion":true"""),
+            piece(10, ""","hero_id":"PUDGE""""),
+            piece(11, ""","hero_id":"NONE"""")
+        )
+        val snapshot = ClientGameState.decode("sidebar", 3, JsonReader().parse("""
+            {"phase":"ACTIVE","viewer_side":"BLACK","active_side":"WHITE","turn_number":3,"move_used":false,
+             "pieces":[${(heroes + others).joinToString(",")}],
+             "final":{"illusions":[{"piece_id":10,"source_id":1,"born_at":{"row":1,"column":2},
+                "born_turn":2,"expires_after_turn":5,"extended":false}]},
+             "clock":{"white_ns":100,"black_ns":100},"outcome":{"finished":false}}
+        """))
+        val rows = OnlineHeroHudModel.ownHeroes(snapshot)
+        assertEquals(listOf(1, 2, 5, 6, 7, 8), rows.map { it.piece?.id })
+        rows.forEach { assertEquals(OnlineHeroHudModel.from(snapshot, it.piece?.id), it) }
+    }
+
+    @Test fun sidebarCanBeEmptyAndKeepsHiddenResourcesPrivate() {
+        assertTrue(OnlineHeroHudModel.ownHeroes(null).isEmpty())
+        assertTrue(OnlineHeroHudModel.ownHeroes(state(enemy = true)).isEmpty())
+        val hidden = OnlineHeroHudModel.ownHeroes(state(visible = false)).single()
+        assertNull(hidden.cooldown)
+        assertNull(hidden.ultimateCharge)
+    }
+
     @Test fun ownHudUsesServerResourcesAndEbisuLuckMetadata() {
         val hud = OnlineHeroHudModel.from(state(),2)
         assertTrue(hud.own);assertEquals(2,hud.cooldown);assertEquals(1,hud.ultimateCharge)

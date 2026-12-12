@@ -1,27 +1,24 @@
 package org.mobachess.screen
 
-import com.badlogic.gdx.graphics.Color
-import com.badlogic.gdx.graphics.g2d.Batch
 import com.badlogic.gdx.graphics.g2d.TextureRegion
-import com.badlogic.gdx.math.Circle
 import com.badlogic.gdx.math.Rectangle
 import com.badlogic.gdx.scenes.scene2d.Actor
 import com.badlogic.gdx.scenes.scene2d.Group
 import com.badlogic.gdx.scenes.scene2d.Touchable
-import com.badlogic.gdx.scenes.scene2d.ui.*
+import com.badlogic.gdx.scenes.scene2d.ui.Image
+import com.badlogic.gdx.scenes.scene2d.ui.ImageButton
+import com.badlogic.gdx.scenes.scene2d.ui.Label
+import com.badlogic.gdx.scenes.scene2d.ui.Skin
+import com.badlogic.gdx.scenes.scene2d.ui.Tooltip
 import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener
 import com.badlogic.gdx.scenes.scene2d.utils.Drawable
 import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable
 import com.badlogic.gdx.utils.Align
-import com.badlogic.gdx.utils.Scaling
-import game.heroes.HeroType
-import model.FigureColor
 import org.mobachess.assets.setUiFontScale
 import org.mobachess.assets.GameAssets
 import org.mobachess.presentation.animation.EbisuLuckAnimation
 import org.mobachess.presentation.animation.OnlineAbilityTimeline
 import org.mobachess.presentation.hud.OnlineHeroHudModel
-import org.mobachess.render.CircularPortraitRenderer
 import org.mobachess.render.HudLayout
 import org.mobachess.session.online.OnlineGameSession
 
@@ -31,7 +28,8 @@ internal class OnlineHeroHud(
     private val session: OnlineGameSession, private val surface: (String) -> Drawable
 ) : Group() {
     val layout = HudLayout(assets.texture(assets.hudPath).width, assets.texture(assets.hudPath).height)
-    private val portrait = Portrait()
+    private val portrait = OnlineHeroPortrait(assets).apply { name = "online-hero-portrait" }
+    val sidebar = OnlineHeroSidebar(assets, skin)
     private val controls = Group().apply { touchable = Touchable.childrenOnly }
     private val luckStatus = Label("", skin).apply { name = "online-ebisu-luck-status"; isVisible = false; setAlignment(Align.center); setUiFontScale(.88f); touchable = Touchable.disabled }
     private val resources = Label("", skin, "small").apply { name = "online-hero-resources"; setAlignment(Align.center); touchable = Touchable.disabled }
@@ -40,7 +38,11 @@ internal class OnlineHeroHud(
     val luckReels = EbisuLuckReelsView(assets, surface, inventorySize, inventorySpacing)
     private var signature = ""
     private val abilityHelp = AbilityHelpTooltip(assets, skin)
-    fun hideHelp() = abilityHelp.hide()
+    private val skills = OnlineSkillView(assets, skin, abilityHelp)
+    fun hideHelp() {
+        abilityHelp.hide()
+        sidebar.hideHelp()
+    }
 
     init {
         name = "online-hero-hud"; setBounds(0f, 0f, 1600f, 900f); touchable = Touchable.childrenOnly
@@ -62,66 +64,44 @@ internal class OnlineHeroHud(
     fun refresh(focusedId: Int?, luck: OnlineAbilityTimeline.Playing?) {
         val state = session.state
         isVisible = state != null
+        val status = OnlineHudStatus(session.connected, state?.outcome?.finished == true, luck != null)
+        sidebar.refresh(state, status)
         val model = OnlineHeroHudModel.from(state, luck?.event?.actorId ?: focusedId)
         val key = "${state?.version}:$model:${session.connected}:${session.selectedAbility}:${session.selectedBorrowed}:${session.selectedItemSlot}:${luck?.event?.id}"
         if (key != signature) {
             abilityHelp.hide()
             signature = key; controls.clearChildren()
-            portrait.listeners.clear()
+            portrait.show(model, abilityHelp)
             resources.setText(when {
                 model.cooldown != null -> "КД: ${model.cooldown}   •   Заряды ульты: ${model.ultimateCharge}"
                 model.piece != null && !model.own -> "Предметы соперника"
                 else -> ""
             })
-            val hero = model.piece?.heroId?.let { id -> HeroType.entries.firstOrNull { it.name == id } }
-            portrait.region = hero?.let(assets::heroPortrait) ?: hero?.let(assets::heroSprite)
-                ?: model.piece?.let { assets.regularSprite(it.body.lowercase(),if(it.side == org.mobachess.match.state.OnlineSide.WHITE) FigureColor.WHITE else FigureColor.BLACK) }
-            val guideId = if (model.piece?.body == "EGG") "EGG" else model.piece?.heroId
-            abilityHelp.attachOverview(portrait, org.mobachess.presentation.help.HeroAbilityHelp.guide(guideId))
             model.skills.forEachIndexed { index, skill ->
                 val ability = skill.ability
-                val ready = session.connected && model.own && state?.outcome?.finished == false && ability?.available == true && luck == null
                 val rect = if (index < 2) layout.skillSlot(index) else layout.skillSlot((index-2)%2).let {
                     Rectangle(it.x+11f,it.y+it.height+8f+((index-2)/2)*58f,48f,48f)
                 }
-                val icon = skill.iconPath?.let(assets::skillIcon)
-                val image = icon?.let(::TextureRegionDrawable)
-                val button = iconButton(image,image,rect,if(index<2) "online-hud-skill-$index" else "online-hud-extra-${index-2}",
-                    HudIconStyles.skill(icon,assets.pixel,model.own && !skill.passive)) {
-                    val id = model.piece?.id ?: return@iconButton
-                    if(session.selectedPiece != id) session.select(id)
-                    ability?.let { session.selectAbility(it.id,it.borrowed) }
+                val selected = ability != null && session.selectedAbility == ability.id &&
+                    session.selectedBorrowed == ability.borrowed && session.selectedPiece == model.piece?.id
+                skills.add(controls, model, index, status, rect, "online-hud", selected) {
+                    val id = model.piece?.id ?: return@add
+                    if (session.selectedPiece != id) session.select(id)
+                    ability?.let { session.selectAbility(it.id, it.borrowed) }
                 }
-                button.isDisabled = !ready
-                button.isChecked = ability != null && session.selectedAbility == ability.id && session.selectedBorrowed == ability.borrowed && session.selectedPiece == model.piece?.id
-                val reason = when {
-                    !model.own || skill.passive -> ""
-                    !session.connected -> "Нет подключения к серверу"
-                    state?.outcome?.finished == true -> "Матч завершён"
-                    ready -> "Готово"
-                    else -> unavailableReason(ability?.code)
-                }
-                if (model.piece?.body == "EGG") {
-                    abilityHelp.attachOverview(button, org.mobachess.presentation.help.HeroAbilityHelp.guide("EGG"))
-                } else {
-                    abilityHelp.attach(button,
-                        org.mobachess.presentation.help.HeroAbilityHelp.resolve(model.piece?.heroId, index,
-                            ability?.id, org.mobachess.presentation.help.HelpContext.ONLINE),
-                        skill.title, index, reason, ability?.borrowed == true)
-                }
-                if (icon == null) labelAt(if(skill.passive) "Пасс." else skill.title,rect,"online-hud-skill-fallback-$index",.7f)
-                if(index==0 && model.cooldown != null && model.cooldown>0) labelAt(model.cooldown.toString(),rect,"online-hud-cooldown",1.4f)
-                if(index==1 && model.ultimateCharge != null) labelAt(model.ultimateCharge.toString(),Rectangle(rect.x+rect.width-25,rect.y+2,23f,22f),"online-hud-ultimate-charge",1f)
-                if(index>=2 && ability?.borrowed == true) labelAt("Копия",Rectangle(rect.x-10,rect.y+rect.height,68f,15f),"online-hud-extra-caption-${index-2}",.65f)
-                if(index < 2) controls.addActor(SkillKeyBadge(assets,index,rect).apply {
-                    name = "online-hud-key-${if(index == 0) "Q" else "W"}"
-                })
             }
             for(slot in 0..2) {
                 val itemId = model.inventory.getOrNull(slot)
                 val image = itemId?.let(assets::itemIcon)?.let(::TextureRegionDrawable)
-                val button = iconButton(image,image,layout.itemSlot(slot),"online-use-item-$slot") {
-                    val id = model.piece?.id ?: return@iconButton
+                val style = ImageButton.ImageButtonStyle().apply {
+                    imageUp = image
+                    imageDisabled = image
+                    checked = surface("9F804A99")
+                    over = surface("D3B67255")
+                    down = surface("9F804A99")
+                }
+                val button = controls.hudIcon(style, layout.itemSlot(slot), "online-use-item-$slot") {
+                    val id = model.piece?.id ?: return@hudIcon
                     if(session.selectedPiece != id) session.select(id)
                     session.selectItem(slot)
                 }
@@ -153,43 +133,8 @@ internal class OnlineHeroHud(
         return true
     }
 
-    private fun unavailableReason(code: String?): String = when (code) {
-        "ABILITY_COOLDOWN" -> "Перезарядка"
-        "ULTIMATE_NOT_READY" -> "Не хватает зарядов ульты"
-        "ABILITY_ALREADY_USED" -> "Способность в этом ходу уже использована"
-        "WRONG_PLAYER" -> "Ход соперника"
-        "INVENTORY_FULL" -> "Нет свободного слота для предмета"
-        "POTTED" -> "Фигура превращена в горшок"
-        "STUNNED" -> "Фигура оглушена"
-        "SILENCED" -> "Фигура под немотой"
-        else -> "Сейчас недоступно"
-    }
-
-    private fun iconButton(up: Drawable?,disabled: Drawable?,rect: Rectangle,id: String,style: ImageButton.ImageButtonStyle? = null,action: () -> Unit): ImageButton {
-        val button = ImageButton(style ?: ImageButton.ImageButtonStyle().apply {
-            imageUp=up;imageDisabled=disabled;checked=surface("9F804A99");over=surface("D3B67255");down=surface("9F804A99")
-        }).apply {
-            name=id;image.setScaling(Scaling.fit);imageCell.grow().pad(2f);setBounds(rect.x,rect.y,rect.width,rect.height)
-            setProgrammaticChangeEvents(false)
-            addListener(object : ChangeListener(){override fun changed(event: ChangeEvent?,actor: Actor?){if(!isDisabled) action()}})
-        }
-        controls.addActor(button);return button
-    }
-    private fun labelAt(text: String,rect: Rectangle,id: String,scale: Float) {
-        controls.addActor(Label(text,skin,"small").apply {name=id;setAlignment(Align.center);setWrap(true);setUiFontScale(scale);setBounds(rect.x,rect.y,rect.width,rect.height);touchable=Touchable.disabled})
-    }
     private fun tooltip(actor: Actor,text: String) {
         val hint=Label(text,skin,"small").apply {setWrap(true)}
         actor.addListener(Tooltip(hint).apply {container.width(260f).pad(10f);container.background=surface("17212BF2")})
-    }
-    private class Portrait : Actor() {
-        var region: TextureRegion?=null
-        private val renderer=CircularPortraitRenderer()
-        init {name="online-hero-portrait";touchable=Touchable.enabled}
-        override fun draw(batch: Batch,parentAlpha: Float) {
-            val image=region ?: return
-            val previous=Color(batch.color);batch.setColor(1f,1f,1f,parentAlpha)
-            renderer.draw(batch,image,Circle(x+width/2,y+height/2,width/2));batch.color=previous
-        }
     }
 }

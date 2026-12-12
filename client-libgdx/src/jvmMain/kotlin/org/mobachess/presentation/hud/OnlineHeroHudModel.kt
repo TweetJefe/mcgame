@@ -1,9 +1,11 @@
 package org.mobachess.presentation.hud
 
+import game.heroes.HeroType
 import org.mobachess.assets.OnlineSkillIconCatalog
 import org.mobachess.match.state.ClientGameState
 import org.mobachess.match.state.OnlineAbility
 import org.mobachess.match.state.OnlinePiece
+import org.mobachess.presentation.OnlinePieceAppearance
 
 data class OnlineHudSkill(val title: String, val iconPath: String?, val ability: OnlineAbility?, val passive: Boolean)
 
@@ -13,9 +15,24 @@ data class OnlineHeroHudModel(
     val cooldown: Int?, val ultimateCharge: Int?, val skills: List<OnlineHudSkill>, val inventory: List<String?>
 ) {
     companion object {
+        fun ownHeroes(state: ClientGameState?): List<OnlineHeroHudModel> {
+            if (state == null) return emptyList()
+            return state.pieces.asSequence()
+                .filter { it.side == state.viewerSide && it.heroId != null }
+                .filter { OnlinePieceAppearance.displayed(state, it).heroId != HeroType.ILLUSION.name }
+                .sortedBy { it.id }
+                .map { fromPiece(state, it) }
+                .filter { it.skills.isNotEmpty() }
+                .toList()
+        }
+
         fun from(state: ClientGameState?, pieceId: Int?): OnlineHeroHudModel {
             val piece = state?.pieces?.firstOrNull { it.id == pieceId }
                 ?: return OnlineHeroHudModel(null, "Выберите фигуру", false, null, null, emptyList(), emptyList())
+            return fromPiece(state, piece)
+        }
+
+        private fun fromPiece(state: ClientGameState, piece: OnlinePiece): OnlineHeroHudModel {
             val own = piece.side == state.viewerSide
             val privateResources = own && piece.resourcesVisible && piece.heroId != null
             val nativeArt = OnlineSkillIconCatalog.slots(piece.heroId)
