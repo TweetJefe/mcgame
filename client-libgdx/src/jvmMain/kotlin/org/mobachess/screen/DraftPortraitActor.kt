@@ -5,10 +5,12 @@ import com.badlogic.gdx.graphics.g2d.Batch
 import com.badlogic.gdx.graphics.g2d.TextureRegion
 import com.badlogic.gdx.graphics.glutils.ShaderProgram
 import com.badlogic.gdx.scenes.scene2d.Actor
+import org.mobachess.assets.HeroPortraitCatalog
 
 /** Портрет заполняет вырез со скошенными углами; рамка и соседние клетки не затрагиваются. */
-class DraftPortraitActor(private val region: TextureRegion, private val grayscale: Boolean,
-                         private val grayShader: ShaderProgram, eyeFocus: org.mobachess.assets.HeroPortraitCatalog.EyeFocus? = null) : Actor() {
+class DraftPortraitActor(region: TextureRegion, private val grayscale: Boolean,
+                         private val grayShader: ShaderProgram, eyeFocus: HeroPortraitCatalog.EyeFocus? = null,
+                         val frame: DraftPortraitFrame? = null) : Actor() {
     private val source = TextureRegion(region)
     private val vertices = FloatArray(20)
     private val outline = floatArrayOf(.08f,0f, .92f,0f, 1f,.08f, 1f,.92f,
@@ -25,18 +27,22 @@ class DraftPortraitActor(private val region: TextureRegion, private val grayscal
     }
 
     override fun draw(batch: Batch, parentAlpha: Float) {
+        frame?.backing(batch, this, parentAlpha)
+        val inset = frame?.inset ?: 0f
+        val imageWidth = width - 2 * inset
+        val imageHeight = height - 2 * inset
         val oldShader = batch.shader
         if (grayscale) batch.shader = grayShader
         val packed = Color(color.r, color.g, color.b, color.a * parentAlpha).toFloatBits()
-        val fill = maxOf(width / source.regionWidth, height / source.regionHeight)
-        val du = (source.u2 - source.u) * width / (source.regionWidth * fill)
-        val dv = (source.v2 - source.v) * height / (source.regionHeight * fill)
+        val fill = maxOf(imageWidth / source.regionWidth, imageHeight / source.regionHeight)
+        val du = (source.u2 - source.u) * imageWidth / (source.regionWidth * fill)
+        val dv = (source.v2 - source.v) * imageHeight / (source.regionHeight * fill)
         val u = (source.u + source.u2 - du) / 2f
         val v = (source.v + source.v2 - dv) / 2f
         fun vertex(index: Int, px: Float, py: Float) {
             val offset = index * 5
-            vertices[offset] = x + px * width
-            vertices[offset + 1] = y + py * height
+            vertices[offset] = x + inset + px * imageWidth
+            vertices[offset + 1] = y + inset + py * imageHeight
             vertices[offset + 2] = packed
             vertices[offset + 3] = u + px * du
             vertices[offset + 4] = v + (1f - py) * dv
@@ -50,5 +56,6 @@ class DraftPortraitActor(private val region: TextureRegion, private val grayscal
             batch.draw(source.texture, vertices, 0, vertices.size)
         }
         if (grayscale) batch.shader = oldShader
+        frame?.mark(batch, this, parentAlpha)
     }
 }

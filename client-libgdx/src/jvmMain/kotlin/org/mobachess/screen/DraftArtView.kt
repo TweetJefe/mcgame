@@ -14,6 +14,7 @@ import com.badlogic.gdx.scenes.scene2d.InputEvent
 import com.badlogic.gdx.utils.Disposable
 import com.badlogic.gdx.utils.Align
 import game.heroes.HeroType
+import model.FigureColor
 import org.mobachess.assets.setUiFontScale
 import org.mobachess.assets.GameAssets
 import org.mobachess.assets.HeroPortraitCatalog
@@ -21,7 +22,17 @@ import org.mobachess.screen.menu.bindCommand
 import org.mobachess.assets.DraftTeaserArt
 
 data class DraftArtHero(val id: String, val title: String, val role: String,
-                        val available: Boolean, val banned: Boolean, val picked: Boolean)
+                        val available: Boolean, val banned: Boolean, val pickedBy: FigureColor?) {
+    // Право отправить команду меняется и без изменения пула (чужой ход, пауза, ожидание ответа).
+    fun style(selected: String?, viewerSide: FigureColor?): DraftPortraitStyle = when {
+        banned -> DraftPortraitStyle.BANNED
+        pickedBy == (viewerSide ?: FigureColor.WHITE) -> DraftPortraitStyle.ALLY
+        pickedBy != null -> DraftPortraitStyle.ENEMY
+        selected == id -> DraftPortraitStyle.SELECTED
+        else -> DraftPortraitStyle.FREE
+    }
+}
+
 data class DraftArtAction(val index: Int, val heroId: String)
 
 /** Общее представление локального и сетевого драфта, без собственных правил выбора. */
@@ -31,6 +42,8 @@ class DraftArtView(private val assets: GameAssets, private val skin: Skin,
                    reconnect: (() -> Unit)? = null, backLabel: String = "Меню",
                    private val showHelp: ((String) -> Unit)? = null) : Group(), Disposable {
     private val portraits = Group()
+    private val whiteLabel = Label("", skin, "small")
+    private val blackLabel = Label("", skin, "small")
     private val playerNames = Label("", skin, "small")
     private var helpHeroId: String? = null
     private val title = Label("", skin, "small")
@@ -90,9 +103,8 @@ class DraftArtView(private val assets: GameAssets, private val skin: Skin,
         place(playerNames.apply {
             name = "draft-art-opponent-name"; setAlignment(Align.center); setEllipsis(true)
         }, 1164f, 39f, 460f, 31f)
-        listOf("Белые" to 1190f, "Чёрные" to 1440f).forEach { (text, x) ->
-            place(Label(text, skin, "small").apply { setAlignment(Align.center) }, x, 75f, 160f, 24f)
-        }
+        place(whiteLabel.apply { setAlignment(Align.center) }, 1170f, 75f, 200f, 24f)
+        place(blackLabel.apply { setAlignment(Align.center) }, 1420f, 75f, 200f, 24f)
         showHelp?.let { help ->
             val info = TextButton("О герое (ПКМ)", skin).apply {
                 name = "draft-hero-help"; label.setUiFontScale(.72f)
@@ -187,8 +199,21 @@ class DraftArtView(private val assets: GameAssets, private val skin: Skin,
 
     fun notice(note: String) { description.setText(note.ifBlank { descriptionFallback }) }
 
+    private fun sideLabel(label: Label, side: FigureColor, viewerSide: FigureColor?) {
+        val name = if (side == FigureColor.WHITE) "Белые" else "Чёрные"
+        val ally = side == (viewerSide ?: FigureColor.WHITE)
+        label.setText(when {
+            viewerSide == null -> name
+            ally -> "Вы • $name"
+            else -> "Соперник • $name"
+        })
+        label.color = if (ally) DraftPortraitStyle.ALLY.accent else DraftPortraitStyle.ENEMY.accent
+    }
+
     fun refresh(heroes: List<DraftArtHero>, order: List<DraftArtStep>, actions: List<DraftArtAction>, selected: String?,
-                step: Int, ban: Boolean, enabled: Boolean, note: String = "") {
+                step: Int, ban: Boolean, enabled: Boolean, note: String = "", viewerSide: FigureColor? = null) {
+        sideLabel(whiteLabel, FigureColor.WHITE, viewerSide)
+        sideLabel(blackLabel, FigureColor.BLACK, viewerSide)
         helpHeroId = selected ?: heroes.firstOrNull()?.id
         portraits.clearChildren()
         DraftArtLayout.roles.forEachIndexed { row, role ->
@@ -198,11 +223,12 @@ class DraftArtView(private val assets: GameAssets, private val skin: Skin,
                 val region = type?.let(assets::heroPortrait) ?: type?.let(assets::heroSprite)
                 val r = DraftArtLayout.gallery(row, index)
                 if (region != null) {
-                    val portrait = DraftPortraitActor(region, hero.banned, grayShader).apply {
+                    val style = hero.style(selected, viewerSide)
+                    val frame = if (style == DraftPortraitStyle.FREE) null else DraftPortraitFrame(assets, style)
+                    val portrait = DraftPortraitActor(region, hero.banned, grayShader, frame = frame).apply {
                         setBounds(r.x, r.y, r.width, r.height)
                         name = "$heroPrefix${hero.id}"
-                        if (hero.picked || (!hero.available && !hero.banned)) color.a = .35f
-                        if (selected == hero.id) color = Color(1f, .84f, .55f, 1f)
+                        color.set(style.brightness, style.brightness, style.brightness, 1f)
                         addListener(object : ClickListener() {
                             override fun clicked(event: InputEvent?, x: Float, y: Float) {
                                 if (hero.available) select(hero.id)
@@ -214,7 +240,15 @@ class DraftArtView(private val assets: GameAssets, private val skin: Skin,
                             override fun clicked(event: InputEvent?, x: Float, y: Float) { help(hero.id) }
                         })
                     }
-                    portrait.addListener(Tooltip(Label(hero.title + if (showHelp != null) "\nПКМ — описание героя" else "", skin, "small")))
+                    val hint = when (style) {
+                        DraftPortraitStyle.ALLY -> if (viewerSide == null) "Выбрали белые" else "Ваш герой"
+                        DraftPortraitStyle.ENEMY -> if (viewerSide == null) "Выбрали чёрные" else "Герой соперника"
+                        DraftPortraitStyle.BANNED -> "Забанен"
+                        DraftPortraitStyle.FREE -> if (enabled && !hero.available) "В пуле, но сейчас недоступен" else null
+                        DraftPortraitStyle.SELECTED -> null
+                    }
+                    val lines = listOfNotNull(hero.title, hint, if (showHelp != null) "ПКМ — описание героя" else null)
+                    portrait.addListener(Tooltip(Label(lines.joinToString("\n"), skin, "small")))
                     portraits.addActor(portrait)
                 }
             }

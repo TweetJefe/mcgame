@@ -22,6 +22,8 @@ import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.mobachess.assets.GameAssets
+import org.mobachess.screen.DraftPortraitActor
+import org.mobachess.screen.DraftPortraitStyle
 import org.mobachess.screen.OnlineDraftScreen
 import org.mobachess.screen.HeroDetailsPane
 import org.mobachess.screen.HeroesScreen
@@ -83,6 +85,16 @@ class OnlineDraftUiSmoke {
                     val input = Gdx.input.inputProcessor
                     input.touchDown(position.x.toInt(), position.y.toInt(), 0, mouseButton)
                     input.touchUp(position.x.toInt(), position.y.toInt(), 0, mouseButton)
+                }
+                fun hero(id: String): DraftPortraitActor = ui.stage.root.findActor("online-hero-$id")
+                fun verifyPool() {
+                    assertEquals(DraftPortraitStyle.ALLY, hero("PHOENIX").frame?.style)
+                    assertEquals(DraftPortraitStyle.ENEMY, hero("SUN_WUKONG").frame?.style)
+                    assertEquals(DraftPortraitStyle.BANNED, hero("FAUN").frame?.style)
+                    assertTrue(hero("FAUN").color.r < hero("PHOENIX").color.r)
+                    assertTrue(hero("PHOENIX").color.r < hero("ZEUS").color.r)
+                    assertEquals(com.badlogic.gdx.graphics.Color.WHITE, hero("ZEUS").color)
+                    assertNull(hero("ZEUS").frame)
                 }
                 fun verifyTeaser() {
                     val teaser = checkNotNull(ui.stage.root.findActor<Actor>("draft-knight-teaser"))
@@ -361,11 +373,38 @@ class OnlineDraftUiSmoke {
                 assertFalse(active.draftResignPending)
                 assertTrue(all(ui.stage.root).filterIsInstance<Label>().any { it.text.contains("MATCH_NOT_STARTED") })
                 val chosenHeroes = listOf("FAUN", "BOLOTNIK", "SUN_WUKONG", "PHOENIX", "SHIVA")
-                emit("DraftSnapshot", payload(sequence, chosenHeroes, penalty = true), 9)
+                emit("DraftSnapshot", payload(sequence, chosenHeroes.dropLast(1), penalty = true), 9)
+                draw()
+                assertTrue(active.draftPaused)
+                verifyPool()
+                emit("DraftPresence", """{"player_side":"BLACK","connected":true,"reconnect_remaining_ms":null}""")
+                draw()
+                assertFalse(active.draftPaused)
+                assertFalse(active.canDraftChoose("ZEUS"))
+                click(hero("ZEUS"))
+                draw()
+                verifyPool()
+                assertTrue(ui.stage.root.findActor<Button>("online-confirm").isDisabled)
+                screenshot("selection-opponent")
+                emit("DraftSnapshot", payload(sequence, chosenHeroes, penalty = true), 10)
                 draw()
                 verifyBranches(sequence, chosenHeroes.size)
                 verifyTeaser()
+                verifyPool()
+                assertEquals(DraftPortraitStyle.BANNED, hero("SHIVA").frame?.style)
+                assertTrue(active.canDraftChoose("ZEUS"))
+                click(hero("ZEUS"))
+                draw()
+                assertEquals(DraftPortraitStyle.SELECTED, hero("ZEUS").frame?.style)
+                assertFalse(ui.stage.root.findActor<Button>("online-confirm").isDisabled)
                 screenshot("selection-progress")
+                val later = chosenHeroes + listOf("LESHY", "ARES", "CLOWNGANGER", "ZEUS", "MOLEMINER")
+                emit("DraftSnapshot", payload(sequence, later, penalty = true), 11)
+                draw()
+                assertEquals(DraftPortraitStyle.ENEMY, hero("ZEUS").frame?.style)
+                assertEquals(DraftPortraitStyle.ALLY, hero("ARES").frame?.style)
+                assertTrue(ui.stage.root.findActor<Button>("online-confirm").isDisabled)
+                screenshot("selection-late")
                 click(button("Покинуть драфт")); draw()
                 assertTrue(all(ui.stage.root).filterIsInstance<Label>().any { it.text.contains("вам будет засчитано поражение") })
                 assertEquals(1, sent.count { JsonReader().parse(it).getString("type") == "Resign" })
@@ -375,7 +414,7 @@ class OnlineDraftUiSmoke {
                 click(button("Покинуть драфт")); draw()
                 click(button("Выйти с поражением")); draw()
                 assertEquals(2, sent.count { JsonReader().parse(it).getString("type") == "Resign" })
-                emit("MatchCancelled", """{"reason":"DRAFT_RESIGNED_PENALTY","player_side":"WHITE"}""", 10)
+                emit("MatchCancelled", """{"reason":"DRAFT_RESIGNED_PENALTY","player_side":"WHITE"}""", 12)
                 draw()
                 assertEquals(OnlineMatchPhase.CANCELLED, active.matchPhase)
                 assertFalse(all(ui.stage.root).any { it is Dialog })
