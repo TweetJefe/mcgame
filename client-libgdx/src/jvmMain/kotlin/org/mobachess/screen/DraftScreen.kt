@@ -12,6 +12,7 @@ import org.mobachess.session.DraftSession
 class DraftScreen(assets: GameAssets, navigation: ScreenNavigation, private val catalog: HeroCatalog,
                   val session: DraftSession) : SimpleScreen(assets, navigation) {
     private var selected: HeroType? = null
+    private var displayedStep = -1
     private var side = FigureColor.WHITE
     private var signature = ""
     private var openingMatch = false
@@ -73,6 +74,11 @@ class DraftScreen(assets: GameAssets, navigation: ScreenNavigation, private val 
             return
         }
         preparationView.cancelDrag()
+        // По таймеру шаг может смениться без нажатия кнопки подтверждения.
+        if (displayedStep != state.step()) {
+            displayedStep = state.step()
+            selected = null
+        }
         val action = state.expected()
         artView.clocks("${sideName(action.side())} • ${if (action.kind() == MatchDraft.Kind.BAN) "БАН" else "ПИК"} • ${state.step() + 1}/16",
             seconds(state.actionNanos()).toString(),

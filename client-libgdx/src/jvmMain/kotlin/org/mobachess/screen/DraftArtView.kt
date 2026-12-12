@@ -21,14 +21,16 @@ import org.mobachess.assets.HeroPortraitCatalog
 import org.mobachess.screen.menu.bindCommand
 import org.mobachess.assets.DraftTeaserArt
 
+/** На чужом ходу сервер не сообщает допустимые действия, поэтому legal остаётся null. */
 data class DraftArtHero(val id: String, val title: String, val role: String,
-                        val available: Boolean, val banned: Boolean, val pickedBy: FigureColor?) {
+                        val legal: Boolean?, val banned: Boolean, val pickedBy: FigureColor?) {
     // Право отправить команду меняется и без изменения пула (чужой ход, пауза, ожидание ответа).
     fun style(selected: String?, viewerSide: FigureColor?): DraftPortraitStyle = when {
         banned -> DraftPortraitStyle.BANNED
         pickedBy == (viewerSide ?: FigureColor.WHITE) -> DraftPortraitStyle.ALLY
         pickedBy != null -> DraftPortraitStyle.ENEMY
-        selected == id -> DraftPortraitStyle.SELECTED
+        legal == false -> DraftPortraitStyle.LOCKED
+        legal == true && selected == id -> DraftPortraitStyle.SELECTED
         else -> DraftPortraitStyle.FREE
     }
 }
@@ -231,7 +233,7 @@ class DraftArtView(private val assets: GameAssets, private val skin: Skin,
                         color.set(style.brightness, style.brightness, style.brightness, 1f)
                         addListener(object : ClickListener() {
                             override fun clicked(event: InputEvent?, x: Float, y: Float) {
-                                if (hero.available) select(hero.id)
+                                if (enabled && hero.legal == true) select(hero.id)
                             }
                         })
                     }
@@ -244,8 +246,9 @@ class DraftArtView(private val assets: GameAssets, private val skin: Skin,
                         DraftPortraitStyle.ALLY -> if (viewerSide == null) "Выбрали белые" else "Ваш герой"
                         DraftPortraitStyle.ENEMY -> if (viewerSide == null) "Выбрали чёрные" else "Герой соперника"
                         DraftPortraitStyle.BANNED -> "Забанен"
-                        DraftPortraitStyle.FREE -> if (enabled && !hero.available) "В пуле, но сейчас недоступен" else null
-                        DraftPortraitStyle.SELECTED -> null
+                        DraftPortraitStyle.LOCKED -> if (ban) "После бана не хватит героев этой роли для двух команд"
+                            else "Все места этой роли уже заняты"
+                        DraftPortraitStyle.FREE, DraftPortraitStyle.SELECTED -> null
                     }
                     val lines = listOfNotNull(hero.title, hint, if (showHelp != null) "ПКМ — описание героя" else null)
                     portrait.addListener(Tooltip(Label(lines.joinToString("\n"), skin, "small")))
@@ -266,7 +269,7 @@ class DraftArtView(private val assets: GameAssets, private val skin: Skin,
         descriptionFallback = chosen?.title ?: "Выберите героя\nСостав: 2 пешки • слон • конь • ладья"
         notice(note)
         confirmButton.showBan(ban)
-        confirmButton.isDisabled = !enabled || chosen?.available != true
+        confirmButton.isDisabled = !enabled || chosen?.legal != true
         title.color = if (step % 2 == 0) Color.valueOf("E5C88B") else Color.WHITE
     }
 

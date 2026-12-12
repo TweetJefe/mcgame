@@ -201,12 +201,13 @@ class OnlineDraftScreen(assets: GameAssets, navigation: ScreenNavigation, val se
     }
 
     private fun selection(state: ClientDraftState) {
+        val mine = state.expected?.side == state.viewerSide
+        val legal = state.availableHeroes.takeIf { mine }
         val heroes = state.catalog.map { hero ->
             val owner = state.rosters.entries.firstOrNull { hero.id in it.value }?.key
-            DraftArtHero(hero.id, hero.displayName, hero.role, !selection.pending && session.canDraftChoose(hero.id),
+            DraftArtHero(hero.id, hero.displayName, hero.role, legal?.contains(hero.id),
                 hero.id in state.bans, owner?.figureColor())
         }
-        val mine = state.expected?.side == state.viewerSide
         artView.refresh(heroes, state.order.map { DraftArtStep(it.side == OnlineSide.WHITE, it.kind == OnlineDraftActionKind.BAN) },
             state.actions.map { DraftArtAction(it.index, it.heroId) },
             selection.heroId, state.step, state.expected?.kind == OnlineDraftActionKind.BAN,

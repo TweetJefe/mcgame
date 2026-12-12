@@ -21,7 +21,11 @@ import com.badlogic.gdx.utils.JsonReader
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import game.draft.MatchDraft
+import game.heroes.HeroType
 import org.mobachess.assets.GameAssets
+import org.mobachess.screen.DraftScreen
+import org.mobachess.session.LocalDraftSession
 import org.mobachess.screen.DraftPortraitActor
 import org.mobachess.screen.DraftPortraitStyle
 import org.mobachess.screen.OnlineDraftScreen
@@ -135,7 +139,8 @@ class OnlineDraftUiSmoke {
                     "WHITE PICK", "BLACK PICK", "BLACK PICK", "WHITE PICK", "WHITE BAN", "BLACK BAN",
                     "WHITE PICK", "BLACK PICK", "BLACK PICK", "WHITE PICK"
                 )
-                fun payload(steps: List<String>, completed: List<String> = emptyList(), penalty: Boolean = false): String {
+                fun payload(steps: List<String>, completed: List<String> = emptyList(), penalty: Boolean = false,
+                            restricted: Set<String> = emptySet()): String {
                     fun stepJson(index: Int): String {
                         val (side, kind) = steps[index].split(' ')
                         return "\"side\":\"$side\",\"kind\":\"$kind\""
@@ -146,7 +151,9 @@ class OnlineDraftUiSmoke {
                     }
                     fun ids(names: List<String>) = names.joinToString { "\"$it\"" }
                     fun done(kind: String) = ids(completed.filterIndexed { i, _ -> steps[i].endsWith(kind) })
-                    val available = catalog.heroes().map { it.name }.filterNot { it in completed }
+                    val available = if (steps[completed.size].startsWith("WHITE")) {
+                        catalog.heroes().map { it.name }.filterNot { it in completed || it in restricted }
+                    } else emptyList()
                     return """{"player_names":{"WHITE":"PlayerOne","BLACK":"ТестовыйСоперник"},"phase":"SELECTION","step":${completed.size},
                       "viewer_side":"WHITE","expected":{${stepJson(completed.size)}},"catalog":[$catalogJson],
                       "quotas":{"PAWN":2,"BISHOP":1,"KNIGHT":1,"ROOK":1},"order":[$order],"bans":[${done("BAN")}],
@@ -386,12 +393,16 @@ class OnlineDraftUiSmoke {
                 verifyPool()
                 assertTrue(ui.stage.root.findActor<Button>("online-confirm").isDisabled)
                 screenshot("selection-opponent")
-                emit("DraftSnapshot", payload(sequence, chosenHeroes, penalty = true), 10)
+                emit("DraftSnapshot", payload(sequence, chosenHeroes, penalty = true, restricted = setOf("CLOWNGANGER")), 10)
                 draw()
                 verifyBranches(sequence, chosenHeroes.size)
                 verifyTeaser()
                 verifyPool()
                 assertEquals(DraftPortraitStyle.BANNED, hero("SHIVA").frame?.style)
+                assertEquals(DraftPortraitStyle.LOCKED, hero("CLOWNGANGER").frame?.style)
+                click(hero("CLOWNGANGER"))
+                draw()
+                assertTrue(ui.stage.root.findActor<Button>("online-confirm").isDisabled)
                 assertTrue(active.canDraftChoose("ZEUS"))
                 click(hero("ZEUS"))
                 draw()
@@ -421,6 +432,7 @@ class OnlineDraftUiSmoke {
                 screenshot("cancelled")
                 click(button("В меню")); assertEquals(1, menus)
                 ui.dispose(); screen = null
+                verifyLocalQuotas(navigation, { click(it) }, ::screenshot)
                 // Технический выход при собственной потере связи не отправляет Resign.
                 val second = OnlineGameSession("wss://unused", "ticket", { it() }, createTransport = { message, error ->
                     incoming = message; disconnect = error; transport
@@ -459,6 +471,59 @@ class OnlineDraftUiSmoke {
                 assertEquals(2, menus)
                 assertEquals(2, sent.count { JsonReader().parse(it).getString("type") == "Resign" })
             }
+            private fun verifyLocalQuotas(navigation: ScreenNavigation, click: (Actor) -> Unit, capture: (String) -> Unit) {
+                val draft = LocalDraftSession { 0L }
+                fun choose(id: String) {
+                    assertEquals(MatchDraft.Result.SUCCESS, draft.choose(HeroType.valueOf(id)))
+                }
+                listOf("BOUNTY_CROW", "CHRONOMLIN", "LUMESHARD", "BOLOTNIK", "GINSENG",
+                    "PUDGE", "IZBA", "CLOWNGANGER", "ZEUS", "PHOENIX").forEach(::choose)
+                val local = DraftScreen(assets, navigation, HeroCatalog(), draft)
+                try {
+                    local.resize(1600, 900)
+                    local.show()
+                    fun draw() = local.render(1f / 60)
+                    fun portrait(id: String): DraftPortraitActor = local.stage.root.findActor("hero-$id")
+                    val confirm = local.stage.root.findActor<Button>("confirm")
+                    draw()
+                    val pawns = setOf(HeroType.MOLEMINER, HeroType.SUN_WUKONG, HeroType.STRIX, HeroType.LESHY)
+                    assertEquals(pawns, draft.available().toSet())
+                    for (id in listOf("ARES", "KIKIMORA", "FAUN", "SHIVA")) {
+                        assertEquals(DraftPortraitStyle.LOCKED, portrait(id).frame?.style)
+                        click(portrait(id))
+                        draw()
+                        assertTrue(confirm.isDisabled)
+                    }
+                    pawns.forEach { assertNull(portrait(it.name).frame) }
+                    click(portrait("STRIX"))
+                    draw()
+                    assertFalse(confirm.isDisabled)
+                    capture("local-pawns-only")
+                    click(confirm)
+                    draw()
+                    choose("LESHY")
+                    draw()
+                    // Обоим игрокам нужна ещё одна пешка, обе оставшиеся защищены от бана.
+                    for (id in listOf("MOLEMINER", "SUN_WUKONG")) {
+                        assertEquals(DraftPortraitStyle.LOCKED, portrait(id).frame?.style)
+                        assertEquals(MatchDraft.Result.ROSTER_WOULD_BE_IMPOSSIBLE, draft.choose(HeroType.valueOf(id)))
+                    }
+                    assertNull(portrait("FAUN").frame)
+                    capture("local-protected-bans")
+                    choose("FAUN")
+                    choose("SHIVA")
+                    draw()
+                    assertNull(portrait("MOLEMINER").frame)
+                    choose("MOLEMINER")
+                    assertEquals(listOf(HeroType.SUN_WUKONG), draft.available())
+                    choose("SUN_WUKONG")
+                    assertEquals(MatchDraft.Phase.PREPARATION, draft.snapshot().phase())
+                } finally {
+                    local.hide()
+                    local.dispose()
+                }
+            }
+
             /** Дробные жесты, wheel и drag обязаны остановиться ровно на последнем кадре ввода. */
             private fun verifyScroll(pane: HeroDetailsPane, draw: () -> Unit) {
                 val nativeInput = Gdx.input

@@ -6,6 +6,7 @@ import org.mobachess.assets.GameAssets
 
 enum class DraftPortraitStyle(val brightness: Float, color: String) {
     FREE(1f, "FFFFFF"),
+    LOCKED(.36f, "B6A690"),
     ALLY(.68f, "4BF3B1"),
     ENEMY(.68f, "FF7461"),
     BANNED(.55f, "D59B89"),
@@ -16,7 +17,10 @@ enum class DraftPortraitStyle(val brightness: Float, color: String) {
 
 /** Обрамление вписано в вырез каменной рамки и не меняет область нажатия портрета. */
 class DraftPortraitFrame(private val assets: GameAssets, val style: DraftPortraitStyle) {
-    val inset = if (style == DraftPortraitStyle.BANNED) 0f else 4f
+    val inset = when (style) {
+        DraftPortraitStyle.ALLY, DraftPortraitStyle.ENEMY, DraftPortraitStyle.SELECTED -> 4f
+        else -> 0f
+    }
     private val accent = style.accent
     private val edge = Color(accent).mul(.42f, .34f, .35f, 1f)
     private val gleam = Color(accent).lerp(Color.WHITE, .55f)
@@ -62,7 +66,16 @@ class DraftPortraitFrame(private val assets: GameAssets, val style: DraftPortrai
                 assets.uiShapes.chamfer(batch, cx - 17f, cy - 11f, 34f, 22f, 7f)
                 batch.setColor(edge.r * .5f, edge.g * .5f, edge.b * .5f, alpha)
                 assets.uiShapes.chamfer(batch, cx - 15.5f, cy - 9.5f, 31f, 19f, 6f)
+                if (style == DraftPortraitStyle.LOCKED) {
+                    batch.setColor(gleam.r, gleam.g, gleam.b, alpha)
+                    assets.uiShapes.rectangle(batch, cx - 5f, cy - 2f, 10f, 9f, 5f)
+                    batch.setColor(BACKGROUND.r, BACKGROUND.g, BACKGROUND.b, alpha)
+                    assets.uiShapes.rectangle(batch, cx - 3f, cy - 2f, 6f, 7f, 3f)
+                    batch.setColor(gleam.r, gleam.g, gleam.b, alpha)
+                    assets.uiShapes.rectangle(batch, cx - 7f, cy - 7f, 14f, 8f, 1.5f)
+                }
             }
+            if (style == DraftPortraitStyle.LOCKED) return
             if (style == DraftPortraitStyle.ALLY) {
                 stroke(-4.7f, -1.6f, 9f, 3.4f, -45f, gleam)
                 stroke(2.6f, .3f, 15f, 3.4f, 45f, gleam)
