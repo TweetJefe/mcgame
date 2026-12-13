@@ -11,7 +11,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from package_client import app_version, sha256
+from package_client import APP, archive_name, app_version, sha256
 
 LABELS = {
     "windows-x64": "Windows x64",
@@ -83,7 +83,7 @@ def resolve(tag):
 def local_assets(directory, target):
     if target not in LABELS:
         raise ValueError(f"Неизвестная платформа: {target}")
-    archive = directory / f"MobaChess-{target}.zip"
+    archive = directory / archive_name(target)
     checksum = directory / (archive.name + ".sha256")
     if not archive.is_file() or not checksum.is_file():
         raise ValueError(f"Не хватает архива или checksum для {target}")
@@ -105,10 +105,12 @@ def validate_webhook(url):
 
 def notification(release, target, download_url):
     title = re.sub(r"[\x00-\x1f\x7f@`*_~|]", "", release.get("name") or release["tag_name"])[:180]
+    if re.search(r"\bmoba\s*chess\b", title, re.IGNORECASE):
+        title = release["tag_name"]
     return {
         "allowed_mentions": {"parse": []},
         "embeds": [{
-            "title": f"MobaChess · {LABELS[target]} · {title}",
+            "title": f"{APP} · {LABELS[target]} · {title}",
             "url": release["html_url"],
             "description": f"[Скачать ZIP для {LABELS[target]}]({download_url})\n"
                            "Java уже внутри. Распакуйте архив целиком.",
@@ -121,7 +123,7 @@ def send_discord(url, payload):
     body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     for attempt in range(3):
         request = urllib.request.Request(url + "?wait=true", data=body,
-                                         headers={"Content-Type": "application/json", "User-Agent": "MobaChess-release-ci"}, method="POST")
+                                         headers={"Content-Type": "application/json", "User-Agent": "CursedGrid-release-ci"}, method="POST")
         try:
             with urllib.request.urlopen(request, timeout=30) as response:
                 if response.status not in (200, 204):

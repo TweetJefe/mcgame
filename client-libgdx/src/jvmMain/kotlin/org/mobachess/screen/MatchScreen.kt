@@ -1,5 +1,6 @@
 package org.mobachess.screen
 
+import org.mobachess.ClientBrand
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.Input
 import com.badlogic.gdx.InputAdapter
@@ -99,7 +100,7 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
         heading=Label("",skin).apply { setAlignment(Align.center); setWrap(true) }
         status=Label("",skin).apply { setWrap(true); setUiFontScale(.80f) }
         message=Label("",skin).apply { setWrap(true); setUiFontScale(.75f) }
-        panel.add(Label("MOBA CHESS",skin)).padBottom(20f).row()
+        panel.add(Label(ClientBrand.NAME.uppercase(), skin)).padBottom(20f).row()
         panel.add(heading).width(240f).padBottom(16f).row()
         panel.add(status).width(240f).padBottom(14f).row()
         endTurn = button("Конец хода", { controller.endTurn() }).apply {

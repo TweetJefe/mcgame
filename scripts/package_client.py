@@ -5,16 +5,27 @@ import hashlib
 import os
 from pathlib import Path
 import platform
+import plistlib
 import re
 import shutil
 import subprocess
 import tempfile
 import zipfile
 
-APP = "MobaChess"
+APP = "Cursed Grid"
+ARCHIVE_PREFIX = APP.replace(" ", "")
+ICON_DIR = Path(__file__).resolve().parents[1] / "packaging" / "icons"
 MAIN_CLASS = "org.mobachess.desktop.DesktopLauncherKt"
 MAIN_ENTRY = MAIN_CLASS.replace(".", "/") + ".class"
 TARGETS = {"windows-x64": ("Windows", "x86_64"), "macos-arm64": ("Darwin", "aarch64"), "macos-x64": ("Darwin", "x86_64")}
+
+
+def archive_name(target):
+    return f"{ARCHIVE_PREFIX}-{target}.zip"
+
+
+def app_icon(target):
+    return ICON_DIR / ("CursedGrid.icns" if target.startswith("macos") else "CursedGrid.ico")
 
 
 def host_target():
@@ -77,6 +88,11 @@ def verify_image(image, stage, target):
         raise ValueError("Не создан нативный launcher")
     if target.startswith("macos") and "-XstartOnFirstThread" not in config:
         raise ValueError("macOS launcher должен включать -XstartOnFirstThread")
+    if target.startswith("macos"):
+        info = plistlib.loads((image / "Contents/Info.plist").read_bytes())
+        icon = image / "Contents/Resources" / info["CFBundleIconFile"]
+        if info["CFBundleName"] != APP or icon.read_bytes() != app_icon(target).read_bytes():
+            raise ValueError("Название или значок приложения macOS не соответствуют релизу")
     return launcher
 
 
@@ -131,7 +147,7 @@ def package(stage, output, target, java_home, run_smoke=False, version="1.0.0",
     public_config = (client_config.read_text(encoding="utf-8") if client_config is not None
                      else "mode=standard\nbackendUrl=\ntelegramBotUrl=\n")
     output.mkdir(parents=True, exist_ok=True)
-    archive_path = output / f"{APP}-{target}.zip"
+    archive_path = output / archive_name(target)
     if archive_path.exists():
         raise FileExistsError(f"Архив уже существует: {archive_path}; выберите пустой output")
     with tempfile.TemporaryDirectory(prefix="client-image-", dir=output.parent) as temp:
@@ -148,7 +164,8 @@ def package(stage, output, target, java_home, run_smoke=False, version="1.0.0",
             (package_input / "cursedgrid.properties").write_text(public_config, encoding="utf-8")
         executable = java_home / "bin" / ("jpackage.exe" if os.name == "nt" else "jpackage")
         command = [str(executable), "--type", "app-image", "--name", APP, "--app-version", version,
-                   "--vendor", "CursedGrid", "--input", str(package_input), "--dest", str(destination),
+                   "--vendor", APP, "--icon", str(app_icon(target)),
+                   "--input", str(package_input), "--dest", str(destination),
                    "--main-jar", jar, "--main-class", MAIN_CLASS, "--add-modules", "ALL-MODULE-PATH"]
         command += ["--java-options", "-Dmobachess.clientConfig=$APPDIR/cursedgrid.properties"]
         if macos:

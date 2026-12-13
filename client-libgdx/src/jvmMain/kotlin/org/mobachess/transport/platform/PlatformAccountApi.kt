@@ -1,5 +1,6 @@
 package org.mobachess.transport.platform
 
+import org.mobachess.ClientBrand
 import com.badlogic.gdx.utils.JsonReader
 import com.badlogic.gdx.utils.JsonValue
 import com.badlogic.gdx.utils.JsonWriter
@@ -34,7 +35,7 @@ internal fun desktopDeviceName(
         osName.startsWith("Mac", ignoreCase = true) || osName.equals("Darwin", ignoreCase = true) -> "macOS"
         osName.equals("Linux", ignoreCase = true) -> "Linux"
         else -> osName.trim().takeIf { it.length in 1..40 && it.all { c -> c.isLetterOrDigit() || c in " .-_" } }
-            ?: "Moba Chess"
+            ?: ClientBrand.NAME
     }
     val host = hostName?.takeIf { it.length in 1..(80 - system.length - 3) &&
         it.all { c -> c.isLetterOrDigit() || c in "-._" } }

@@ -1,5 +1,6 @@
 package org.mobachess.desktop
 
+import org.mobachess.ClientBrand
 import com.badlogic.gdx.graphics.Pixmap
 import com.badlogic.gdx.graphics.g2d.freetype.FreeType
 import com.badlogic.gdx.utils.GdxNativesLoader
@@ -24,6 +25,15 @@ object PackagedRuntimeSmoke {
         val pixmap = Pixmap(image, 0, image.size)
         try { check(pixmap.width > 0 && pixmap.height > 0) }
         finally { pixmap.dispose() }
+        for (path in ClientBrand.windowIcons) {
+            val bytes = resource(path)
+            val icon = Pixmap(bytes, 0, bytes.size)
+            try {
+                check(icon.width == icon.height && icon.width > 0) { "Invalid window icon: $path" }
+            } finally {
+                icon.dispose()
+            }
+        }
         val font = resource("fonts/NotoSans-Regular.ttf")
         val library = FreeType.initFreeType()
         try {

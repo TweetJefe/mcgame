@@ -58,8 +58,8 @@ bash gradlew :client-libgdx:run -Pplaytest=true \
 `scripts/package_client.py --client-config config/client-playtest.properties`
 копирует файл в `cursedgrid.properties` рядом с JAR и настраивает native launcher:
 
-- Windows: `MobaChess/app/cursedgrid.properties`;
-- macOS: `MobaChess.app/Contents/app/cursedgrid.properties`.
+- Windows: `Cursed Grid/app/cursedgrid.properties`;
+- macOS: `Cursed Grid.app/Contents/app/cursedgrid.properties`.
 
 Режим, адрес и ссылку можно поменять в этом файле без пересборки.
 Настройки читаются при следующем запуске. В плейтесте выбор адреса скрыт

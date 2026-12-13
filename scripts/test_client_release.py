@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import struct
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -54,8 +55,8 @@ class ReleaseToolTest(unittest.TestCase):
             for name in ("main.jar", "dependency.jar"):
                 (stage / name).write_bytes(b"test")
                 (app / name).write_bytes(b"test")
-            (image / "MobaChess.exe").touch()
-            config = app / "MobaChess.cfg"
+            (image / "Cursed Grid.exe").touch()
+            config = app / "Cursed Grid.cfg"
             config.write_text("app.classpath=$APPDIR/main.jar;$APPDIR/dependency.jar")
             with self.assertRaisesRegex(ValueError, "runtime"):
                 package.verify_image(image, stage, "windows-x64")
@@ -68,6 +69,24 @@ class ReleaseToolTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "dependency.jar"):
                 package.verify_image(image, stage, "windows-x64")
 
+    def test_windows_launcher_and_window_share_the_same_icon_sizes(self):
+        icons = Path(__file__).resolve().parents[1] / "client-libgdx/src/jvmMain/resources/icons"
+        data = package.app_icon("windows-x64").read_bytes()
+        reserved, kind, count = struct.unpack_from("<HHH", data)
+        self.assertEqual((0, 1), (reserved, kind))
+        sizes = set()
+        for index in range(count):
+            width, height, _, _, _, depth, length, offset = struct.unpack_from(
+                "<BBBBHHII", data, 6 + 16 * index
+            )
+            size = width or 256
+            sizes.add(size)
+            self.assertEqual((size, 32), (height or 256, depth))
+            png = data[offset:offset + length]
+            self.assertEqual((size, size), struct.unpack_from(">II", png, 16))
+            self.assertEqual((icons / f"cursed-grid-{size}.png").read_bytes(), png)
+        self.assertEqual({16, 24, 32, 48, 64, 128, 256}, sizes)
+
     def test_completed_windows_package_can_report_success_on_cp1252_console(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -77,18 +96,23 @@ class ReleaseToolTest(unittest.TestCase):
             with zipfile.ZipFile(stage / "main.jar", "w") as archive:
                 archive.writestr(package.MAIN_ENTRY, b"fixture")
             def create_image(command, **kwargs):
-                image = Path(command[command.index("--dest") + 1]) / "MobaChess"
+                self.assertEqual("Cursed Grid", command[command.index("--name") + 1])
+                icon = Path(command[command.index("--icon") + 1])
+                self.assertEqual(".ico", icon.suffix)
+                self.assertEqual(b"\x00\x00\x01\x00", icon.read_bytes()[:4])
+                image = Path(command[command.index("--dest") + 1]) / "Cursed Grid"
                 image.mkdir()
-                (image / "MobaChess.exe").write_bytes(b"launcher fixture")
+                (image / "Cursed Grid.exe").write_bytes(b"launcher fixture")
             console = io.BytesIO()
             stream = io.TextIOWrapper(console, encoding="cp1252", errors="strict")
             with patch.object(package, "host_target", return_value=package.TARGETS["windows-x64"]), patch.object(package, "verify_image"), patch.object(package.subprocess, "run", side_effect=create_image), contextlib.redirect_stdout(stream):
                 path = package.package(stage, output, "windows-x64", java)
             stream.flush()
-            self.assertIn(b"Created: MobaChess-windows-x64.zip", console.getvalue())
+            self.assertIn(b"Created: CursedGrid-windows-x64.zip", console.getvalue())
             self.assertTrue(path.is_file())
             with zipfile.ZipFile(path) as archive:
-                self.assertIn("mode=standard", archive.read("MobaChess/app/cursedgrid.properties").decode())
+                self.assertIn("Cursed Grid/Cursed Grid.exe", archive.namelist())
+                self.assertIn("mode=standard", archive.read("Cursed Grid/app/cursedgrid.properties").decode())
             self.assertEqual(f"{package.sha256(path)}  {path.name}", (output / (path.name + ".sha256")).read_text().strip())
 
     def test_mac_packages_config_before_signing_and_checks_extracted_app(self):
@@ -112,7 +136,7 @@ class ReleaseToolTest(unittest.TestCase):
                             Path(command[-1]).write_bytes(b"fixture")
                         else:
                             dest = Path(command[-1])
-                            shutil.copytree(dest.parent / "MobaChess.app", dest / "MobaChess.app")
+                            shutil.copytree(dest.parent / "Cursed Grid.app", dest / "Cursed Grid.app")
                     elif command[0] == "/usr/bin/codesign":
                         self.assertTrue({"--verify", "--deep", "--strict"}.issubset(command))
                         extracted = Path(command[-1])
@@ -121,11 +145,15 @@ class ReleaseToolTest(unittest.TestCase):
                         if len(verified) == 1:
                             raise package.subprocess.CalledProcessError(1, command)
                     else:
+                        self.assertEqual("Cursed Grid", command[command.index("--name") + 1])
+                        icon = Path(command[command.index("--icon") + 1])
+                        self.assertEqual(".icns", icon.suffix)
+                        self.assertEqual(b"icns", icon.read_bytes()[:4])
                         source = Path(command[command.index("--input") + 1])
                         self.assertEqual(config.read_bytes(), (source / "cursedgrid.properties").read_bytes())
                         self.assertEqual((stage / "main.jar").read_bytes(), (source / "main.jar").read_bytes())
                         dest = Path(command[command.index("--dest") + 1])
-                        shutil.copytree(source, dest / "MobaChess.app/Contents/app")
+                        shutil.copytree(source, dest / "Cursed Grid.app/Contents/app")
 
                 def build():
                     return package.package(stage, output, target, java, run_runtime_smoke=True, client_config=config)
@@ -151,21 +179,21 @@ class ReleaseToolTest(unittest.TestCase):
             report.write_text("PACKAGED_RUNTIME_SMOKE_PASSED\n")
             with patch.object(package.subprocess, "run") as run:
                 with self.assertRaisesRegex(ValueError, "Launcher"):
-                    package.runtime_smoke(root / "MobaChess.app", "macos-arm64", reports)
+                    package.runtime_smoke(root / "Cursed Grid.app", "macos-arm64", reports)
                 self.assertFalse(report.exists(), "Предыдущий отчёт не должен скрывать сбой нового запуска")
-                self.assertEqual(root / "MobaChess.app/Contents/MacOS/MobaChess", Path(run.call_args.args[0][0]))
+                self.assertEqual(root / "Cursed Grid.app/Contents/MacOS/Cursed Grid", Path(run.call_args.args[0][0]))
                 self.assertIn("-Dmobachess.packagedRuntimeSmoke=true", run.call_args.kwargs["env"]["JAVA_TOOL_OPTIONS"])
                 self.assertNotIn("accountUiSmoke", run.call_args.kwargs["env"]["JAVA_TOOL_OPTIONS"])
             def passed(*args, **kwargs):
                 report.write_text("PACKAGED_RUNTIME_SMOKE_PASSED\n")
             with patch.object(package.subprocess, "run", side_effect=passed):
-                package.runtime_smoke(root / "MobaChess", "windows-x64", reports)
+                package.runtime_smoke(root / "Cursed Grid", "windows-x64", reports)
 
     def test_runtime_smoke_reports_timeout_as_failure(self):
         with tempfile.TemporaryDirectory() as temp:
             with patch.object(package.subprocess, "run", side_effect=package.subprocess.TimeoutExpired("launcher", 60)):
                 with self.assertRaisesRegex(RuntimeError, "TimeoutExpired"):
-                    package.runtime_smoke(Path(temp) / "MobaChess", "windows-x64", Path(temp) / "reports")
+                    package.runtime_smoke(Path(temp) / "Cursed Grid", "windows-x64", Path(temp) / "reports")
 
     def test_webhook_validation_rejects_non_discord_or_missing_secret(self):
         publish.validate_webhook("https://discord.com/api/webhooks/123/abc-token")
@@ -179,15 +207,21 @@ class ReleaseToolTest(unittest.TestCase):
         self.assertEqual(set(package.TARGETS), set(publish.LABELS))
         for target, label in publish.LABELS.items():
             with self.subTest(target=target):
-                url = f"https://github.com/o/r/releases/download/v1.2.3/MobaChess-{target}.zip"
+                url = f"https://github.com/o/r/releases/download/v1.2.3/CursedGrid-{target}.zip"
                 notice = publish.notification(release, target, url)
                 self.assertEqual({"parse": []}, notice["allowed_mentions"])
                 embed, = notice["embeds"]
-                self.assertIn(label, embed["title"])
+                self.assertTrue(embed["title"].startswith(f"Cursed Grid · {label} · "))
+                self.assertNotIn("MobaChess", json.dumps(notice))
                 self.assertLessEqual(len(embed["title"]), 256)
                 self.assertNotIn("@", embed["title"])
                 self.assertIn(url, embed["description"])
                 self.assertEqual(1, embed["description"].count(".zip"))
+
+    def test_old_release_title_does_not_restore_the_old_public_name(self):
+        release = {"name": "MobaChess v1.2.3", "tag_name": "v1.2.3", "html_url": "https://example.invalid"}
+        notice = publish.notification(release, "windows-x64", "https://example.invalid/CursedGrid-windows-x64.zip")
+        self.assertEqual("Cursed Grid · Windows x64 · v1.2.3", notice["embeds"][0]["title"])
 
     def test_discord_rate_limit_retries_bounded_and_errors_hide_url(self):
         url = "https://discord.com/api/webhooks/123/private-token"
@@ -210,7 +244,7 @@ class ReleaseToolTest(unittest.TestCase):
         for target in package.TARGETS:
             with self.subTest(target=target), tempfile.TemporaryDirectory() as temp:
                 directory = Path(temp)
-                archive = directory / f"MobaChess-{target}.zip"
+                archive = directory / f"CursedGrid-{target}.zip"
                 archive.write_bytes(b"standalone app fixture")
                 check = directory / (archive.name + ".sha256")
                 check.write_text(f"{package.sha256(archive)}  {archive.name}\n")
@@ -220,7 +254,7 @@ class ReleaseToolTest(unittest.TestCase):
                           for path in (archive, check)]
                 # Другой runner ещё загружает свою сборку.
                 other = next(key for key in package.TARGETS if key != target)
-                assets.append({"name": f"MobaChess-{other}.zip", "state": "starter"})
+                assets.append({"name": f"CursedGrid-{other}.zip", "state": "starter"})
                 release = {"tag_name": "v1.2.3", "html_url": "https://github.com/o/r/releases/tag/v1.2.3", "assets": assets}
                 with contextlib.ExitStack() as stack:
                     stack.enter_context(patch.dict(os.environ, env))
@@ -243,10 +277,10 @@ class ReleaseToolTest(unittest.TestCase):
     def test_local_assets_reject_missing_or_invalid_checksum_for_requested_target(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
-            (directory / "MobaChess-windows-x64.zip").write_bytes(b"fixture")
+            (directory / "CursedGrid-windows-x64.zip").write_bytes(b"fixture")
             with self.assertRaisesRegex(ValueError, "Не хватает"):
                 publish.local_assets(directory, "windows-x64")
-            (directory / "MobaChess-windows-x64.zip.sha256").write_text("mismatch")
+            (directory / "CursedGrid-windows-x64.zip.sha256").write_text("mismatch")
             with self.assertRaisesRegex(ValueError, "Checksum"):
                 publish.local_assets(directory, "windows-x64")
 

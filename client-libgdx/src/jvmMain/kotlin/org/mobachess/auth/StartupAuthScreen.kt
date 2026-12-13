@@ -1,5 +1,6 @@
 package org.mobachess.auth
 
+import org.mobachess.ClientBrand
 import com.badlogic.gdx.Gdx
 import org.mobachess.assets.GameAssets
 import org.mobachess.screen.ScreenNavigation
@@ -23,7 +24,7 @@ internal class StartupAuthScreen(
     private var leaving = false
 
     init {
-        root.add(label("Moba Chess")).padBottom(24f).row()
+        root.add(label(ClientBrand.NAME)).padBottom(24f).row()
         root.add(status).width(600f).minHeight(90f).row()
         root.add(retry).width(360f).height(48f).padBottom(10f).row()
         root.add(login).width(360f).height(48f).padBottom(10f).row()

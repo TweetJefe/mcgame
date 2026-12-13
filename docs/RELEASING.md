@@ -12,13 +12,17 @@
 Сам merge `dev → main` сборку релиза не запускает. Перед сборкой каждый workflow
 проверяет, что коммит тега входит в историю `main`.
 
-В каждый архив входит готовое приложение со встроенной Java 21.
+В каждый архив входит готовое приложение Cursed Grid со встроенной Java 21.
+Упаковка и уведомления Discord используют общее имя архива из `scripts/package_client.py`.
+Для нативного значка `jpackage` берёт `CursedGrid.ico` или `CursedGrid.icns` из
+[`packaging/icons`](../packaging/icons). PNG для окна лежат в
+[`resources/icons`](../client-libgdx/src/jvmMain/resources/icons).
 
 | Файл | Платформа | Запуск после распаковки |
 | --- | --- | --- |
-| `MobaChess-windows-x64.zip` | Windows x64 | `MobaChess/MobaChess.exe` |
-| `MobaChess-macos-arm64.zip` | Mac с Apple Silicon | `MobaChess.app` |
-| `MobaChess-macos-x64.zip` | Intel Mac | `MobaChess.app` |
+| `CursedGrid-windows-x64.zip` | Windows x64 | `Cursed Grid/Cursed Grid.exe` |
+| `CursedGrid-macos-arm64.zip` | Mac с Apple Silicon | `Cursed Grid.app` |
+| `CursedGrid-macos-x64.zip` | Intel Mac | `Cursed Grid.app` |
 
 Рядом публикуется SHA256 каждого архива. Gradle, JDK и исходники игрокам не нужны.
 Для плейтеста по умолчанию задан `https://api.cursedgrid.com`. Локальные ключи, настройки backend, пароли,

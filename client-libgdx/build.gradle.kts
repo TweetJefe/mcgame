@@ -24,11 +24,14 @@ tasks.named<Copy>("jvmProcessResources") {
 
 tasks.register<JavaExec>("run") {
     group = "application"
-    description = "Локальный матч Moba Chess на LibGDX"
+    description = "Локальный матч Cursed Grid на LibGDX"
     dependsOn("jvmMainClasses")
     mainClass.set("org.mobachess.desktop.DesktopLauncherKt")
     classpath(kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmRuntimeClasspath"])
     workingDir(rootProject.projectDir)
+    if (providers.systemProperty("os.name").get().startsWith("Mac", ignoreCase = true)) {
+        jvmArgs("-Xdock:name=Cursed Grid", "-Xdock:icon=${rootProject.file("packaging/icons/CursedGrid.icns")}")
+    }
     providers.gradleProperty("capture").orNull?.let { systemProperty("mobachess.capture", it) }
     if (providers.gradleProperty("smoke").orNull == "true") systemProperty("mobachess.smoke", "true")
     if (providers.gradleProperty("sandboxSmoke").orNull == "true") systemProperty("mobachess.sandboxSmoke", "true")
