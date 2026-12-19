@@ -224,7 +224,7 @@ class MatchRenderer(private val assets: GameAssets, val geometry: BoardGeometry,
                                 val fit = size.height/region.regionHeight
                                 val spriteX = anchor.x - region.regionWidth * fit * assets.spriteAnchorX(region)
                                 wantedBounds = CrowWantedRenderer.ModelBounds(spriteX,anchor.y,size.width,size.height)
-                                if (model.hero() == game.heroes.HeroType.NONE) {
+                                if (!model.isBoxed) {
                                     outlines.draw(batch, region, spriteX, anchor.y,
                                         region.regionWidth * fit, region.regionHeight * fit, 1.25f * scale, opacity)
                                 }

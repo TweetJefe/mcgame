@@ -124,9 +124,7 @@ class OnlineAbilityRenderer(private val assets: GameAssets,
         if(previousTransform!=null) batch.transformMatrix = Matrix4(previousTransform).translate(anchor.x,anchor.y,0f)
             .rotate(0f,0f,1f,rotation).translate(-anchor.x,-anchor.y,0f)
         try {
-            if (hero == null || hero == HeroType.NONE) {
-                outlines.draw(batch,region,x,anchor.y,width,height,1.25f*modelScale,visibleOpacity)
-            }
+            outlines.draw(batch, region, x, anchor.y, width, height, 1.25f * modelScale, visibleOpacity)
             batch.setColor(1f,1f,1f,visibleOpacity)
             batch.draw(region,x,anchor.y,width,height)
             statuses.draw(batch,piece.id.toLong(),if (form == null) piece.heroId else null,
