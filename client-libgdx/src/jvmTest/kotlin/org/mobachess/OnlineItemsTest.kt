@@ -141,14 +141,14 @@ class OnlineItemsTest {
             incoming(GameProtocol.decode("""{"protocol_version":1,"type":"$type","payload":$payload,"match_id":${match?.let { "\"$it\"" } ?: "null"},"state_version":${version ?: "null"},"request_id":${request?.let { "\"$it\"" } ?: "null"}}"""))
         }
     }
-    private inner class Harness : AutoCloseable {
+    private inner class Harness(sandbox: Boolean = false, initial: String = payload()) : AutoCloseable {
         val wires = mutableListOf<Wire>()
-        val session = OnlineGameSession("wss://unused", "ticket", { it() }, createTransport = { message, error -> Wire(message, error).also(wires::add) })
+        val session = OnlineGameSession("wss://unused", "ticket", { it() }, createTransport = { message, error -> Wire(message, error).also(wires::add) }, sandbox = sandbox)
         val wire get() = wires.last()
         init {
             session.connect(); wire.emit("Authenticated", "{}", match = null)
             wire.emit("MatchFound", """{"phase":"MATCH"}""")
-            wire.emit("Snapshot", payload(), 1)
+            wire.emit("Snapshot", initial, 1)
         }
         fun buy(): String {
             assertNull(session.selectedPiece)
@@ -306,6 +306,98 @@ class OnlineItemsTest {
         try { (decoded.items.sights as MutableList).clear(); fail("Mutable sights") } catch (_: UnsupportedOperationException) {}
     }
 
+    @Test fun castThenUseItemThenMoveWithoutReselectingTheHero() {
+        Harness().use { h ->
+            val session = h.session
+            val inventory = items("[\"GINSENGS_ROOT\",null,null]")
+            val ability = """{"id":"HOOK","display_name":"Hook","selection":"SQUARE","available":true}"""
+            val ready = payload(inventory).replaceFirst("\"id\":3", "\"id\":3,\"abilities\":[$ability]")
+            fun request(type: String, version: Long): String {
+                val sent = JsonReader().parse(h.wire.sent.last())
+                assertEquals(type, sent.getString("type"))
+                assertEquals(version, sent.getLong("expected_version"))
+                assertEquals(3, sent.get("payload").getInt("piece_id"))
+                return sent.getString("request_id")
+            }
+            h.wire.emit("Snapshot", ready, 2)
+            session.select(3)
+            session.selectAbility("HOOK")
+            h.wire.emit("AbilityTargets", """{"piece_id":3,"ability_id":"HOOK","targets":[{"row":7,"column":0}]}""",
+                2, request("GetAbilityTargets", 2))
+            session.chooseAbilitySquare(OnlineSquare(7, 0))
+            request("CastAbility", 2)
+            assertEquals(3, session.selectedPiece)
+            assertNull(session.selectedAbility)
+            assertTrue(session.targets.isEmpty())
+
+            h.wire.emit("Snapshot", payload(inventory), 3)
+            val oldQuery = request("GetTargets", 3)
+            assertTrue(session.selectItem(0))
+            request("UseItem", 3)
+            assertEquals(3, session.selectedPiece)
+            assertNull(session.selectedItemSlot)
+            h.wire.emit("Snapshot", payload(), 4)
+            val freshQuery = request("GetTargets", 4)
+            val moves = """{"piece_id":3,"targets":[{"row":1,"column":0}]}"""
+            h.wire.emit("Targets", moves, 3, oldQuery)
+            assertTrue(session.targets.isEmpty())
+            h.wire.emit("Targets", moves, 4, freshQuery)
+            assertNotNull(session.move(OnlineSquare(1, 0)))
+            request("MovePiece", 4)
+            val moved = payload().replace("\"move_used\":false", "\"move_used\":true")
+                .replaceFirst("\"row\":0", "\"row\":1")
+            h.wire.emit("Snapshot", moved, 5)
+            assertEquals(3, session.selectedPiece)
+            assertTrue(session.targets.isEmpty())
+            assertFalse(session.targetsPending)
+            h.wire.emit("Snapshot", payload(active = "BLACK"), 6)
+            assertNull(session.selectedPiece)
+        }
+    }
+
+    @Test fun sandboxKeepsTheMovedHeroForAnInstantSkillAndItem() {
+        val inventory = items("[\"GINSENGS_ROOT\",null,null]")
+        val ability = """{"id":"shiva.rebirth","display_name":"Samsara","selection":"NONE","available":true}"""
+        val sandbox = """{"enabled":true,"catalog":[{"body":"ROOK","hero_id":"SHIVA","title":"Shiva"}]}"""
+        val initial = payload(inventory)
+            .replaceFirst("{", "{\"sandbox\":$sandbox,")
+            .replaceFirst("\"hero_id\":\"PUDGE\"", "\"hero_id\":\"SHIVA\",\"abilities\":[$ability]")
+        val moved = initial.replace("\"move_used\":false", "\"move_used\":true")
+            .replaceFirst("\"row\":0", "\"row\":1")
+        Harness(sandbox = true, initial = initial).use { h ->
+            val session = h.session
+            session.select(3)
+            val query = JsonReader().parse(h.wire.sent.last()).getString("request_id")
+            h.wire.emit("Targets", """{"piece_id":3,"targets":[{"row":1,"column":0}]}""", 1, query)
+            assertNotNull(session.move(OnlineSquare(1, 0)))
+            h.wire.emit("Snapshot", moved, 2)
+            session.selectAbility("shiva.rebirth")
+            assertEquals("CastAbility", JsonReader().parse(h.wire.sent.last()).getString("type"))
+            assertNull(session.selectedAbility)
+            h.wire.emit("Snapshot", moved.replace("\"available\":true", "\"available\":false"), 3)
+            assertTrue(session.selectItem(0))
+            assertEquals("UseItem", JsonReader().parse(h.wire.sent.last()).getString("type"))
+            assertEquals(3, session.selectedPiece)
+            h.wire.emit("Snapshot", moved.replace("\"finished\":false", "\"finished\":true"), 4)
+            assertTrue(session.connected)
+            assertNull(session.selectedPiece)
+        }
+    }
+
+    @Test fun itemReplyRespectsManualChangesAndRemovedPieces() {
+        for (next in listOf(null, 9, 3)) Harness().use { h ->
+            h.wire.emit("Snapshot", payload(items("[\"GINSENGS_ROOT\",null,null]")), 2)
+            h.session.select(3)
+            assertTrue(h.session.selectItem(0))
+            if (next == null) h.session.clearSelection()
+            if (next == 9) h.session.select(9)
+            val updated = if (next == 3) payload().replace("\"id\":3", "\"id\":4") else payload()
+            h.wire.emit("Snapshot", updated, 3)
+            assertEquals(next?.takeIf { it == 9 }, h.session.selectedPiece)
+            assertFalse(h.session.targetsPending)
+        }
+    }
+
     @Test fun placementQueriesServerTargetsAndWaitsForConfirmedUse() {
         Harness().use { h ->
             h.wire.emit("Snapshot", payload(items("[\"WITHERED_BRANCH\",null,null]")), 2)
@@ -333,7 +425,7 @@ class OnlineItemsTest {
             assertEquals(1, use.get("payload").get("target").getInt("column"))
             assertSame(before, h.session.state)
             assertNull(h.session.selectedItemSlot)
-            assertNull(h.session.selectedPiece)
+            assertEquals(3, h.session.selectedPiece)
             assertTrue(h.session.targets.isEmpty())
         }
     }
@@ -393,7 +485,7 @@ class OnlineItemsTest {
             assertEquals(3,strike.get("payload").getInt("piece_id"))
             assertEquals(1,strike.get("payload").get("target").getInt("column"))
             assertSame(before,h.session.state); assertFalse(h.session.destroyingSight)
-            assertNull(h.session.selectedPiece); assertTrue(h.session.targets.isEmpty())
+            assertEquals(3, h.session.selectedPiece); assertTrue(h.session.targets.isEmpty())
         }
     }
 

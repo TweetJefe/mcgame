@@ -6,6 +6,7 @@ import game.heroes.HeroRegistry
 import game.moves.MoveResult
 import game.moves.Promotion
 import game.state.GameMode
+import game.state.PieceState
 import model.Position
 import model.figures.Pawn
 import org.mobachess.session.GameSession
@@ -37,7 +38,7 @@ class MatchController(val session: GameSession) {
         if (!ready.isSuccess) { message = ready.message; return }
         spell = choice; target = null
         if (!choice.ability.targeting().requiresTarget()) {
-            finish(session.cast(AbilityRequest(from, choice.ability, null, null, choice.borrowed)))
+            finish { session.cast(AbilityRequest(from, choice.ability, null, null, choice.borrowed)) }
         } else {
             highlights = session.targets(from, choice.ability, choice.borrowed)
             message = AbilitySelectionLabels.first(choice.ability)
@@ -54,8 +55,10 @@ class MatchController(val session: GameSession) {
                 target = square
                 highlights = session.destinations(from, choice.ability, square, choice.borrowed)
                 message = AbilitySelectionLabels.second(choice.ability)
-            } else finish(session.cast(AbilityRequest(from, choice.ability, target ?: square,
-                if (target != null) square else null, choice.borrowed)))
+            } else finish {
+                val destination = if (target != null) square else null
+                session.cast(AbilityRequest(from, choice.ability, target ?: square, destination, choice.borrowed))
+            }
             return
         }
         val snapshot = session.snapshot()
@@ -67,13 +70,13 @@ class MatchController(val session: GameSession) {
             val actor = snapshot.pieceAt(from)
             if (actor?.type() == Pawn::class.java && square.row in listOf(0, 7)) {
                 promotion = from to square; message = "Выбери фигуру для превращения"
-            } else finish(session.move(from, square))
+            } else finish { session.move(from, square) }
         } else message = "Выбери свою фигуру или подсвеченную клетку"
     }
 
     fun promote(value: Promotion) {
         val pending = promotion ?: return
-        finish(session.move(pending.first, pending.second, value))
+        finish { session.move(pending.first, pending.second, value) }
     }
 
     fun canEndTurn(): Boolean {
@@ -81,9 +84,21 @@ class MatchController(val session: GameSession) {
         return promotion == null && state.mode() == GameMode.MOBA && !state.outcome().isFinished &&
             (session is SandboxSession || state.turn().canEndTurn())
     }
-    fun endTurn() { if (canEndTurn()) finish(session.endTurn()) }
-    private fun finish(result: MoveResult) {
+    fun endTurn() { if (canEndTurn()) finish { session.endTurn() } }
+
+    private fun finish(action: () -> MoveResult) {
+        val before = session.snapshot()
+        val actorId = selected?.let(before::pieceAt)?.id()
+        val result = action()
         message = if (result.isSuccess) "Действие выполнено" else result.message
-        if (result.isSuccess) clear()
+        if (!result.isSuccess) return
+
+        clear()
+        val after = session.snapshot()
+        if (actorId == null || after.outcome().isFinished || before.turn().number() != after.turn().number()) return
+        val actor = after.pieces()[actorId] ?: return
+        if (actor.status() != PieceState.Status.BOARD || actor.color() != after.active()) return
+        selected = actor.position()
+        highlights = session.moves(actor.position())
     }
 }

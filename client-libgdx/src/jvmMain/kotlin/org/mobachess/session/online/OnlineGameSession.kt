@@ -87,6 +87,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
     var selectedPiece: Int? = null; private set
     var targets: List<OnlineSquare> = emptyList(); private set
     private var targetRequest: String? = null
+    private var actionRequest: String? = null
     val targetsPending: Boolean get() = targetRequest != null
     private var moveRequest: String? = null
     var moveReceipt: OnlineMoveReceipt? = null; private set
@@ -248,10 +249,8 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
                 }
                 matchPhase = OnlineMatchPhase.MATCH
                 if (oldVersion != confirmed.version) {
-                    clearSelection()
-                    val owner = previous?.items?.offer?.pieceId
                     offerRequest = null
-                    if (owner != null && confirmed.items.offer == null && !confirmed.outcome.finished) select(owner)
+                    refreshSelection(previous, confirmed)
                 }
                 status = if (state!!.outcome.finished) "Матч завершён: ${state!!.outcome.reason}" else "Подтверждён сервером"
             }
@@ -289,6 +288,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
                     draftError = if (accepted) null else "Отклонено: ${message.payload.getString("code", "COMMAND_REJECTED")}"
                 }
                 if (!accepted && message.requestId == offerRequest) offerRequest = null
+                if (!accepted) restoreAfterRejection(message)
                 if (message.requestId == draftResignRequest && !accepted) {
                     draftResignPending = false; draftResignRequest = null
                 }
@@ -315,6 +315,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
                 status = "ProtocolError: ${message.payload.getString("code", "UNKNOWN")}"; transport?.close()
             }
             "Error" -> {
+                restoreAfterRejection(message)
                 status = "Ошибка игрового сервера: ${message.payload.getString("code", "UNKNOWN")}"
                 if (matchPhase == OnlineMatchPhase.DRAFT && (message.matchId == null || message.matchId == matchId)) {
                     draftError = status
@@ -397,13 +398,28 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
         return true
     }
 
+    private fun refreshSelection(previous: ClientGameState?, current: ClientGameState) {
+        // Берём текущий выбор, чтобы ответ сервера не отменял ПКМ или выбор другой фигуры.
+        val focus = previous?.items?.offer?.pieceId ?: selectedPiece
+        clearSelection()
+        if (focus == null || previous == null || current.outcome.finished ||
+            previous.turnNumber != current.turnNumber || previous.activeSide != current.activeSide ||
+            previous.viewerSide != current.viewerSide) return
+        select(focus)
+    }
+
+    private fun restoreAfterRejection(message: GameServerMessage) {
+        if (actionRequest != null && message.requestId == actionRequest) selectedPiece?.let(::select)
+    }
+
     fun select(pieceId: Int) {
         if (!connected || state?.items?.offer != null) return
         val current = state ?: return
         val piece = current.pieces.firstOrNull { it.id == pieceId } ?: return
         clearSelection()
         selectedPiece = pieceId
-        if (piece.side != current.viewerSide) return
+        if (piece.side != current.viewerSide || current.activeSide != current.viewerSide ||
+            current.outcome.finished || !piece.moveAvailable) return
         targetRequest = UUID.randomUUID().toString()
         send("GetTargets", mapOf("piece_id" to pieceId), targetRequest!!)
     }
@@ -412,10 +428,10 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
         if (piece.side != state?.viewerSide) return
         val ability = piece.abilities.firstOrNull { it.id == abilityId && it.borrowed == borrowed } ?: return
         if (!connected || !ability.available || ability.selection !in setOf("SQUARE", "NONE", "TARGET_AND_DESTINATION")) return
-        destroyingSight = false
-        selectedItemSlot = null
-        selectedAbility = ability.id; selectedBorrowed = borrowed; selectedTarget = null; targets = emptyList()
-        if (ability.selection == "NONE") { targetRequest = null; cast(); return }
+        clearAction()
+        selectedAbility = ability.id
+        selectedBorrowed = borrowed
+        if (ability.selection == "NONE") { cast(); return }
         queryAbilityTargets()
     }
     private fun queryAbilityTargets() {
@@ -448,8 +464,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
         val payload = mutableMapOf<String, Any>("piece_id" to piece, "ability_id" to ability, "borrowed" to selectedBorrowed)
         target?.let { payload["target"] = mapOf("row" to it.row, "column" to it.column) }
         destination?.let { payload["destination"] = mapOf("row" to it.row, "column" to it.column) }
-        send("CastAbility", payload)
-        clearSelection()
+        sendAction("CastAbility", payload)
     }
     fun move(destination: OnlineSquare, promotion: String? = null): String? {
         if (destroyingSight || selectedItemSlot != null || selectedAbility != null) return null
@@ -461,7 +476,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
         promotion?.let { payload["promotion"] = it }
         val request = UUID.randomUUID().toString()
         moveRequest = request; moveReceipt = null
-        send("MovePiece", payload,request); clearSelection()
+        sendAction("MovePiece", payload, request)
         return request
     }
     /** Проверки доступности — только UX; окончательное решение принимает сервер. */
@@ -509,9 +524,8 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
         if (!canUseItem(piece, slot)) return false
         val current = state ?: return false
         val item = current.items.inventory(piece)!!.slots[slot]
-        selectedAbility = null; selectedBorrowed = false; selectedTarget = null
-        destroyingSight = false
-        selectedItemSlot = slot; targets = emptyList(); targetRequest = null
+        clearAction()
+        selectedItemSlot = slot
         if (current.items.catalog.first { it.itemId == item }.targeted) {
             targetRequest = UUID.randomUUID().toString()
             send("GetItemTargets", ItemCommands.query(piece, slot), targetRequest!!)
@@ -526,8 +540,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
         val item = current.items.inventory(piece)!!.slots[slot]
         val targeted = current.items.catalog.first { it.itemId == item }.targeted
         if (targeted != (target != null) || target != null && target !in targets) return false
-        send("UseItem", ItemCommands.use(piece, slot, target))
-        clearSelection()
+        sendAction("UseItem", ItemCommands.use(piece, slot, target))
         return true
     }
     fun canSelectSightAttack(): Boolean {
@@ -540,8 +553,8 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
     fun selectSightAttack(): Boolean {
         if (!canSelectSightAttack()) return false
         val piece = selectedPiece ?: return false
-        selectedAbility = null; selectedBorrowed = false; selectedTarget = null; selectedItemSlot = null
-        destroyingSight = true; targets = emptyList()
+        clearAction()
+        destroyingSight = true
         targetRequest = UUID.randomUUID().toString()
         send("GetSightTargets", mapOf("piece_id" to piece), targetRequest!!)
         return true
@@ -549,8 +562,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
     fun destroySight(target: OnlineSquare): Boolean {
         val piece = selectedPiece ?: return false
         if (!destroyingSight || !canSelectSightAttack() || target !in targets) return false
-        send("DestroySight", ItemCommands.destroySight(piece, target))
-        clearSelection()
+        sendAction("DestroySight", ItemCommands.destroySight(piece, target))
         return true
     }
     fun sandboxPlace(entry: org.mobachess.match.state.SandboxCatalogEntry, side: org.mobachess.match.state.OnlineSide, square: OnlineSquare): Boolean {
@@ -582,7 +594,28 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
         send("Resign"); return true
     }
     fun leaveQueue() { if (connected && matchId == null) send("QueueLeave") }
-    fun clearSelection() { destroyingSight = false; selectedItemSlot = null; selectedAbility = null; selectedBorrowed = false; selectedTarget = null; selectedPiece = null; targets = emptyList(); targetRequest = null }
+    fun clearSelection() {
+        clearAction()
+        selectedPiece = null
+    }
+
+    private fun clearAction() {
+        destroyingSight = false
+        selectedItemSlot = null
+        selectedAbility = null
+        selectedBorrowed = false
+        selectedTarget = null
+        targets = emptyList()
+        targetRequest = null
+        actionRequest = null
+    }
+
+    private fun sendAction(type: String, payload: Map<String, Any>, requestId: String = UUID.randomUUID().toString()) {
+        clearAction()
+        actionRequest = requestId
+        send(type, payload, requestId)
+    }
+
     private fun send(type: String, payload: Map<String, Any> = emptyMap(), requestId: String = UUID.randomUUID().toString(), expectedVersion: Long? = state?.version ?: draftState?.version) {
         transport?.send(GameProtocol.encode(type, requestId, matchId, expectedVersion, payload))
     }

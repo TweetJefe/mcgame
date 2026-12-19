@@ -52,6 +52,8 @@ class OnlineDragTest {
         assertEquals(1,f.wire.moves().size);assertEquals(f.origin,f.session.state!!.pieces.first().position)
         f.drag.update(.05f);val atDrop=f.drag.pose(f.session.state!!.pieces.first()).anchor
         f.snapshot(2,true);f.drag.update(.01f)
+        assertEquals(3, f.session.selectedPiece)
+        assertFalse(f.session.targetsPending)
         assertEquals(f.destination,f.session.state!!.pieces.first().position)
         val pose=f.session.movements.active.single().pose(f.geometry)
         assertEquals(atDrop.x,pose.anchor.x,.001f);assertEquals(atDrop.y,pose.anchor.y,.001f)
@@ -75,6 +77,10 @@ class OnlineDragTest {
         f.begin();f.targets();f.drag.release(f.end,f.destination,null)
         val request=f.wire.moves().single().getString("request_id")
         f.wire.emit("CommandResult","""{"accepted":false,"code":"KING_IN_CHECK"}""",request=request)
+        assertEquals(3, f.session.selectedPiece)
+        assertTrue(f.session.targetsPending)
+        f.targets()
+        assertTrue(f.destination in f.session.targets)
         f.drag.update(.01f);assertTrue(f.drag.isFloating(3))
         repeat(8){f.drag.update(.05f)}
         assertNull(f.drag.pieceId);assertEquals(f.origin,f.session.state!!.pieces.first().position)
