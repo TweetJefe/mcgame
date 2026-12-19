@@ -1,6 +1,7 @@
 package org.mobachess.transport.game
 
 import org.mobachess.match.state.*
+import org.mobachess.presentation.animation.OnlineClownSplit
 import org.mobachess.presentation.animation.OnlineFinalEvents
 
 /** Согласованный final_five_demo; новые жизни и случайные формы читаются из снимка. */
@@ -37,10 +38,23 @@ object FinalFiveDemo {
             check(group.size == 2 && group.all { it.heroId == "CLOWNGANGER" && it.id in 1_000_000_000..1_900_000_000 })
         }
     }
+    // Развеивание проигрывается по shiva.dispelled, а соперник видит публичный эффект раздвоения.
+    fun expectedVisualIds(state: ClientGameState) = state.events.filter {
+        (it.from != null || it.to != null) && (
+            (it.abilityId in OnlineFinalEvents.abilities && it.abilityId != "shiva.lotus") ||
+                it.effectType in OnlineFinalEvents.effects || it.effectType == OnlineClownSplit.EFFECT
+        )
+    }.map { it.id }.toSet()
+
     fun checkFinal(state: ClientGameState) {
         check(state.turnNumber == 15 && state.version == 36L) { "Unexpected final turn/version: ${state.turnNumber}/${state.version}" }
-        check(state.pieces.size == 9 && state.economy.whiteHalves == 11 && state.economy.blackHalves == 5)
-        check(state.final.births.size == 2 && state.final.births.count { it.corpseId != null } == 2 && state.final.births.map { it.pieceId }.distinct().size == 2)
+        check(state.pieces.size == 8 && state.economy.whiteHalves == 11 && state.economy.blackHalves == 5)
+        val revived = state.final.births.single()
+        check(revived.corpseId != null && revived.casterId == 5)
+        check(state.events.single { it.effectType == "shiva.revived" }.actorId == revived.casterId)
+        check(state.events.single { it.effectType == "shiva.dispelled" }.actorId == 5)
+        check(state.events.none { it.effectType == "shiva.planted" })
+        check(state.pieces.single { it.id == revived.pieceId }.side == OnlineSide.WHITE)
         check(state.final.lotuses.isEmpty() && state.pieces.none { it.body == "WARD" })
         check(state.final.temporaryForms.isEmpty() && state.final.pendingSkip == null)
         val casts = state.events.filter { it.canonicalKind == "ABILITY_USED" }

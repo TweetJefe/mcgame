@@ -15,6 +15,11 @@ fun main() {
         val errors = LinkedBlockingQueue<String>()
         var client = GameWebSocketClient(messages::offer, errors::offer)
         val visuals = OnlineAbilityTimeline()
+        val observedIds = mutableSetOf<Long>()
+        fun observe(before: ClientGameState, after: ClientGameState) {
+            visuals.accept(before, after)
+            observedIds.addAll(visuals.terrainActive.map { it.event.id })
+        }
         fun connect() { client.connect(url) { client.send(GameProtocol.encode("Authenticate", payload = mapOf("ticket" to ticket))) }; await("Authenticated") }
         fun await(type: String, predicate: (GameServerMessage) -> Boolean = { true }): GameServerMessage {
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
@@ -52,7 +57,7 @@ fun main() {
             val na = a.snapshot(after); val nb = b.snapshot(after)
             check(na.version == nb.version && na.economy.whiteHalves == nb.economy.whiteHalves && na.economy.blackHalves == nb.economy.blackHalves)
             FinalFiveDemo.checkProjection(na); FinalFiveDemo.checkProjection(nb)
-            a.visuals.accept(sa, na); b.visuals.accept(sb, nb); sa = na; sb = nb
+            a.observe(sa, na); b.observe(sb, nb); sa = na; sb = nb
         }
         fun cast(peer: Peer, planned: FinalFiveDemo.Cast) {
             val before = state(peer)
@@ -109,8 +114,10 @@ fun main() {
         FinalFiveDemo.checkFinal(sa); FinalFiveDemo.checkFinal(sb)
         val reactions = org.mobachess.presentation.animation.OnlineFinalEvents.effects
         for (peer in listOf(a, b)) {
-            val expected = state(peer).events.filter { (it.abilityId in abilities || it.effectType in reactions) && (it.from != null || it.to != null) }.map { it.id }.toSet()
-            check(peer.visuals.terrainActive.map { it.event.id }.toSet() == expected) { "Missing/extra recipient effects" }
+            val expected = FinalFiveDemo.expectedVisualIds(state(peer))
+            check(peer.observedIds == expected) {
+                "Missing ${expected - peer.observedIds}, extra ${peer.observedIds - expected}"
+            }
             check(peer.visuals.startedCount == expected.size)
             check(peer.visuals.terrainActive.filter { it.event.effectType in reactions }.all { it.destination == it.event.to })
         }
@@ -120,6 +127,6 @@ fun main() {
             check(resumed.pieces == beforeResume.pieces && resumed.economy == beforeResume.economy && resumed.events == beforeResume.events && resumed.lightning == beforeResume.lightning && resumed.terrain == beforeResume.terrain && resumed.life == beforeResume.life && resumed.final == beforeResume.final &&
                 !peer.visuals.busy && peer.visuals.startedCount == count)
         }
-        println("FINAL_FIVE_WSS_SMOKE_PASSED: ten native abilities plus borrowed shapeshift, two-stage targets, illusion privacy, box, temporary forms, resurrection, lotus, time skip, 13 turns, recipient privacy, duplicate CastAbility, ResumeMatch without replay; version=${sa.version}")
+        println("FINAL_FIVE_WSS_SMOKE_PASSED: ten native abilities plus borrowed shapeshift, two-stage targets, illusion privacy, box, temporary forms, Samsara, dispel, time skip, 13 turns, recipient privacy, duplicate CastAbility, ResumeMatch without replay; version=${sa.version}")
     } }
 }

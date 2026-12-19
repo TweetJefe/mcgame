@@ -25,7 +25,11 @@ object OnlineSkillIconCatalog {
         val hero = HeroType.entries.first { it.name == id }
         SkillIconCatalog.slots(hero).mapIndexed { index, slot ->
             OnlineSkillArt(index, skills[index], slot.iconPath,
-                if (skills[index] == "EBISU_LUCK") "Испытать удачу" else slot.title)
+                when (skills[index]) {
+                    "EBISU_LUCK" -> "Богатый улов"
+                    "shiva.rebirth" -> "Сансара"
+                    else -> slot.title
+                })
         }
     } + ("BABA_YAGA" to listOf(
         OnlineSkillArt(1, "yaga.transform", SkillIconCatalog.slots(HeroType.IZBA)[1].iconPath,

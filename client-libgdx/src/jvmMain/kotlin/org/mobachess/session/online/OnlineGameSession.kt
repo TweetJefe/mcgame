@@ -99,6 +99,8 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
     private var retryTask: AutoCloseable? = null
     private data class PendingBuy(val requestId: String, val matchId: String, val version: Long, val appliedVersion: Long? = null)
     private var pendingBuy: PendingBuy? = null
+    private var offerRequest: String? = null
+    val resolvingOffer: Boolean get() = offerRequest != null
     val buyPending: Boolean get() = pendingBuy != null
     var purchaseError: String? = null; private set
     var storageStatus: String? = null; private set
@@ -107,6 +109,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
     fun connect() { retryPolicy.reset(); connectAttempt() }
     private fun connectAttempt() {
         if (disposed || draftCancellation != null) return
+        offerRequest = null
         retryTask?.close(); retryTask = null
         presence.clear(); draftSnapshotReady = false; draftError = null
         moveRequest = null; moveReceipt = null
@@ -244,7 +247,12 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
                     if (pending.matchId == confirmed.matchId && pending.appliedVersion?.let { confirmed.version >= it } == true) pendingBuy = null
                 }
                 matchPhase = OnlineMatchPhase.MATCH
-                if (oldVersion != state?.version) clearSelection()
+                if (oldVersion != confirmed.version) {
+                    clearSelection()
+                    val owner = previous?.items?.offer?.pieceId
+                    offerRequest = null
+                    if (owner != null && confirmed.items.offer == null && !confirmed.outcome.finished) select(owner)
+                }
                 status = if (state!!.outcome.finished) "Матч завершён: ${state!!.outcome.reason}" else "Подтверждён сервером"
             }
             "SightTargets" -> {
@@ -280,6 +288,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
                 if (matchPhase == OnlineMatchPhase.DRAFT && message.matchId == matchId) {
                     draftError = if (accepted) null else "Отклонено: ${message.payload.getString("code", "COMMAND_REJECTED")}"
                 }
+                if (!accepted && message.requestId == offerRequest) offerRequest = null
                 if (message.requestId == draftResignRequest && !accepted) {
                     draftResignPending = false; draftResignRequest = null
                 }
@@ -376,8 +385,20 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
         send("ClearHeroPlacement", DraftCommands.hero(heroId), expectedVersion = draft.version)
         return true
     }
+    fun resolveItemOffer(choice: String): Boolean {
+        val current = state ?: return false
+        val offer = current.items.offer ?: return false
+        if (!connected || resolvingOffer || matchPhase != OnlineMatchPhase.MATCH || current.outcome.finished ||
+            current.activeSide != current.viewerSide || current.pieces.none { it.id == offer.pieceId && it.side == current.viewerSide } ||
+            (choice != "SELL" && (!offer.canTake || choice !in offer.items))) return false
+        val request = UUID.randomUUID().toString()
+        offerRequest = request
+        send("ResolveItemOffer", mapOf("piece_id" to offer.pieceId, "choice" to choice), request)
+        return true
+    }
+
     fun select(pieceId: Int) {
-        if (!connected) return
+        if (!connected || state?.items?.offer != null) return
         val current = state ?: return
         val piece = current.pieces.firstOrNull { it.id == pieceId } ?: return
         clearSelection()
@@ -448,7 +469,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
         val current = state ?: return false
         val piece = current.pieces.firstOrNull { it.id == pieceId && it.side == current.viewerSide }
             ?: return false
-        return connected && matchPhase == OnlineMatchPhase.MATCH && !current.outcome.finished &&
+        return connected && current.items.offer == null && matchPhase == OnlineMatchPhase.MATCH && !current.outcome.finished &&
             current.items.catalog.isNotEmpty() && current.items.inventory(pieceId) != null &&
             (!current.items.heroShopOnly || piece.body == "KING" ||
                 piece.heroId != null && piece.heroId != "ILLUSION" && !piece.isIllusion)
@@ -478,7 +499,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
     fun canUseItem(pieceId: Int, slot: Int): Boolean {
         val current = state ?: return false
         if (!connected || matchPhase != OnlineMatchPhase.MATCH || current.outcome.finished ||
-            current.activeSide != current.viewerSide || current.items.itemUseUsed ||
+            current.activeSide != current.viewerSide || current.items.offer != null || current.items.itemUseUsed ||
             current.pieces.none { it.id == pieceId && it.side == current.viewerSide }) return false
         val item = current.items.inventory(pieceId)?.slots?.getOrNull(slot) ?: return false
         return item != "LOST_TELESCOPE" && current.items.catalog.any { it.itemId == item }
@@ -511,7 +532,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
     }
     fun canSelectSightAttack(): Boolean {
         val current = state ?: return false
-        return connected && matchPhase == OnlineMatchPhase.MATCH && !current.outcome.finished &&
+        return connected && current.items.offer == null && matchPhase == OnlineMatchPhase.MATCH && !current.outcome.finished &&
             current.activeSide == current.viewerSide && !current.moveUsed &&
             current.pieces.any { it.id == selectedPiece && it.side == current.viewerSide } &&
             current.items.sights.any { it.owner != current.viewerSide }
@@ -533,17 +554,17 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
         return true
     }
     fun sandboxPlace(entry: org.mobachess.match.state.SandboxCatalogEntry, side: org.mobachess.match.state.OnlineSide, square: OnlineSquare): Boolean {
-        if (!sandbox || !connected || sandboxState?.catalog?.contains(entry) != true || state == null) return false
+        if (!sandbox || !connected || state?.items?.offer != null || sandboxState?.catalog?.contains(entry) != true || state == null) return false
         val payload = mutableMapOf<String, Any>("body" to entry.body, "side" to side.name,
             "position" to mapOf("row" to square.row,"column" to square.column))
         entry.heroId?.let { payload["hero_id"] = it }
         send("SandboxPlace",payload); clearSelection(); return true
     }
-    fun sandboxClear() { if (sandbox && connected && state != null) { send("SandboxClear"); clearSelection() } }
-    fun sandboxResetResources() { if (sandbox && connected && state != null) { send("SandboxResetResources"); clearSelection() } }
+    fun sandboxClear() { if (sandbox && connected && state != null && state?.items?.offer == null) { send("SandboxClear"); clearSelection() } }
+    fun sandboxResetResources() { if (sandbox && connected && state != null && state?.items?.offer == null) { send("SandboxResetResources"); clearSelection() } }
     fun canEndTurn(): Boolean {
         val current = state ?: return false
-        return connected && matchPhase == OnlineMatchPhase.MATCH && !current.outcome.finished &&
+        return connected && current.items.offer == null && matchPhase == OnlineMatchPhase.MATCH && !current.outcome.finished &&
             current.activeSide == current.viewerSide && (sandbox || current.moveUsed)
     }
     fun endTurn() { if (canEndTurn()) { send("EndTurn"); clearSelection() } }

@@ -27,8 +27,18 @@ class HeroAbilityHelpTest {
     @Test fun heroesMenuUsesOnlineEbisuGuideAndDoesNotPresentLocalSwallow() {
         val entry = org.mobachess.presentation.HeroGuide().entry(HeroType.PUDGE)
         assertEquals("Эбису", entry.name)
-        assertTrue(entry.paragraphs.any { "Испытать удачу" in it })
+        assertTrue(entry.paragraphs.any { "Богатый улов" in it })
         assertFalse(entry.paragraphs.any { "Проглотить" in it })
+    }
+
+    @Test fun samsaraUsesTheExistingRebirthIconAndSeparateOnlineGuide() {
+        val online = HeroAbilityHelp.resolve("SHIVA", 1, "shiva.rebirth", HelpContext.ONLINE)!!
+        val local = HeroAbilityHelp.resolve("SHIVA", 1, "shiva.rebirth", HelpContext.LOCAL)!!
+        assertEquals("Сансара", online.title)
+        assertEquals("Воскрешение", local.title)
+        val art = org.mobachess.assets.OnlineSkillIconCatalog.forAbility("shiva.rebirth")!!
+        assertEquals(online.title, art.title)
+        assertNotNull(art.iconPath)
     }
 
     @Test fun everyCharacterAndFormHasGuide() {

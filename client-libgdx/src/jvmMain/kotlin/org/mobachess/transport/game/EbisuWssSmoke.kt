@@ -86,7 +86,8 @@ fun main() {
         val luckState = state(white)
         val outcome = luckState.events.single { it.effectType == "ebisu.luck" }.effectAttributes
         val reels = (0..2).map { outcome["reel_$it"] }
-        check(reels.toSet().size == if (outcome["item"].isNullOrEmpty()) 3 else 1)
+        val offer = requireNotNull(luckState.items.offer)
+        check(reels == offer.items && reels.toSet().size == 3 && state(black).items.offer == null)
         check(sa.pieces.any { it.id == 3 } && sa.pieces.first { it.id == 2 }.storedPieceId == null)
         check(sa.pieces.first { it.id == 2 }.ultimateCharge == 0)
         white.send("CastAbility", beforeLuck, luckPayload, luckRequest)
@@ -94,6 +95,9 @@ fun main() {
         val repeated = white.snapshot(luckState.version)
         check(repeated.version == luckState.version && repeated.pieces == luckState.pieces && repeated.items == luckState.items && repeated.events == luckState.events)
         white.visuals.accept(luckState, repeated); check(white.visuals.startedCount == 2)
+        white.send("ResolveItemOffer", luckState, mapOf("piece_id" to offer.pieceId, "choice" to offer.items[1]))
+        sync(luckState.version + 1)
+        check(state(white).items.offer == null && state(white).items.inventory(2)?.slots?.first() == offer.items[1])
         move(white, 2, 5, 3); move(black, 5, 7, 7)
         check(sa.turnNumber == 5 && a.visuals.startedCount == 2 && b.visuals.startedCount == 2)
         val beforeResume = state(white); val count = white.visuals.startedCount

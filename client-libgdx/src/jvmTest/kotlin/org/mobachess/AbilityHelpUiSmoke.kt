@@ -107,7 +107,7 @@ class AbilityHelpUiSmoke {
                 emit("Snapshot", """{"phase":"ACTIVE","viewer_side":"WHITE","active_side":"WHITE","turn_number":1,"move_used":false,
                     "pieces":[
                     {"id":1,"side":"WHITE","body":"ROOK","hero_id":"PUDGE","position":{"row":1,"column":1},"cooldown":0,"ultimate_charge":7,"abilities":[
-                    {"id":"HOOK","display_name":"Крюк","selection":"SQUARE","available":true},{"id":"EBISU_LUCK","display_name":"Испытать удачу","selection":"NONE","available":true}]},
+                    {"id":"HOOK","display_name":"Крюк","selection":"SQUARE","available":true},{"id":"EBISU_LUCK","display_name":"Богатый улов","selection":"NONE","available":true}]},
                     {"id":2,"side":"WHITE","body":"BISHOP","hero_id":"ARES","position":{"row":2,"column":3},"abilities":[{"id":"SPEAR","display_name":"Копьё","selection":"SQUARE","available":true}]},
                     {"id":3,"side":"WHITE","body":"BISHOP","hero_id":"GINSENG","position":{"row":3,"column":5},"abilities":[
                     {"id":"DISPLACE","display_name":"Сдвиг","selection":"SQUARE","available":true},{"id":"COPY_SPELL","display_name":"Копирование","selection":"SQUARE","available":true},
@@ -126,7 +126,7 @@ class AbilityHelpUiSmoke {
                     hover("online-hud-skill-1")
                 }
                 step(.55f) {
-                    assertPopupContains("Испытать удачу")
+                    assertPopupContains("Богатый улов")
                     assertFalse(popupText().contains("Проглотить"))
                     capture("pudge-ultimate")
                     val before = sent.size
@@ -206,7 +206,7 @@ class AbilityHelpUiSmoke {
                 step { hover("hud-skill-1") }
                 step(.55f) {
                     assertPopupContains("Проглотить")
-                    assertFalse(popupText().contains("Испытать удачу"))
+                    assertFalse(popupText().contains("Богатый улов"))
                     capture("local-pudge-ultimate")
                     local?.hide(); local?.dispose(); local = null
                     setupEdges()

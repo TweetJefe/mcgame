@@ -18,7 +18,10 @@ import game.heroes.HeroType
 import model.FigureColor
 import org.mobachess.assets.setUiFontScale
 import org.mobachess.assets.GameAssets
+import org.mobachess.match.state.OnlineItemOffer
+import org.mobachess.presentation.animation.BountyCoinAnimation
 import org.mobachess.presentation.animation.EbisuLuckAnimation
+import org.mobachess.presentation.help.ItemGuide
 import org.mobachess.presentation.animation.OnlineAbilityTimeline
 import org.mobachess.presentation.hud.OnlineHeroHudModel
 import org.mobachess.render.CircularPortraitRenderer
@@ -33,7 +36,15 @@ internal class OnlineHeroHud(
     val layout = HudLayout(assets.texture(assets.hudPath).width, assets.texture(assets.hudPath).height)
     private val portrait = Portrait()
     private val controls = Group().apply { touchable = Touchable.childrenOnly }
-    private val luckStatus = Label("", skin).apply { name = "online-ebisu-luck-status"; isVisible = false; setAlignment(Align.center); setUiFontScale(.88f); touchable = Touchable.disabled }
+    private val luckStatus = Label("", Label.LabelStyle(skin.get("small", Label.LabelStyle::class.java)).apply {
+        background = surface("271D18F5")
+        fontColor = Color.valueOf("FFE4A0")
+    }).apply {
+        name = "online-ebisu-luck-status"
+        isVisible = false
+        setAlignment(Align.center)
+        touchable = Touchable.disabled
+    }
     private val resources = Label("", skin, "small").apply { name = "online-hero-resources"; setAlignment(Align.center); touchable = Touchable.disabled }
     private val inventorySize = layout.itemSlot(0).width
     private val inventorySpacing = layout.itemSlot(1).x - layout.itemSlot(0).x - inventorySize
@@ -50,10 +61,11 @@ internal class OnlineHeroHud(
         val circle = layout.portrait
         portrait.setBounds(circle.x-circle.radius,circle.y-circle.radius,circle.radius*2,circle.radius*2)
         addActor(portrait); addActor(controls)
-        luckStatus.setBounds(layout.bounds.x, 219f, layout.bounds.width, 25f)
+        val first = layout.itemSlot(0)
+        val last = layout.itemSlot(2)
+        luckStatus.setBounds(first.x - 6f, first.y + first.height + 12f, last.x + last.width - first.x + 12f, 27f)
         resources.setBounds(layout.bounds.x, 197f, layout.bounds.width, 22f)
         addActor(luckStatus); addActor(resources)
-        val first = layout.itemSlot(0)
         luckReels.setBounds(first.x-inventorySpacing/2,first.y+(first.height-inventorySize)/2,
             3*(inventorySize+inventorySpacing),inventorySize)
         addActor(luckReels)
@@ -62,8 +74,9 @@ internal class OnlineHeroHud(
     fun refresh(focusedId: Int?, luck: OnlineAbilityTimeline.Playing?) {
         val state = session.state
         isVisible = state != null
-        val model = OnlineHeroHudModel.from(state, luck?.event?.actorId ?: focusedId)
-        val key = "${state?.version}:$model:${session.connected}:${session.selectedAbility}:${session.selectedBorrowed}:${session.selectedItemSlot}:${luck?.event?.id}"
+        val offer = state?.items?.offer
+        val model = OnlineHeroHudModel.from(state, luck?.event?.actorId ?: offer?.pieceId ?: focusedId)
+        val key = "$offer:${session.resolvingOffer}:${state?.version}:$model:${session.connected}:${session.selectedAbility}:${session.selectedBorrowed}:${session.selectedItemSlot}:${luck?.event?.id}"
         if (key != signature) {
             abilityHelp.hide()
             signature = key; controls.clearChildren()
@@ -85,7 +98,7 @@ internal class OnlineHeroHud(
             model.skills.forEach { skill ->
                 val index = skill.slot
                 val ability = skill.ability
-                val ready = session.connected && model.own && state?.outcome?.finished == false && ability?.available == true && luck == null
+                val ready = session.connected && model.own && state?.outcome?.finished == false && ability?.available == true && luck == null && offer == null
                 val rect = if (index < 2) layout.skillSlot(index) else layout.skillSlot((index-2)%2).let {
                     Rectangle(it.x+11f,it.y+it.height+8f+((index-2)/2)*58f,48f,48f)
                 }
@@ -103,6 +116,8 @@ internal class OnlineHeroHud(
                     !model.own || skill.passive -> ""
                     !session.connected -> "Нет подключения к серверу"
                     state?.outcome?.finished == true -> "Матч завершён"
+                    ready && ability?.id == EbisuLuckAnimation.ABILITY && model.inventory.size == 3 && model.inventory.none { it == null } ->
+                        "Инвентарь полон. Улов можно только продать"
                     ready -> "Готово"
                     else -> unavailableReason(ability?.code)
                 }
@@ -122,7 +137,9 @@ internal class OnlineHeroHud(
                     name = "online-hud-key-${if(index == 0) "Q" else "W"}"
                 })
             }
-            for(slot in 0..2) {
+            if (offer != null && luck == null) {
+                showOffer(offer)
+            } else for(slot in 0..2) {
                 val itemId = model.inventory.getOrNull(slot)
                 val image = itemId?.let(assets::itemIcon)?.let(::TextureRegionDrawable)
                 val button = iconButton(image,image,layout.itemSlot(slot),"online-use-item-$slot") {
@@ -137,15 +154,80 @@ internal class OnlineHeroHud(
             }
         }
         luckReels.present(luck)
-        luckStatus.isVisible = luck != null
-        if(luck != null) {
+        luckStatus.isVisible = luck != null || offer != null
+        resources.isVisible = !luckStatus.isVisible
+        if (luck == null && offer != null) {
+            luckStatus.setText(when {
+                !session.connected -> "Ожидаем подключения…"
+                session.resolvingOffer -> "Подтверждаем выбор…"
+                !offer.canTake -> "Инвентарь полон"
+                else -> "Выберите один предмет"
+            })
+        } else if (luck != null) {
             val winner = luck.event.effectAttributes["item"].orEmpty()
             luckStatus.setText(when {
+                luck.event.effectAttributes["choice"] == "true" -> "Богатый улов"
                 luck.age < EbisuLuckAnimation.lastStop -> "Испытывает удачу..."
                 winner.isEmpty() -> "Ничего не выпало"
                 else -> "Выигрыш: " + (state?.items?.catalog?.firstOrNull { it.itemId == winner }?.name ?: winner)
             })
         }
+    }
+
+    private fun showOffer(offer: OnlineItemOffer) {
+        val enabled = session.connected && !session.resolvingOffer
+        offer.items.forEachIndexed { index, id ->
+            val rect = layout.itemSlot(index)
+            val image = assets.itemIcon(id)?.let(::TextureRegionDrawable)
+            val style = ImageButton.ImageButtonStyle().apply {
+                imageUp = image
+                imageDisabled = image
+                up = surface("C9A15A")
+                over = surface("FFF1A3")
+                down = surface("A87531")
+                disabled = surface("574E40")
+            }
+            val item = iconButton(image, image, rect, "online-catch-item-$index", style) {
+                session.resolveItemOffer(id)
+            }
+            item.isDisabled = !enabled || !offer.canTake
+            if (!offer.canTake) item.image.color = Color(.6f, .6f, .6f, 1f)
+            val guide = ItemGuide.entry(id)
+            val title = session.state?.items?.catalog?.firstOrNull { it.itemId == id }?.name ?: id
+            tooltip(item, if (guide == null) title else "$title\n${guide.description}")
+        }
+
+        val first = layout.itemSlot(0)
+        val last = layout.itemSlot(2)
+        // Лицевая сторона монеты с бликом в десятом кадре спрайт-листа.
+        val coin = TextureRegion(assets.texture(BountyCoinAnimation.PATH), 346, 530, 144, 144)
+        val button = Button(Button.ButtonStyle().apply {
+            up = surface("BF9958")
+            over = surface("FFE099")
+            down = surface("906738")
+            disabled = surface("645748")
+        }).apply {
+            name = "online-sell-catch"
+            setBounds(first.x - 6f, first.y - 44f, last.x + last.width - first.x + 12f, 32f)
+            setProgrammaticChangeEvents(false)
+            isDisabled = !enabled
+            val content = Table().apply {
+                background = surface("301F19")
+                touchable = Touchable.disabled
+                add(Label("Продать улов  +${offer.saleGold}", this@OnlineHeroHud.skin, "small").apply {
+                    color = Color.valueOf("FFE4A0")
+                    setUiFontScale(1f)
+                })
+                add(Image(coin)).size(24f).padLeft(3f)
+            }
+            add(content).grow().pad(2f)
+            addListener(object : ChangeListener() {
+                override fun changed(event: ChangeEvent?, actor: Actor?) {
+                    if (!isDisabled) session.resolveItemOffer("SELL")
+                }
+            })
+        }
+        controls.addActor(button)
     }
 
     fun activateSkill(index: Int): Boolean {
@@ -163,6 +245,8 @@ internal class OnlineHeroHud(
         "ULTIMATE_NOT_READY" -> "Не хватает зарядов ульты"
         "ABILITY_ALREADY_USED" -> "Способность в этом ходу уже использована"
         "WRONG_PLAYER" -> "Ход соперника"
+        "NO_REVIVAL_TARGET" -> "Нет погибших союзников для воскрешения"
+        "NO_REVIVAL_SPACE" -> "Нет свободной клетки на своей половине"
         "NO_SUMMON_SPACE" -> "Нет свободной клетки на горизонтали пешек"
         "INVENTORY_FULL" -> "Нет свободного слота для предмета"
         "POTTED" -> "Фигура превращена в горшок"

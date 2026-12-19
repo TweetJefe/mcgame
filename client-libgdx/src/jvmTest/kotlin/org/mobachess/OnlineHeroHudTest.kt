@@ -23,7 +23,7 @@ class OnlineHeroHudTest {
         val hud = OnlineHeroHudModel.from(state(),2)
         assertTrue(hud.own);assertEquals(2,hud.cooldown);assertEquals(1,hud.ultimateCharge)
         assertEquals(listOf("HOOK","EBISU_LUCK"),hud.skills.map { it.ability!!.id })
-        assertEquals("Испытать удачу",hud.skills[1].title)
+        assertEquals("Богатый улов",hud.skills[1].title)
         assertTrue(hud.skills[1].ability!!.available)
         assertFalse(hud.skills[0].ability!!.available)
         assertEquals("NONE",hud.skills[1].ability!!.selection)

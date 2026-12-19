@@ -29,7 +29,7 @@ object LifeTrioDemo {
     fun checkCast(state: ClientGameState, ability: String) {
         when (ability.substringAfter('.').uppercase()) {
             "SUMMON_YAGA" -> check(state.pieces.single { it.id == 10 }.let { it.heroId == "BABA_YAGA" && it.body == "PAWN" && it.position == OnlineSquare(1, 3) })
-            "VINE" -> check(state.life.vines.single().cells == listOf(OnlineSquare(4, 5), OnlineSquare(3, 5), OnlineSquare(2, 5)))
+            "VINE" -> check(state.life.vines.single().cells == listOf(OnlineSquare(4, 5), OnlineSquare(3, 5)))
             "REBIRTH" -> check(state.pieces.single { it.id == 3 }.body == "EGG" && state.life.eggs.single().pieceId == 3)
             "FOREST" -> check(state.pieces.filter { it.tree }.map { it.id }.toSet() == setOf(6, 7))
             "PULL", "SHUFFLE" -> {

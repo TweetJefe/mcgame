@@ -103,6 +103,9 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         menuButton.toFront()
     }
     private val menuButton = button("Меню", "online-menu", ::openPauseMenu)
+    private val editorButton = button("Редактор", "online-sandbox-editor") {
+        shop.close(); sandboxEditor?.open(); menuButton.toFront()
+    }
     private val pauseMenu = Table().apply { isVisible = false }
     private val heroHud = OnlineHeroHud(assets, skin, session, ::background)
     private val endTurn = MatchEndTurnButton(assets) {
@@ -150,9 +153,7 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
             top().right().padTop(124f).padRight(24f)
             add(clocks)
         }
-        if(session.sandbox) header.add(button("Редактор","online-sandbox-editor") {
-            shop.close(); sandboxEditor?.open(); menuButton.toFront()
-        }).size(160f,54f).padRight(12f)
+        if(session.sandbox) header.add(editorButton).size(160f,54f).padRight(12f)
         header.add(openShop).size(80f).right()
         root.add(header).growX().row()
         root.add().grow().row()
@@ -227,7 +228,7 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
             override fun touchDown(screenX: Int, screenY: Int, pointer: Int, button: Int): Boolean {
                 if(pointer!=0 || button!=Input.Buttons.LEFT) return false
                 drag.cancel()
-                if (shop.isVisible || pauseMenu.isVisible || sandboxEditor?.isVisible == true) return true
+                if (session.state?.items?.offer != null || shop.isVisible || pauseMenu.isVisible || sandboxEditor?.isVisible == true) return true
                 val point = viewport.unproject(Vector2(screenX.toFloat(), screenY.toFloat()))
                 val square = geometry.cell(point.x, point.y) ?: return false
                 val destination = OnlineSquare(square.row, square.column)
@@ -303,6 +304,13 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
             .forEach(boardSoundPlayer::play)
         val state = session.state
         kingThreat.refresh(org.mobachess.presentation.KingThreatPresentation.online(state))
+        editorButton.isDisabled = state?.items?.offer != null
+        if (editorButton.isDisabled) {
+            drag.cancel()
+            if (shop.isVisible) shop.close()
+            sandboxEditor?.cancelPlacement()
+            sandboxEditor?.isVisible = false
+        }
         shop.refresh()
         sandboxEditor?.refresh()
         val focusedId = (shop.pieceId ?: session.selectedPiece)?.takeIf { session.sightPulses.pieceAlpha(it) > 0f }
@@ -377,6 +385,10 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         if (ebisuElapsed > 80f) { System.err.println("EBISU_UI_SMOKE_TIMEOUT: ${session.status}; version=${state.version}"); captureSmoke(); Gdx.app.exit(); return }
         if (state.activeSide != state.viewerSide || state.version == ebisuPendingVersion || session.visuals.active.isNotEmpty()) return
         val hero = state.pieces.firstOrNull { it.heroId != null && it.side == state.viewerSide }
+        state.items.offer?.let {
+            if (session.resolveItemOffer(it.items.first())) ebisuPendingVersion = state.version
+            return
+        }
         val ability = if (state.viewerSide == OnlineSide.WHITE && !state.abilityUsed) when (state.turnNumber) { 1 -> "HOOK"; 3 -> EbisuLuckAnimation.ABILITY; else -> null } else null
         if (ability != null && hero != null) {
             if (session.selectedPiece != hero.id) { session.select(hero.id); return }
@@ -540,7 +552,7 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         if (state.turnNumber == 15) {
             if (session.visuals.busy) return
             org.mobachess.transport.game.FinalFiveDemo.checkFinal(state)
-            val expected = state.events.filter { (it.abilityId in org.mobachess.presentation.animation.OnlineFinalEvents.abilities || it.effectType in org.mobachess.presentation.animation.OnlineFinalEvents.effects) && (it.from != null || it.to != null) }.map { it.id }.toSet()
+            val expected = org.mobachess.transport.game.FinalFiveDemo.expectedVisualIds(state)
             check(terrainObservedIds == expected && session.visuals.startedCount == expected.size) { "Missing/extra final hero effects: $terrainObservedIds versus $expected" }
             if (!threeResumed) { threeResumed = true; threeResumeCount = session.visuals.startedCount; threeResumeState = state; session.connect(); return }
             if (session.connected && state !== threeResumeState) {

@@ -157,6 +157,34 @@ class OnlineItemsTest {
         }
         override fun close() = session.close()
     }
+    @Test fun catchSelectionIsVersionedAndWaitsForTheAuthoritativeInventory() {
+        Harness().use { h ->
+            val offers = """{"piece_id":3,"items":["WITHERED_BRANCH","GINSENGS_ROOT","PIRATES_SIGHT"],"can_take":true,"sale_gold":2}"""
+            val third = """{"item_id":"PIRATES_SIGHT","name":"Sight","price":3,"targeted":true}"""
+            val shop = items().replace(catalog, catalog.dropLast(1) + ",$third]").dropLast(1) + ""","offer":$offers}"""
+            h.wire.emit("Snapshot", payload(shop), 2)
+            val snapshot = h.session.state!!
+            assertFalse(h.session.canOpenShop(3))
+            assertFalse(h.session.resolveItemOffer("POCKET_WARRIOR"))
+            h.session.clearSelection()
+            assertTrue(h.session.resolveItemOffer("GINSENGS_ROOT"))
+            val command = JsonReader().parse(h.wire.sent.last())
+            assertEquals("ResolveItemOffer", command.getString("type"))
+            assertEquals(2L, command.getLong("expected_version"))
+            assertEquals("GINSENGS_ROOT", command.get("payload").getString("choice"))
+            assertEquals(3, command.get("payload").getInt("piece_id"))
+            assertFalse(h.session.resolveItemOffer("SELL"))
+            assertSame(snapshot, h.session.state)
+            h.wire.emit("CommandResult", """{"accepted":false,"code":"STALE_VERSION"}""", 2, command.getString("request_id"))
+            assertTrue(h.session.resolveItemOffer("SELL"))
+            h.wire.emit("Snapshot", payload(items(), gold = 24), 3)
+            assertFalse(h.session.resolveItemOffer("SELL"))
+            assertEquals(3, h.session.selectedPiece)
+            assertTrue(h.session.canOpenShop(3))
+            assertEquals(1, h.session.goldIncome.active.size)
+        }
+    }
+
     @Test fun buyUsesRealEnvelopeAndWaitsForAuthoritativeSnapshot() {
         Harness().use { h ->
             val before = h.session.state!!

@@ -353,3 +353,13 @@ tasks.register<JavaExec>("endTurnUiSmoke") {
         kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
     workingDir(rootProject.projectDir)
 }
+
+tasks.register<JavaExec>("ebisuCatchUiSmoke") {
+    group = "verification"
+    description = "Выбор и продажа улова Эбису в матче и песочнице"
+    dependsOn("jvmTestClasses")
+    mainClass.set("org.mobachess.EbisuCatchUiSmoke")
+    classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
+        kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+}
