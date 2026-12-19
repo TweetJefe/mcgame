@@ -15,3 +15,5 @@ public class AresEnemyTargetsTest {
  @Test public void enemyIsPinnedAgainstAllyWithoutStunningAlly(){var g=setup();put(g,FigureColor.BLACK,2);put(g,FigureColor.WHITE,4);cast(g);assertEquals(FigureColor.BLACK,g.getPieceState(p(3)).color());assertTrue(g.getPieceState(p(3)).isStunned());assertFalse(g.getPieceState(p(4)).isStunned());}
  @Test public void bothEnemiesAreStunnedIncludingOrdinaryPawns(){var g=setup();put(g,FigureColor.BLACK,2);put(g,FigureColor.BLACK,4);cast(g);assertTrue(g.getPieceState(p(3)).isStunned());assertTrue(g.getPieceState(p(4)).isStunned());}
 }
+
+//
