@@ -22,7 +22,7 @@ public class HeroRegistryTest {
     @Test public void factoryReusesOneStrategyPerTypeAndIncludesPassiveFigures() {
         HeroRegistry heroes = HeroRegistry.fromRules(HeroRules.prototype());
         assertTrue(heroes.get(HeroType.PUDGE) instanceof PudgeHero);
-        for (HeroType type : HeroType.values()) {
+        for (HeroType type : HeroType.localValues()) {
             assertEquals(type, heroes.get(type).type());
             assertSame(heroes.get(type), heroes.get(type));
         }

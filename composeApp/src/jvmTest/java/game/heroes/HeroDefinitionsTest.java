@@ -73,7 +73,7 @@ public class HeroDefinitionsTest {
             assertTrue("Native strategy required for " + definition.type(),
                     heroes.get(definition.type()) instanceof AbstractHero);
         }
-        assertEquals(Set.of(HeroType.values()), registered);
+        assertEquals(Set.of(HeroType.localValues()), registered);
         assertEquals("Пудж-Ладья", PudgeDefinition.INSTANCE.displayName());
         assertEquals(Set.of(Rook.class), PudgeDefinition.INSTANCE.supportedBodies());
         assertEquals(Set.of(Pawn.class), HeroDefinitions.get(HeroType.BABA_YAGA).supportedBodies());

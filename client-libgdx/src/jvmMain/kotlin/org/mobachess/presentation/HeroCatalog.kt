@@ -15,6 +15,10 @@ class HeroCatalog {
     val groups = listOf(DraftRole.PAWN, DraftRole.KNIGHT, DraftRole.BISHOP, DraftRole.ROOK)
 
     fun heroes(role: DraftRole): List<HeroType> = draft.heroes().filter { DraftRole.of(draft.definition(it)) == role }
+    /** В справочнике доступны и герои, чьи правила реализованы только на сервере. */
+    fun galleryHeroes(role: DraftRole): List<HeroType> =
+        if (role == DraftRole.KNIGHT) heroes(role) + HeroType.KRAMPUS else heroes(role)
+
     fun definition(hero: HeroType): HeroDefinition<*> = registry.get(hero).definition()
     fun name(hero: HeroType): String = definition(hero).displayName()
     fun abilities(hero: HeroType): String = registry.get(hero).abilities().joinToString(" • ") { it.displayName }

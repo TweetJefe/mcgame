@@ -81,22 +81,6 @@ class OnlineDraftUiSmoke {
                     input.touchDown(position.x.toInt(), position.y.toInt(), 0, mouseButton)
                     input.touchUp(position.x.toInt(), position.y.toInt(), 0, mouseButton)
                 }
-                fun verifyTeaser() {
-                    val teaser = checkNotNull(ui.stage.root.findActor<Actor>("draft-knight-teaser"))
-                    assertEquals(com.badlogic.gdx.scenes.scene2d.Touchable.disabled, teaser.touchable)
-                    val snapshot = active.draftState
-                    val commandCount = sent.size
-                    val disabled = ui.stage.root.findActor<Button>("online-confirm").isDisabled
-                    for (mouseButton in listOf(Input.Buttons.LEFT, Input.Buttons.RIGHT, Input.Buttons.MIDDLE)) {
-                        click(teaser, mouseButton); draw()
-                        assertEquals(commandCount, sent.size)
-                        assertSame(snapshot, active.draftState)
-                        assertEquals(disabled, ui.stage.root.findActor<Button>("online-confirm").isDisabled)
-                        assertTrue(all(ui.stage.root).filterIsInstance<Dialog>().isEmpty())
-                    }
-                    assertTrue(snapshot!!.catalog.none { it.id == "KRAMPUS" })
-                    assertTrue(snapshot.availableHeroes.none { it == "KRAMPUS" })
-                }
                 fun screenshot(name: String) {
                     val pixmap = Pixmap.createFromFrameBuffer(0, 0, Gdx.graphics.backBufferWidth, Gdx.graphics.backBufferHeight)
                     try { PixmapIO.writePNG(Gdx.files.absolute(System.getProperty("mobachess.draftUiCapture") + "/$name.png"), pixmap, -1, true) }
@@ -127,9 +111,9 @@ class OnlineDraftUiSmoke {
                     }
                     fun ids(names: List<String>) = names.joinToString { "\"$it\"" }
                     fun done(kind: String) = ids(completed.filterIndexed { i, _ -> steps[i].endsWith(kind) })
-                    val available = catalog.heroes().map { it.name }.filterNot { it in completed }
+                    val available = (catalog.heroes().map { it.name } + "KRAMPUS").filterNot { it in completed }
                     return """{"player_names":{"WHITE":"PlayerOne","BLACK":"ТестовыйСоперник"},"phase":"SELECTION","step":${completed.size},
-                      "viewer_side":"WHITE","expected":{${stepJson(completed.size)}},"catalog":[$catalogJson],
+                      "viewer_side":"WHITE","expected":{${stepJson(completed.size)}},"catalog":[$catalogJson,{"id":"KRAMPUS","display_name":"Крампус","role":"KNIGHT"}],
                       "quotas":{"PAWN":2,"BISHOP":1,"KNIGHT":1,"ROOK":1},"order":[$order],"bans":[${done("BAN")}],
                       "rosters":{"WHITE":[${done("WHITE PICK")}],"BLACK":[${done("BLACK PICK")}]},"available_heroes":[${ids(available)}],
                       "assignments":[],"placement_targets":{},"resign_counts_as_loss":$penalty,
@@ -154,8 +138,12 @@ class OnlineDraftUiSmoke {
                 emit("DraftSnapshot", selectionPayload)
                 draw()
                 verifyBranches(sequence)
-                verifyTeaser()
-                screenshot("krampus-teaser")
+                val krampus = ui.stage.root.findActor<Actor>("online-hero-KRAMPUS")
+                assertNotNull(krampus)
+                assertNull(ui.stage.root.findActor<Actor>("draft-knight-teaser"))
+                click(krampus, Input.Buttons.LEFT); draw()
+                assertFalse(ui.stage.root.findActor<Button>("online-confirm").isDisabled)
+                screenshot("draft-gallery")
                 val knights = catalog.heroes().filter { game.draft.DraftRole.of(catalog.definition(it)).name == "KNIGHT" }
                 val frames = (1..5).map { ui.stage.root.findActor<Actor>("draft-knight-slot-$it") }
                 knights.forEachIndexed { index, id ->
@@ -271,7 +259,6 @@ class OnlineDraftUiSmoke {
                 emit("DraftSnapshot", payload(sequence, chosenHeroes, penalty = true), 9)
                 draw()
                 verifyBranches(sequence, chosenHeroes.size)
-                verifyTeaser()
                 screenshot("selection-progress")
                 click(button("Покинуть драфт")); draw()
                 assertTrue(all(ui.stage.root).filterIsInstance<Label>().any { it.text.contains("вам будет засчитано поражение") })

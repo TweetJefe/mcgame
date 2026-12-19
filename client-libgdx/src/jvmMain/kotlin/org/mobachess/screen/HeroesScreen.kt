@@ -31,7 +31,7 @@ class HeroesScreen(assets: GameAssets, navigation: ScreenNavigation, private val
             val column = Table().top().pad(10f)
             column.name = "group-${role.name}"
             column.add(label(catalog.groupName(role)).apply { color = gold }).colspan(2).left().padBottom(18f).row()
-            catalog.heroes(role).forEachIndexed { index, hero ->
+            catalog.galleryHeroes(role).forEachIndexed { index, hero ->
                 val region = assets.heroSprite(hero)
                 if (region != null) {
                     val card = HeroPortraitCard(region, skin) { reveal(hero, it) }

@@ -19,6 +19,20 @@ class OnlineHeroHudTest {
          "clock":{"white_ns":100,"black_ns":100},"outcome":{"finished":false}}
         """))
 
+    @Test fun krampusKeepsQAndWSelectableWithServerAvailability() {
+        val ids = listOf("krampus.fear", "krampus.disobedience")
+        val hud = OnlineHeroHudModel.from(state("KRAMPUS", ids.joinToString(",") { ability(it) }), 2)
+        assertEquals(listOf(0, 1), hud.skills.map { it.slot })
+        assertEquals(ids, hud.skills.map { it.ability!!.id })
+        assertEquals(listOf("Панический страх", "Непослушание"), hud.skills.map { it.title })
+        hud.skills.forEach {
+            assertFalse(it.passive)
+            assertTrue(it.ability!!.available)
+            assertEquals("SQUARE", it.ability!!.selection)
+            assertNotNull(it.iconPath)
+        }
+    }
+
     @Test fun ownHudUsesServerResourcesAndEbisuLuckMetadata() {
         val hud = OnlineHeroHudModel.from(state(),2)
         assertTrue(hud.own);assertEquals(2,hud.cooldown);assertEquals(1,hud.ultimateCharge)

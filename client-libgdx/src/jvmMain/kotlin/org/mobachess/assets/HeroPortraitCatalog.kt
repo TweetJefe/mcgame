@@ -14,7 +14,8 @@ object HeroPortraitCatalog {
         HeroType.SUN_WUKONG to "wukong", HeroType.STRIX to "strix",
         HeroType.PHOENIX to "phoenix", HeroType.SUPERNOVA to "supernova",
         HeroType.LESHY to "leshy", HeroType.SHIVA to "shiva"
-    ).mapValues { "art/portraits/runtime/${it.value}.png" }
+    ).mapValues { "art/portraits/runtime/${it.value}.png" } +
+        (HeroType.KRAMPUS to "art/heroes/krampus/krampus.png")
 
     data class EyeFocus(val x: Float = .5f, val y: Float = .36f)
     private val eyes = mapOf(

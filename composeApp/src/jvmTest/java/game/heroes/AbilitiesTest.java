@@ -21,7 +21,7 @@ public class AbilitiesTest {
     @Test public void everyExistingSaveIdResolvesToItsOriginalHeroEnum() {
         HeroRegistry heroes = HeroRegistry.standard();
         Set<String> ids = new HashSet<>();
-        for (HeroType type : HeroType.values())
+        for (HeroType type : HeroType.localValues())
             for (Abilities ability : heroes.get(type).abilities()) {
                 assertTrue(ids.add(ability.id()));
                 assertSame(ability, heroes.abilityById(ability.id()));

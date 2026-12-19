@@ -19,6 +19,7 @@ object HeroArtCatalog {
         HeroType.KIKIMORA to "kikimora/kikimora.png", HeroType.SUN_WUKONG to "sun_wukong/wukong.png",
         HeroType.STRIX to "strix/strix.png", HeroType.PHOENIX to "phoenix/phoenix.png",
         HeroType.LESHY to "leshy/leshy.png", HeroType.SHIVA to "shiva/shiva.png",
+        HeroType.KRAMPUS to "krampus/krampus.png",
         HeroType.SUPERNOVA to "supernova/Supernova.png"
     ).mapValues { "art/heroes/${it.value}" }
 

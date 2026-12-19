@@ -31,7 +31,10 @@ object OnlineSkillIconCatalog {
                     else -> slot.title
                 })
         }
-    } + ("BABA_YAGA" to listOf(
+    } + ("KRAMPUS" to listOf(
+        OnlineSkillArt(0, "krampus.fear", "art/heroes/krampus/krampus.png", "Панический страх"),
+        OnlineSkillArt(1, "krampus.disobedience", "art/heroes/krampus/krampus.png", "Непослушание")
+    )) + ("BABA_YAGA" to listOf(
         OnlineSkillArt(1, "yaga.transform", SkillIconCatalog.slots(HeroType.IZBA)[1].iconPath,
             "Превратиться в Избу", requiresServerAbility = true)
     ))

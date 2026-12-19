@@ -39,6 +39,7 @@ object UltimateReadySmokeCatalog {
         HeroType.PHOENIX to "FF7900",
         HeroType.SUPERNOVA to "9750FF",
         HeroType.LESHY to "63D52F",
+        HeroType.KRAMPUS to "B8397C",
         HeroType.SHIVA to "29B6FF"
     )
 

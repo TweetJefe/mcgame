@@ -23,5 +23,11 @@ public enum HeroType {
     BABA_YAGA,
     GINSENG,
     FAUN,
-    ARES
+    ARES,
+    KRAMPUS;
+
+    /** Identities implemented by the legacy local engine. */
+    public static HeroType[] localValues() {
+        return java.util.Arrays.stream(values()).filter(type -> type != KRAMPUS).toArray(HeroType[]::new);
+    }
 }
