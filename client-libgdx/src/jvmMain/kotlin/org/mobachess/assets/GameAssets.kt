@@ -20,6 +20,7 @@ class GameAssets(loadImmediately: Boolean = true) : Disposable {
     private var ready = loadImmediately
     val font: BitmapFont
     val small: BitmapFont
+    internal val clockFont: BitmapFont
     val pixel: Texture
     private val cropped = mutableMapOf<String, TextureRegion>()
     private val anchors = mutableMapOf<TextureRegion, Float>()
@@ -50,7 +51,7 @@ class GameAssets(loadImmediately: Boolean = true) : Disposable {
             minFilter = Texture.TextureFilter.MipMapLinearLinear
             magFilter = Texture.TextureFilter.Linear
         }
-        ItemIconCatalog.files.values.filter { Gdx.files.internal(it).exists() }.forEach {
+        (ItemIconCatalog.files.values + TurnClockArt.paths).filter { Gdx.files.internal(it).exists() }.forEach {
             manager.load(it, Texture::class.java, thumbnails)
         }
         if (loadImmediately) manager.finishLoading()
@@ -59,6 +60,12 @@ class GameAssets(loadImmediately: Boolean = true) : Disposable {
         font = UiFonts.generate(generator, 22, chars)
         small = UiFonts.generate(generator, 15, chars)
         generator.dispose()
+        val numerals = FreeTypeFontGenerator(Gdx.files.internal("fonts/brand/Literata-SemiBold.ttf"))
+        clockFont = try {
+            UiFonts.generate(numerals, 24, "0123456789:∞- ")
+        } finally {
+            numerals.dispose()
+        }
         val pixmap = Pixmap(1, 1, Pixmap.Format.RGBA8888)
         pixmap.setColor(Color.WHITE); pixmap.fill(); pixel = Texture(pixmap); pixmap.dispose()
     }
@@ -136,5 +143,5 @@ class GameAssets(loadImmediately: Boolean = true) : Disposable {
                 (top - bottom + 2).coerceAtMost(texture(path).height-bottom))
     }
 
-    override fun dispose() { font.dispose(); small.dispose(); pixel.dispose(); manager.dispose() }
+    override fun dispose() { font.dispose(); small.dispose(); clockFont.dispose(); pixel.dispose(); manager.dispose() }
 }

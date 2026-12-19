@@ -101,6 +101,8 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
     private data class PendingBuy(val requestId: String, val matchId: String, val version: Long, val appliedVersion: Long? = null)
     private var pendingBuy: PendingBuy? = null
     private var offerRequest: String? = null
+    private var endTurnRequest: String? = null
+    val endingTurn: Boolean get() = endTurnRequest != null
     val resolvingOffer: Boolean get() = offerRequest != null
     val buyPending: Boolean get() = pendingBuy != null
     var purchaseError: String? = null; private set
@@ -110,6 +112,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
     fun connect() { retryPolicy.reset(); connectAttempt() }
     private fun connectAttempt() {
         if (disposed || draftCancellation != null) return
+        endTurnRequest = null
         offerRequest = null
         retryTask?.close(); retryTask = null
         presence.clear(); draftSnapshotReady = false; draftError = null
@@ -249,6 +252,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
                 }
                 matchPhase = OnlineMatchPhase.MATCH
                 if (oldVersion != confirmed.version) {
+                    endTurnRequest = null
                     offerRequest = null
                     refreshSelection(previous, confirmed)
                 }
@@ -311,6 +315,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
                 storage(message.payload.getString("storage", "UNKNOWN"), message.payload.getString("delivery_state", null))
             }
             "ProtocolError" -> {
+                endTurnRequest = null
                 retryTask?.close(); retryTask = null; connected = false; pendingBuy = null; clearSelection()
                 status = "ProtocolError: ${message.payload.getString("code", "UNKNOWN")}"; transport?.close()
             }
@@ -344,6 +349,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
         }
     }
     private fun disconnected(error: String) {
+        endTurnRequest = null
         boardSounds.reset()
         connected = false; pendingBuy = null; draftResignPending = false; draftResignRequest = null; clearSelection()
         if (disposed || draftCancellation != null || retryTask != null) return
@@ -409,6 +415,9 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
     }
 
     private fun restoreAfterRejection(message: GameServerMessage) {
+        if (message.requestId == endTurnRequest || (message.type == "Error" && message.requestId == null)) {
+            endTurnRequest = null
+        }
         if (actionRequest != null && message.requestId == actionRequest) selectedPiece?.let(::select)
     }
 
@@ -576,10 +585,16 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
     fun sandboxResetResources() { if (sandbox && connected && state != null && state?.items?.offer == null) { send("SandboxResetResources"); clearSelection() } }
     fun canEndTurn(): Boolean {
         val current = state ?: return false
-        return connected && current.items.offer == null && matchPhase == OnlineMatchPhase.MATCH && !current.outcome.finished &&
+        return connected && !endingTurn && current.items.offer == null && matchPhase == OnlineMatchPhase.MATCH && !current.outcome.finished &&
             current.activeSide == current.viewerSide && (sandbox || current.moveUsed)
     }
-    fun endTurn() { if (canEndTurn()) { send("EndTurn"); clearSelection() } }
+    fun endTurn() {
+        if (!canEndTurn()) return
+        val request = UUID.randomUUID().toString()
+        if (!sandbox) endTurnRequest = request
+        send("EndTurn", requestId = request)
+        clearSelection()
+    }
     fun resign(): Boolean {
         if (!connected || draftCancellation != null) return false
         if (matchPhase == OnlineMatchPhase.DRAFT) {

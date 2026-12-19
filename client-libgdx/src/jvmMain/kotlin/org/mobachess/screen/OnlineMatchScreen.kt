@@ -18,6 +18,7 @@ import com.badlogic.gdx.scenes.scene2d.ui.Table
 import org.mobachess.presentation.animation.EbisuLuckAnimation
 import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener
 import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable
+import com.badlogic.gdx.utils.Align
 import com.badlogic.gdx.utils.Scaling
 import org.mobachess.assets.MatchHudArt
 import model.FigureColor
@@ -56,8 +57,12 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
     private val sightAttackHighlight = Color(1f,.4f,.15f,.30f)
     private val statusLabel = label("Подключение…", true)
     private val turnLabel = label("")
-    private val clocksLabel = label("")
-    private val opponentLabel = label("", true).apply { name = "online-opponent-name"; setWrap(true) }
+    private val clockReading = MatchClockReading()
+    private val opponentLabel = label("", true).apply {
+        name = "online-opponent-name"
+        setWrap(true)
+        setAlignment(Align.center)
+    }
     private val kingThreat = KingThreatView(assets)
     private val goldBalance = GoldBalanceView(assets)
     private val abilityPanel = com.badlogic.gdx.scenes.scene2d.ui.Table()
@@ -136,23 +141,16 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
             bottom().right().padRight(24f).padBottom(20f)
             add(wallet)
         }
-        val endTurnOverlay = Table().apply {
-            setFillParent(true)
+        val clockOverlay = Table().apply {
+            // Свободное место на столе между монетами и кошельком. Центр часов (1350, 450).
+            setBounds(1218f, 90f, 264f, 492f)
             touchable = Touchable.childrenOnly
-            right().padRight(24f)
-            add(endTurn).size(1600f - geometry.x - geometry.width - 48f, 88f)
+            top()
+            add(endTurn).size(264f).row()
+            add(turnLabel).padTop(4f).row()
+            add(opponentLabel).width(200f).padTop(4f)
         }
         header.add().expandX()
-        val clocks = Table()
-        clocks.add(opponentLabel).width(310f).padBottom(8f).row()
-        clocks.add(turnLabel).row()
-        clocks.add(clocksLabel).padTop(6f)
-        val clockOverlay = Table().apply {
-            setFillParent(true)
-            touchable = Touchable.childrenOnly
-            top().right().padTop(124f).padRight(24f)
-            add(clocks)
-        }
         if(session.sandbox) header.add(editorButton).size(160f,54f).padRight(12f)
         header.add(openShop).size(80f).right()
         root.add(header).growX().row()
@@ -196,7 +194,6 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         stage.addActor(heroHud)
         stage.addActor(clockOverlay)
         stage.addActor(walletOverlay)
-        stage.addActor(endTurnOverlay)
         stage.addActor(kingThreat)
         stage.addActor(shop)
         sandboxEditor?.let(stage::addActor)
@@ -343,16 +340,28 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         val matchStatus = if (state?.outcome?.finished == true && state.outcome.reason == "CHECKMATE")
             "Матч завершён: мат" else session.status
         statusLabel.setText(listOfNotNull(sandboxEditor?.placementHint, matchStatus, if(session.sandbox) null else completion).joinToString("\n"))
-        opponentLabel.isVisible = !session.sandbox
-        opponentLabel.setText(session.opponentName?.let { "Соперник: $it" } ?: "Соперник: —")
+        val opponent = session.opponentName?.takeUnless { session.sandbox }
+        opponentLabel.setText(state?.let {
+            if (opponent == null) "Ход ${it.turnNumber}" else "Ход ${it.turnNumber} • Соперник: $opponent"
+        } ?: "")
         geometry.flipped = !session.sandbox && state?.viewerSide == OnlineSide.BLACK
         turnLabel.setText(state?.let {
-            if (it.outcome.finished) "Матч завершён" else "Ход ${it.turnNumber} • " + if (it.activeSide == it.viewerSide) "Ваш ход" else "Ход соперника"
+            when {
+                it.outcome.finished -> "Матч завершён"
+                !session.connected -> "Нет соединения"
+                session.endingTurn -> "Передаём ход…"
+                it.activeSide == it.viewerSide -> "Ваш ход"
+                else -> "Ход соперника"
+            }
         } ?: "Ожидание матча")
-        fun time(ns: Long): String { val seconds = ns.coerceAtLeast(0) / 1_000_000_000; return "%d:%02d".format(seconds / 60, seconds % 60) }
-        clocksLabel.isVisible = !session.sandbox
-        clocksLabel.setText(state?.let { "Белые ${time(it.clock.whiteNs)} • Чёрные ${time(it.clock.blackNs)}" } ?: "")
-        endTurn.isDisabled = !session.canEndTurn()
+        val now = System.nanoTime()
+        val live = session.connected && state != null && !state.outcome.finished
+        clockReading.sync(state?.clock?.takeUnless { session.sandbox }, now, live)
+        endTurn.refresh(
+            state?.takeIf { live }?.let { it.activeSide == OnlineSide.WHITE },
+            clockReading.nanos(OnlineSide.WHITE, now), clockReading.nanos(OnlineSide.BLACK, now),
+            session.canEndTurn(), session.endingTurn
+        )
         resign.isDisabled = !session.connected || state == null || state.outcome.finished
     }
 

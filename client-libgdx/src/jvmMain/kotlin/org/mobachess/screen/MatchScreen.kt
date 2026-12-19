@@ -58,7 +58,7 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
     private lateinit var heading: Label
     private lateinit var status: Label
     private lateinit var message: Label
-    private lateinit var endTurn: TextButton
+    private lateinit var endTurn: MatchEndTurnButton
     private var controller=MatchController(initialSession)
     private val skillHud=SkillHud(assets,skin,renderer.hudLayout) { choice -> drag.cancel(); controller.choose(choice) }
     private var signature=""
@@ -84,21 +84,19 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
         val panel=Table().apply {
             setBounds(1320f,0f,280f,900f)
             background=white.tint(Color(.055f,.042f,.035f,.94f))
-            pad(20f); top()
+            pad(12f, 20f, 12f, 20f); top()
         }
         heading=Label("",skin).apply { setAlignment(Align.center); setWrap(true) }
         status=Label("",skin).apply { setWrap(true); setUiFontScale(.80f) }
         message=Label("",skin).apply { setWrap(true); setUiFontScale(.75f) }
-        panel.add(Label("MOBA CHESS",skin)).padBottom(20f).row()
-        panel.add(heading).width(240f).padBottom(16f).row()
-        panel.add(status).width(240f).padBottom(14f).row()
-        endTurn = button("Конец хода", { controller.endTurn() }).apply {
-            name = "local-end-turn"
-            isDisabled = !controller.canEndTurn()
-        }
-        panel.add(endTurn).width(240f).height(52f).padBottom(14f).row()
-        panel.add(controls).width(240f).padBottom(16f).row()
-        panel.add(message).width(240f).minHeight(76f).padBottom(14f).row()
+        panel.add(heading).width(240f).padBottom(4f).row()
+        endTurn = MatchEndTurnButton(assets) {
+            if (controller.canEndTurn()) { drag.cancel(); controller.endTurn() }
+        }.apply { name = "local-end-turn" }
+        panel.add(endTurn).size(232f).padBottom(4f).row()
+        panel.add(status).width(240f).padBottom(8f).row()
+        panel.add(controls).width(240f).padBottom(8f).row()
+        panel.add(message).width(240f).minHeight(44f).padBottom(8f).row()
         panel.add(button("Повернуть доску",{geometry.flipped=!geometry.flipped})).width(240f).height(42f).padBottom(8f).row()
         panel.add(button("Новая партия",{
             if(navigation!=null) navigation.localMatch()
@@ -162,7 +160,12 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
                 Input.Keys.Q -> { skillHud.activateSkill(controller, 0); true }
                 Input.Keys.W -> { skillHud.activateSkill(controller, 1); true }
                 Input.Keys.ENTER -> {
-                    if (controller.canEndTurn()) { drag.cancel(); controller.endTurn() }
+                    if (sandboxPanel != null) {
+                        if (controller.canEndTurn()) { drag.cancel(); controller.endTurn() }
+                    } else {
+                        endTurn.isDisabled = !controller.canEndTurn()
+                        endTurn.activate()
+                    }
                     true
                 }
                 Input.Keys.ESCAPE -> {drag.cancel();sandboxPanel?.cancelPlacement();controller.clear();true}
@@ -175,12 +178,15 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
     private fun refresh() {
         sandboxPanel?.let { it.refresh(controller); return }
         val state=controller.session.snapshot()
-        endTurn.isDisabled = !controller.canEndTurn()
+        val clock = state.clock().takeIf { it.enabled() }
+        endTurn.refresh(
+            if (state.outcome().isFinished) null else state.active() == FigureColor.WHITE,
+            clock?.whiteNanos(), clock?.blackNanos(), controller.canEndTurn()
+        )
         heading.setText(if(state.outcome().isFinished) "Партия завершена\n${state.outcome().reason()}" else
             "Ход ${state.turn().number()}\n${if(state.active()==FigureColor.WHITE) "Белые" else "Чёрные"}")
         fun gold(value: Long) = if(value%2L==0L) "${value/2}" else "${value/2},5"
-        fun time(nanos: Long): String { val s=(nanos/1_000_000_000L).coerceAtLeast(0); return "%d:%02d".format(s/60,s%60) }
-        status.setText("Время: ${time(state.clock().whiteNanos())} / ${time(state.clock().blackNanos())}\nЗолото: ${gold(state.economy().whiteHalves())} / ${gold(state.economy().blackHalves())}\n"+
+        status.setText("Золото: ${gold(state.economy().whiteHalves())} / ${gold(state.economy().blackHalves())}\n"+
             "Ход фигурой: ${if(state.turn().moveUsed()) "сделан" else "обязателен"}\nСпособность: ${if(state.turn().abilityUsed()) "использована" else "необязательна"}")
         message.setText(controller.message)
         val newSignature="${state.version()}:${controller.selected}:${controller.promotion}:${controller.spell}"
