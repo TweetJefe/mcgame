@@ -2,7 +2,10 @@ package org.mobachess.assets
 
 import game.heroes.HeroType
 
-data class OnlineSkillArt(val abilityId: String?, val iconPath: String?, val title: String)
+data class OnlineSkillArt(
+    val slot: Int, val abilityId: String?, val iconPath: String?, val title: String,
+    val requiresServerAbility: Boolean = false
+)
 
 /** Сетевые ID сопоставляются только с артом. Правила и доступность приходят с сервера. */
 object OnlineSkillIconCatalog {
@@ -21,10 +24,13 @@ object OnlineSkillIconCatalog {
     private val art = ids.mapValues { (id, skills) ->
         val hero = HeroType.entries.first { it.name == id }
         SkillIconCatalog.slots(hero).mapIndexed { index, slot ->
-            OnlineSkillArt(skills[index], slot.iconPath,
+            OnlineSkillArt(index, skills[index], slot.iconPath,
                 if (skills[index] == "EBISU_LUCK") "Испытать удачу" else slot.title)
         }
-    }
+    } + ("BABA_YAGA" to listOf(
+        OnlineSkillArt(1, "yaga.transform", SkillIconCatalog.slots(HeroType.IZBA)[1].iconPath,
+            "Превратиться в Избу", requiresServerAbility = true)
+    ))
     fun canonical(id: String) = if (id == "SWALLOW") "EBISU_LUCK" else id
     fun slots(heroId: String?): List<OnlineSkillArt> = art[heroId].orEmpty()
     fun forAbility(id: String): OnlineSkillArt? = art.values.flatten().firstOrNull { it.abilityId == canonical(id) }

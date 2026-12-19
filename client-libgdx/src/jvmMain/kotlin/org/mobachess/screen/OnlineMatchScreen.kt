@@ -48,6 +48,7 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
     private val drag = org.mobachess.presentation.OnlineBoardDrag(session,geometry)
     private val castFlashes = org.mobachess.render.CastFlashRenderer()
     private val boardSoundPlayer = org.mobachess.audio.BoardSoundPlayer(settings)
+    private val warriorRenderer = org.mobachess.render.PocketWarriorRenderer(assets)
     private val rootConsumptionRenderer = org.mobachess.render.GinsengRootRenderer(assets)
     private val cellHighlights = org.mobachess.render.BoardCellHighlightRenderer(assets)
     private val moveHighlight = Color(.35f,.95f,.64f,.30f)
@@ -295,6 +296,7 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         drag.update(delta)
         val landed = session.movements.update(delta)
         session.rootConsumption.update(delta)
+        session.warriorSummons.update(delta)
         session.bountyCoins.update(delta,session.movements,session.visuals,session.state)
         terrainRenderer.update(delta)
         session.boardSounds.update(landed, session.movements, session.visuals.busy || session.rootConsumption.active.isNotEmpty())
@@ -698,6 +700,9 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
             (session.state?.let { finalRenderer.hidden(it,session.visuals) } ?: emptySet())
         val animated = session.visuals.active.filter { it.animatedPiece }.map { it.target.id }.toSet()
         session.state?.pieces?.filter { it.id !in draggedIds && it.id !in animated && it.id !in terrainAnimated && it.id !in heroHidden && it.id !in movementIds }?.sortedByDescending { geometry.display(Position(it.position.row, it.position.column)).row }?.forEach { piece ->
+            val frame = session.warriorSummons.frame(piece.id)
+            if (frame != null && warriorRenderer.draw(batch, geometry, piece, frame,
+                    session.sightPulses.pieceAlpha(piece.id) * if (piece.invisible) .55f else 1f)) return@forEach
             abilityRenderer.piece(batch, geometry, session.state?.let { finalRenderer.displayed(it,piece) } ?: piece, piece.id == (shop.pieceId ?: session.selectedPiece), opacity = if (piece.invisible) .55f else 1f, treeGrowth = session.visuals.terrainActive.lastOrNull { it.ability == "leshy.wooded" && session.state?.life?.trees?.any { tree -> tree.targetId == piece.id && tree.castTurn == it.event.turnNumber.toLong() } == true }?.let { it.age / 1.7f } ?: 1f)
         }
         session.state?.let { state ->

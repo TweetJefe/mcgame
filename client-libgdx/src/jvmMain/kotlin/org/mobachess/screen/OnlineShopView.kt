@@ -124,7 +124,7 @@ internal class OnlineShopView(
         val hero = HeroType.entries.find { it.name == piece.heroId }
         val side = if (piece.side == OnlineSide.WHITE) FigureColor.WHITE else FigureColor.BLACK
         val sprite = hero?.let(assets::heroPortrait) ?: hero?.let(assets::heroSprite)
-            ?: assets.regularSprite(piece.body.lowercase(), side)
+            ?: assets.regularSprite(piece.body.lowercase(), side, piece.pocketWarrior)
         portrait.drawable = sprite?.let(::TextureRegionDrawable)
         inventory.clearChildren()
         slots.forEachIndexed { index, itemId ->
@@ -209,7 +209,7 @@ internal class OnlineShopView(
     private fun description(id: String, stock: Int): String = when (id) {
         "PIRATES_SIGHT" -> "Невидимый дозор: раскрывает невидимость в радиусе 3 на 4 хода. Остаток: $stock из 3."
         "WITHERED_BRANCH" -> "Непроходимая преграда до следующего хода. Остаток: $stock из 3."
-        "POCKET_WARRIOR" -> "Призывает пешку рядом. Она не ходит в ход призыва. Остаток: $stock из 3."
+        "POCKET_WARRIOR" -> "Пешка рядом на своей половине. Ходит со следующего хода. За взятие — 2 золота. Остаток: $stock из 3."
         else -> ItemGuide.entry(id)?.description.orEmpty()
     }
 

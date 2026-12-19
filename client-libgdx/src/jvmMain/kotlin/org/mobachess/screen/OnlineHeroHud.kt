@@ -74,11 +74,16 @@ internal class OnlineHeroHud(
                 else -> ""
             })
             val hero = model.piece?.heroId?.let { id -> HeroType.entries.firstOrNull { it.name == id } }
+            portrait.fitModel = model.piece?.pocketWarrior == true
             portrait.region = hero?.let(assets::heroPortrait) ?: hero?.let(assets::heroSprite)
-                ?: model.piece?.let { assets.regularSprite(it.body.lowercase(),if(it.side == org.mobachess.match.state.OnlineSide.WHITE) FigureColor.WHITE else FigureColor.BLACK) }
+                ?: model.piece?.let {
+                    val color = if (it.side == org.mobachess.match.state.OnlineSide.WHITE) FigureColor.WHITE else FigureColor.BLACK
+                    assets.regularSprite(it.body.lowercase(), color, it.pocketWarrior)
+                }
             val guideId = if (model.piece?.body == "EGG") "EGG" else model.piece?.heroId
             abilityHelp.attachOverview(portrait, org.mobachess.presentation.help.HeroAbilityHelp.guide(guideId))
-            model.skills.forEachIndexed { index, skill ->
+            model.skills.forEach { skill ->
+                val index = skill.slot
                 val ability = skill.ability
                 val ready = session.connected && model.own && state?.outcome?.finished == false && ability?.available == true && luck == null
                 val rect = if (index < 2) layout.skillSlot(index) else layout.skillSlot((index-2)%2).let {
@@ -158,6 +163,7 @@ internal class OnlineHeroHud(
         "ULTIMATE_NOT_READY" -> "Не хватает зарядов ульты"
         "ABILITY_ALREADY_USED" -> "Способность в этом ходу уже использована"
         "WRONG_PLAYER" -> "Ход соперника"
+        "NO_SUMMON_SPACE" -> "Нет свободной клетки на горизонтали пешек"
         "INVENTORY_FULL" -> "Нет свободного слота для предмета"
         "POTTED" -> "Фигура превращена в горшок"
         "STUNNED" -> "Фигура оглушена"
@@ -184,12 +190,22 @@ internal class OnlineHeroHud(
     }
     private class Portrait : Actor() {
         var region: TextureRegion?=null
+        var fitModel = false
         private val renderer=CircularPortraitRenderer()
         init {name="online-hero-portrait";touchable=Touchable.enabled}
         override fun draw(batch: Batch,parentAlpha: Float) {
             val image=region ?: return
             val previous=Color(batch.color);batch.setColor(1f,1f,1f,parentAlpha)
-            renderer.draw(batch,image,Circle(x+width/2,y+height/2,width/2));batch.color=previous
+            if (fitModel) {
+                // У Pocket Warrior шлем и основание должны целиком помещаться в круг.
+                val scale = width / kotlin.math.hypot(image.regionWidth.toFloat(), image.regionHeight.toFloat())
+                val w = image.regionWidth * scale
+                val h = image.regionHeight * scale
+                batch.draw(image, x + (width - w) / 2f, y + (height - h) / 2f, w, h)
+            } else {
+                renderer.draw(batch, image, Circle(x + width / 2, y + height / 2, width / 2))
+            }
+            batch.color = previous
         }
     }
 }

@@ -44,7 +44,7 @@ class OnlineAbilityTimeline {
             "supernova.pull" -> SupernovaPullTimeline.DURATION
             "supernova.shuffle" -> org.mobachess.render.SupernovaShuffleRenderer.DURATION
             "strix.timeSkip" -> 2.2f
-            "ILLUSION", "clown.deployed" -> org.mobachess.render.ClownSplitRenderer.DURATION
+            "ILLUSION", "clown.deployed", OnlineClownSplit.EFFECT -> org.mobachess.render.ClownSplitRenderer.DURATION
             "BOX", "shiva.revived", "shiva.rebirth" -> 1.6f
             "strix.rewound", "strix.rewind" -> StrixRewindVisuals.DURATION
             else -> 1f
@@ -72,6 +72,7 @@ class OnlineAbilityTimeline {
         }
         if (after.version <= version) return
         terrainPlaying.removeAll { it.ability == ClownIllusionHitAnimation.EFFECT && !OnlineClownIllusionHit.isCurrent(it, after) }
+        terrainPlaying.removeAll { it.ability == OnlineClownSplit.EFFECT && !OnlineClownSplit.isCurrent(it, after) }
         terrainPlaying.removeAll { effect ->
             effect.ability == "BOX" && effect.resultingSubjects.any { subject ->
                 val current = after.pieces.firstOrNull { it.id == subject.id }
@@ -103,6 +104,13 @@ class OnlineAbilityTimeline {
                     terrainPlaying.removeAll { old -> old.ability == ClownIllusionHitAnimation.EFFECT &&
                         (old.event.actorId == event.actorId || old.event.targetId == event.targetId) }
                     terrainPlaying.add(effect); startedCount++
+                }
+                return@forEach
+            }
+            if (event.effectType == OnlineClownSplit.EFFECT) {
+                OnlineClownSplit.create(event, before, after)?.let {
+                    terrainPlaying.add(it)
+                    startedCount++
                 }
                 return@forEach
             }

@@ -50,7 +50,8 @@ class HeroAbilityHelpTest {
                 assertEquals(slot.passive, help.passive)
                 assertTrue(help.description.isNotBlank())
             }
-            OnlineSkillIconCatalog.slots(hero.name).forEachIndexed { index, slot ->
+            OnlineSkillIconCatalog.slots(hero.name).forEach { slot ->
+                val index = slot.slot
                 val help = HeroAbilityHelp.resolve(hero.name, index, slot.abilityId, HelpContext.ONLINE)
                 assertNotNull("Missing online $hero slot $index", help)
                 assertEquals(hero.name, help!!.heroId)
@@ -74,9 +75,13 @@ class HeroAbilityHelpTest {
     }
 
     @Test fun metadataStaysReadableAndDoesNotInventActiveSkillsForForms() {
-        listOf("BABA_YAGA", "ILLUSION", "EGG").forEach { id ->
+        listOf("ILLUSION", "EGG").forEach { id ->
             assertTrue("A form must not invent active abilities: $id", HeroAbilityHelp.guide(id)!!.entries.isEmpty())
         }
+        val transform = HeroAbilityHelp.guide("BABA_YAGA")!!.entries.single()
+        assertEquals(1, transform.slot)
+        assertEquals(listOf("yaga.transform"), transform.abilityIds)
+        assertEquals(listOf("online"), transform.contexts)
         HeroAbilityHelp.expectedHeroes.flatMap { HeroAbilityHelp.guide(it)!!.entries }.forEach { entry ->
             assertTrue(entry.slot in 0..1)
             assertTrue(entry.kind in setOf("active", "passive"))

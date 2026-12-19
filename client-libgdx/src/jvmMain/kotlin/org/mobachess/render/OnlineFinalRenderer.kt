@@ -30,7 +30,7 @@ class OnlineFinalRenderer(private val assets: GameAssets) {
     fun lotus(batch: SpriteBatch, anchor: Point, opacity: Float = 1f, scale: Float = 1f) = sprite(batch, ShivaLotusRenderer.PATH, 1f, Point(anchor.x, anchor.y - 14f*scale), 100f*scale, opacity)
     fun hidden(state: ClientGameState, timeline: OnlineAbilityTimeline): Set<Int> = timeline.terrainActive.flatMap { effect ->
         when (effect.ability) {
-            ClownIllusionHitAnimation.EFFECT, "ILLUSION", "clown.deployed", "DISPLACE", "BOX", "strix.rewound", "sunwukong.shapeshift", "sunwukong.shift", "sunwukong.revert", "sunwukong.clone", "sunwukong.cloned" -> effect.resultingSubjects.map { it.id }
+            ClownIllusionHitAnimation.EFFECT, OnlineClownSplit.EFFECT, "ILLUSION", "clown.deployed", "DISPLACE", "BOX", "strix.rewound", "sunwukong.shapeshift", "sunwukong.shift", "sunwukong.revert", "sunwukong.clone", "sunwukong.cloned" -> effect.resultingSubjects.map { it.id }
             "shiva.revived" -> if (effect.age < ShivaRebirthEffectFactory.REVEAL_SECONDS) state.final.births.filter { it.bornTurn == effect.event.turnNumber.toLong() && it.casterId == effect.event.actorId }.map { it.pieceId } else emptyList()
             else -> emptyList()
         }
@@ -39,7 +39,10 @@ class OnlineFinalRenderer(private val assets: GameAssets) {
         return org.mobachess.presentation.OnlinePieceAppearance.displayed(state,piece)
     }
     fun effects(batch: SpriteBatch, geometry: BoardGeometry, state: ClientGameState, timeline: OnlineAbilityTimeline, pieces: OnlineAbilityRenderer) {
-        timeline.terrainActive.filter { it.ability == ClownIllusionHitAnimation.EFFECT || it.event.abilityId in OnlineFinalEvents.abilities || it.event.effectType in OnlineFinalEvents.effects }.forEach { effect ->
+        timeline.terrainActive.filter {
+            it.ability == ClownIllusionHitAnimation.EFFECT || it.ability == OnlineClownSplit.EFFECT ||
+                it.event.abilityId in OnlineFinalEvents.abilities || it.event.effectType in OnlineFinalEvents.effects
+        }.forEach { effect ->
             val t = (effect.age / effect.duration).coerceIn(0f, 1f)
             val square = effect.destination ?: effect.origin ?: return@forEach
             val alpha = minOf(effect.age / .08f, (effect.duration - effect.age) / .16f, 1f)
@@ -96,11 +99,15 @@ class OnlineFinalRenderer(private val assets: GameAssets) {
                     model?.let { pieces.piece(batch,geometry,it) }
                     stationary(batch, geometry, square, ClownBoxEffectFactory.PATH, t, 200f, 70f, alpha)
                 }
-                "ILLUSION", "clown.deployed" -> {
+                "ILLUSION", "clown.deployed", OnlineClownSplit.EFFECT -> {
                     val from = effect.origin ?: return@forEach
-                    effect.resultingSubjects.forEach { model ->
-                        pieces.pose(batch,geometry,model,clownSplit.pose(Position(from.row,from.column),
-                            Position(model.position.row,model.position.column),effect.age,geometry))
+                    val origin = Position(from.row, from.column)
+                    for (landing in effect.resultingSubjects) {
+                        // Соперник видит две одинаковые модели из предыдущего снимка с общим временем полёта.
+                        val model = if (effect.ability == OnlineClownSplit.EFFECT)
+                            requireNotNull(effect.priorActor) else landing
+                        val to = Position(landing.position.row, landing.position.column)
+                        pieces.pose(batch, geometry, model, clownSplit.pose(origin, to, effect.age, geometry))
                     }
                 }
                 "sunwukong.shapeshift", "sunwukong.clone", "sunwukong.shift", "sunwukong.revert", "sunwukong.cloned" -> {

@@ -9,7 +9,8 @@ data class OnlineAbility(val id: String, val displayName: String, val selection:
 data class OnlinePiece(val id: Int, val side: OnlineSide, val body: String, val position: OnlineSquare,
     val heroId: String? = null, val heroName: String? = null, val cooldown: Int = 0,
     val ultimateCharge: Int = 0, val storedPieceId: Int? = null, val abilities: List<OnlineAbility> = emptyList(),
-    val blindTurns: Int = 0, val stunnedThroughTurn: Long = -1, val startingColor: Int? = null, val stunned: Boolean = false, val potted: Boolean = false, val invisible: Boolean = false, val silenced: Boolean = false, val resourcesVisible: Boolean = true, val entangled: Boolean = false, val tree: Boolean = false, val protected: Boolean = false, val moveAvailable: Boolean = true, val boxed: Boolean = false, val ward: Boolean = false, val boxedThroughTurn: Long = -1, val isIllusion: Boolean = false, val revealedBySight: Boolean = false, val magicImmune: Boolean = false, val ultimateCost: Int = 0, val publicUltimateReady: Boolean? = null) {
+    val blindTurns: Int = 0, val stunnedThroughTurn: Long = -1, val startingColor: Int? = null, val stunned: Boolean = false, val potted: Boolean = false, val invisible: Boolean = false, val silenced: Boolean = false, val resourcesVisible: Boolean = true, val entangled: Boolean = false, val tree: Boolean = false, val protected: Boolean = false, val moveAvailable: Boolean = true, val boxed: Boolean = false, val ward: Boolean = false, val boxedThroughTurn: Long = -1, val isIllusion: Boolean = false, val revealedBySight: Boolean = false, val magicImmune: Boolean = false, val ultimateCost: Int = 0, val publicUltimateReady: Boolean? = null,
+    val pocketWarrior: Boolean = false) {
     // Старые снимки без публичного флага используют только собственные ресурсы.
     val ultimateReady: Boolean get() = !isIllusion && (publicUltimateReady
         ?: (resourcesVisible && ultimateCost > 0 && ultimateCharge >= ultimateCost))
@@ -81,7 +82,8 @@ class ClientGameState private constructor(
                     copyOf(piece.get("abilities")?.map { OnlineAbility(it.getString("id"), it.getString("display_name"),
                         it.getString("selection"), it.getBoolean("available"), it.getString("code", ""), it.getBoolean("borrowed", false)) } ?: emptyList()), piece.getInt("blind_turns", 0), piece.getLong("stunned_through_turn", -1),
                     nullableInt(piece, "starting_color"), piece.getBoolean("stunned", false), piece.getBoolean("potted", false), piece.getBoolean("invisible", false), piece.getBoolean("silenced", false), piece.getBoolean("resources_visible", true), piece.getBoolean("entangled", false), piece.getBoolean("tree", false), piece.getBoolean("protected", false), piece.getBoolean("move_available", !payload.getBoolean("move_used")), piece.getBoolean("boxed", false), piece.getBoolean("ward", piece.getString("body") == "WARD"), piece.getLong("boxed_through_turn", -1), piece.getBoolean("is_illusion", false), piece.getBoolean("revealed_by_sight", false), piece.getBoolean("magic_immune", false), piece.getInt("ultimate_cost", 0),
-                    piece.get("ultimate_ready")?.takeUnless { it.isNull }?.asBoolean())
+                    piece.get("ultimate_ready")?.takeUnless { it.isNull }?.asBoolean(),
+                    pocketWarrior = piece.getBoolean("pocket_warrior", false))
             }
             return ClientGameState(matchId, version, payload.getString("phase"),
                 OnlineSide.valueOf(payload.getString("viewer_side")), OnlineSide.valueOf(payload.getString("active_side")),

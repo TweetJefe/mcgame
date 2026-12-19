@@ -6,7 +6,7 @@ data class ItemGuideEntry(val itemId: String, val name: String, val price: Int, 
 object ItemGuide {
     val entries = listOf(
         ItemGuideEntry("POCKET_WARRIOR", "Pocket Warrior", 5,
-            "Владелец (фигура или герой) призывает союзную пешку в радиусе 1 вокруг себя. Пешка не может ходить в ход призыва. Запас магазина — 3 предмета на игрока за матч."),
+            "Призывает пешку на свободную соседнюю клетку своей половины доски. Для белых это горизонтали 1–4, для чёрных — 5–8. Пешка ходит со следующего хода. За её взятие соперник получает 2 золота. Запас — 3 на игрока за матч."),
         ItemGuideEntry("KINGS_IMMUNITY", "King's Immunity", 9,
             "Владелец становится неуязвимым для магии на 2 хода."),
         ItemGuideEntry("LOST_TELESCOPE", "Lost Telescope", 5,

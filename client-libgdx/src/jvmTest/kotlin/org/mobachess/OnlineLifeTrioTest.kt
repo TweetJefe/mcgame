@@ -45,6 +45,24 @@ class OnlineLifeTrioTest {
         timeline.reset(); timeline.accept(after, state(3, encoded.joinToString(",")))
         assertFalse(timeline.busy); assertEquals(encoded.size, timeline.startedCount)
     }
+    @Test fun manualYagaTransformationPlaysOneModelChangeOnTheSameSquare() {
+        fun piece(hero: String, body: String) = """{"id":10,"side":"WHITE","body":"$body","hero_id":"$hero",
+            "position":{"row":4,"column":3}}"""
+        val before = state(1, pieces = piece("BABA_YAGA", "PAWN"))
+        val events = event(1, "unused", actor = "10", ability = "yaga.transform") + "," +
+            event(2, "legacy.yaga_mature", actor = "10")
+        val after = state(2, events, pieces = piece("IZBA", "ROOK"))
+        val timeline = OnlineAbilityTimeline()
+        timeline.accept(null, before)
+        timeline.accept(before, after)
+        timeline.accept(after, after)
+        assertEquals(1, timeline.startedCount)
+        val change = timeline.terrainActive.single()
+        assertEquals("BABA_YAGA", change.priorActor?.heroId)
+        assertEquals("IZBA", change.actor?.heroId)
+        assertEquals(OnlineSquare(4, 3), change.destination)
+    }
+
     @Test fun supernovaUsesOnlyExplicitPlacementsIncludingStationaryParticipants() {
         val encoded = event(1, "supernova.shuffle", """{"placements":"3,2,2,4,3;6,4,3,2,2;7,5,6,5,6"}""")
         val placements = OnlineLifeEvents.placements(state(1, encoded).events.single())

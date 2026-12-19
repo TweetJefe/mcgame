@@ -19,6 +19,16 @@ class OnlineItemsTest {
     """
     private fun state(version: Long, shop: String? = items()) = ClientGameState.decode("match", version, JsonReader().parse(payload(shop)))
 
+    @Test fun pocketWarriorsAreIdentifiableOnBothSidesAndOldPawnsStayOrdinary() {
+        val pawns = payload().replace("\"body\":\"ROOK\",\"hero_id\":\"PUDGE\"", "\"body\":\"PAWN\"")
+        fun decode(json: String) = ClientGameState.decode("match", 1, JsonReader().parse(json)).pieces
+        assertTrue(decode(pawns).none { it.pocketWarrior })
+        val marked = pawns.replace("\"body\":\"PAWN\"", "\"body\":\"PAWN\",\"pocket_warrior\":true")
+        val warriors = decode(marked)
+        assertEquals(setOf(OnlineSide.WHITE, OnlineSide.BLACK), warriors.map { it.side }.toSet())
+        assertTrue(warriors.all { it.pocketWarrior && it.body == "PAWN" && it.heroId == null })
+    }
+
     @Test fun onlyHeroesAndKingCanOpenShopOrSendPurchases() {
         Harness().use { h ->
             val ordinary = payload(items()).replace(",\"hero_id\":\"PUDGE\"", "")

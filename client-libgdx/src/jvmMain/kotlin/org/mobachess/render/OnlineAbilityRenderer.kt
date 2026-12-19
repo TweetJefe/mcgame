@@ -42,7 +42,7 @@ class OnlineAbilityRenderer(private val assets: GameAssets,
         if (piece.boxed) return assets.uiSprite(org.mobachess.presentation.animation.ClownBoxEffectFactory.MODEL_PATH)
         val hero = model.heroId?.let { id -> HeroType.entries.firstOrNull { it.name == id } }
         val color = if(model.side == OnlineSide.WHITE) FigureColor.WHITE else FigureColor.BLACK
-        return assets.sprite(hero ?: HeroType.NONE, model.body, color)
+        return assets.sprite(hero ?: HeroType.NONE, model.body, color, model.pocketWarrior)
     }
     fun yarnWraps(batch: SpriteBatch, geometry: BoardGeometry, timeline: OnlineAbilityTimeline, front: Boolean) {
         timeline.active.filter { it.ability == "YARN" }.forEach { heroes.yarnWraps(batch, geometry, it, this, front) }

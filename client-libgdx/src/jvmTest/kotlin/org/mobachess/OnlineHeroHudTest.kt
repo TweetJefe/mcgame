@@ -47,6 +47,21 @@ class OnlineHeroHudTest {
         val izba = OnlineHeroHudModel.from(state("IZBA",ability("SUMMON_YAGA")),2)
         assertTrue(izba.skills[0].passive);assertEquals("SUMMON_YAGA",izba.skills[1].ability!!.id)
     }
+    @Test fun yagaHasOnlyWAndUsesServerAvailability() {
+        for (ready in listOf(false, true)) {
+            val state = state("BABA_YAGA", ability("yaga.transform", available = ready, selection = "NONE"))
+            val skill = OnlineHeroHudModel.from(state, 2).skills.single()
+            assertEquals(1, skill.slot)
+            assertFalse(skill.passive)
+            val transform = requireNotNull(skill.ability)
+            assertEquals("yaga.transform", transform.id)
+            assertEquals("NONE", transform.selection)
+            assertEquals(ready, transform.available)
+            assertTrue(skill.iconPath!!.endsWith("izba_ult.png"))
+        }
+        assertTrue(OnlineHeroHudModel.from(state("BABA_YAGA", ""), 2).skills.isEmpty())
+    }
+
     @Test fun ginsengKeepsBothNativeActionsAndSeparateBorrowedIcon() {
         val abilities = listOf(ability("DISPLACE",selection="TARGET_AND_DESTINATION"),ability("COPY_SPELL"),ability("HOOK",borrowed=true)).joinToString(",")
         val hud = OnlineHeroHudModel.from(state("GINSENG",abilities),2)

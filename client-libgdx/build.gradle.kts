@@ -228,6 +228,26 @@ tasks.register<JavaExec>("boxMovementUiSmoke") {
     workingDir(rootProject.projectDir)
 }
 
+tasks.register<JavaExec>("yagaUiSmoke") {
+    group = "verification"
+    description = "Графическая проверка превращения Бабы-яги по W в матче и песочнице"
+    dependsOn("jvmTestClasses")
+    mainClass.set("org.mobachess.YagaUiSmoke")
+    classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
+        kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+}
+
+tasks.register<JavaExec>("pocketWarriorUiSmoke") {
+    group = "verification"
+    description = "Графическая проверка моделей Pocket Warrior в матче и песочнице"
+    dependsOn("jvmTestClasses")
+    mainClass.set("org.mobachess.PocketWarriorUiSmoke")
+    classpath(kotlin.targets["jvm"].compilations["test"].output.allOutputs,
+        kotlin.targets["jvm"].compilations["main"].output.allOutputs, configurations["jvmTestRuntimeClasspath"])
+    workingDir(rootProject.projectDir)
+}
+
 
 tasks.register<JavaExec>("shivaDispelUiSmoke") {
     group = "verification"

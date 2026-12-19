@@ -31,11 +31,13 @@ class GameAssets(loadImmediately: Boolean = true) : Disposable {
         for (side in listOf("white", "black")) for (body in listOf("pawn", "knight", "bishop", "rook", "queen", "king")) {
             val name = if (side == "black" && body == "bishop") "blockbishop" else side + body
             put("$side/$body", "art/defualt-figures/$side/$name.png")
+            if (body == "pawn") put("$side/pocket_warrior", "art/defualt-figures/pocket_warrior/$name.png")
         }
     }
 
     init {
-        val paths = listOf(org.mobachess.render.LightningChargeBadgeRenderer.PATH, org.mobachess.presentation.animation.BolotnikArt.THROW_PATH, org.mobachess.presentation.animation.BolotnikArt.STATIC_PATH) + UltimateReadySmokeCatalog.paths + org.mobachess.presentation.animation.FigureStatusAnimation.entries.map { it.assetPath } + listOf(org.mobachess.presentation.animation.BountyCoinAnimation.PATH, org.mobachess.presentation.animation.GinsengRootAnimation.PATH) + BoardItemArt.files.values + listOf(org.mobachess.presentation.animation.ClownIllusionHitAnimation.PATH, org.mobachess.presentation.animation.ClownBoxEffectFactory.PATH, org.mobachess.presentation.animation.ClownBoxEffectFactory.MODEL_PATH) + HeroPortraitCatalog.files.values + HeroArtCatalog.paths + HeroFormArtCatalog.files.values + regular.values + SkillIconCatalog.paths + listOf(org.mobachess.presentation.animation.EbisuHookPlan.PATH) + MenuArt.paths + MatchHudArt.paths + org.mobachess.screen.DraftActionArt.paths + listOf(DraftTeaserArt.PATH, org.mobachess.screen.DraftArtLayout.PATH, backgroundPath, matchBackgroundPath, boardPath, hudPath, org.mobachess.render.SupernovaPullRenderer.PATH, org.mobachess.presentation.animation.PhoenixHatchEffectFactory.PATH, org.mobachess.presentation.animation.PhoenixEggEffectFactory.PATH, org.mobachess.render.PhoenixCaptureRenderer.PATH, org.mobachess.presentation.animation.BolotnikAmbushFactory.PATH, org.mobachess.presentation.animation.IzbaSummonEffectFactory.PATH, org.mobachess.render.ShivaLotusRenderer.PATH, org.mobachess.render.LeshyEffectRenderer.VINE_PATH, org.mobachess.render.LeshyEffectRenderer.TREE_PATH, org.mobachess.render.SupernovaShuffleRenderer.PATH, "art/animations/ares/ares_skill1.png", "art/animations/ginseng/ginseng_ult1.png", org.mobachess.presentation.animation.WukongCloudEffectFactory.PATH, org.mobachess.presentation.animation.StrixUltimateAnimationFactory.PATH, org.mobachess.presentation.animation.StrixRewindVisuals.PATH, org.mobachess.presentation.animation.CrowAnimationArt.SKILL_PATH, org.mobachess.presentation.animation.CrowAnimationArt.ULTIMATE_PATH, org.mobachess.presentation.animation.ZeusLightningPlanFactory.PATH, org.mobachess.presentation.animation.LumeshardAnimationArt.LASER_PATH, org.mobachess.presentation.animation.LumeshardAnimationArt.PORTAL_PATH, org.mobachess.presentation.animation.AresRevengeEffectFactory.PATH, org.mobachess.presentation.animation.ChronomlinForgeEffectFactory.PATH, org.mobachess.presentation.animation.ChronomlinGrapplePlan.PATH, org.mobachess.presentation.animation.FaunInvisibilityVisuals.PATH, org.mobachess.presentation.animation.FaunCloudArt.THROW_PATH, org.mobachess.presentation.animation.FaunCloudArt.CLOUD_PATH, org.mobachess.presentation.animation.MoleminerUltimateArt.JUMP_PATH, org.mobachess.presentation.animation.MoleminerUltimateArt.EXPLOSION_PATH, org.mobachess.presentation.animation.MoleminerMineArt.PLANT_PATH, org.mobachess.presentation.animation.YarnLeg.PATH, org.mobachess.presentation.animation.KikimoraPotEffectFactory.PATH, org.mobachess.presentation.animation.ShivaRebirthEffectFactory.PATH)
+        val paths = listOf(org.mobachess.render.LightningChargeBadgeRenderer.PATH, org.mobachess.presentation.animation.BolotnikArt.THROW_PATH, org.mobachess.presentation.animation.BolotnikArt.STATIC_PATH) + UltimateReadySmokeCatalog.paths + org.mobachess.presentation.animation.FigureStatusAnimation.entries.map { it.assetPath } + listOf(org.mobachess.presentation.animation.BountyCoinAnimation.PATH, org.mobachess.presentation.animation.GinsengRootAnimation.PATH) +
+            org.mobachess.presentation.animation.PocketWarriorAnimation.paths.values + BoardItemArt.files.values + listOf(org.mobachess.presentation.animation.ClownIllusionHitAnimation.PATH, org.mobachess.presentation.animation.ClownBoxEffectFactory.PATH, org.mobachess.presentation.animation.ClownBoxEffectFactory.MODEL_PATH) + HeroPortraitCatalog.files.values + HeroArtCatalog.paths + HeroFormArtCatalog.files.values + regular.values + SkillIconCatalog.paths + listOf(org.mobachess.presentation.animation.EbisuHookPlan.PATH) + MenuArt.paths + MatchHudArt.paths + org.mobachess.screen.DraftActionArt.paths + listOf(DraftTeaserArt.PATH, org.mobachess.screen.DraftArtLayout.PATH, backgroundPath, matchBackgroundPath, boardPath, hudPath, org.mobachess.render.SupernovaPullRenderer.PATH, org.mobachess.presentation.animation.PhoenixHatchEffectFactory.PATH, org.mobachess.presentation.animation.PhoenixEggEffectFactory.PATH, org.mobachess.render.PhoenixCaptureRenderer.PATH, org.mobachess.presentation.animation.BolotnikAmbushFactory.PATH, org.mobachess.presentation.animation.IzbaSummonEffectFactory.PATH, org.mobachess.render.ShivaLotusRenderer.PATH, org.mobachess.render.LeshyEffectRenderer.VINE_PATH, org.mobachess.render.LeshyEffectRenderer.TREE_PATH, org.mobachess.render.SupernovaShuffleRenderer.PATH, "art/animations/ares/ares_skill1.png", "art/animations/ginseng/ginseng_ult1.png", org.mobachess.presentation.animation.WukongCloudEffectFactory.PATH, org.mobachess.presentation.animation.StrixUltimateAnimationFactory.PATH, org.mobachess.presentation.animation.StrixRewindVisuals.PATH, org.mobachess.presentation.animation.CrowAnimationArt.SKILL_PATH, org.mobachess.presentation.animation.CrowAnimationArt.ULTIMATE_PATH, org.mobachess.presentation.animation.ZeusLightningPlanFactory.PATH, org.mobachess.presentation.animation.LumeshardAnimationArt.LASER_PATH, org.mobachess.presentation.animation.LumeshardAnimationArt.PORTAL_PATH, org.mobachess.presentation.animation.AresRevengeEffectFactory.PATH, org.mobachess.presentation.animation.ChronomlinForgeEffectFactory.PATH, org.mobachess.presentation.animation.ChronomlinGrapplePlan.PATH, org.mobachess.presentation.animation.FaunInvisibilityVisuals.PATH, org.mobachess.presentation.animation.FaunCloudArt.THROW_PATH, org.mobachess.presentation.animation.FaunCloudArt.CLOUD_PATH, org.mobachess.presentation.animation.MoleminerUltimateArt.JUMP_PATH, org.mobachess.presentation.animation.MoleminerUltimateArt.EXPLOSION_PATH, org.mobachess.presentation.animation.MoleminerMineArt.PLANT_PATH, org.mobachess.presentation.animation.YarnLeg.PATH, org.mobachess.presentation.animation.KikimoraPotEffectFactory.PATH, org.mobachess.presentation.animation.ShivaRebirthEffectFactory.PATH)
         val linear = TextureParameter().apply {
             minFilter = Texture.TextureFilter.Linear
             magFilter = Texture.TextureFilter.Linear
@@ -67,7 +69,8 @@ class GameAssets(loadImmediately: Boolean = true) : Disposable {
     }
     fun uiSprite(path: String): TextureRegion = croppedSprite(path)
     fun texture(path: String): Texture = manager.get(path, Texture::class.java)
-    fun skillIcon(path: String): TextureRegion? = if (manager.isLoaded(path)) TextureRegion(texture(path)) else null
+    fun textureOrNull(path: String): Texture? = if (manager.isLoaded(path)) texture(path) else null
+    fun skillIcon(path: String): TextureRegion? = textureOrNull(path)?.let { TextureRegion(it) }
     fun itemIcon(itemId: String): TextureRegion? = ItemIconCatalog.files[itemId]
         ?.takeIf { manager.isLoaded(it) }?.let { TextureRegion(texture(it)) }
 
@@ -80,9 +83,9 @@ class GameAssets(loadImmediately: Boolean = true) : Disposable {
         loadedSprite(HeroArtCatalog.pathFor(hero, side)) ?: heroSprite(hero)
 
     /** Текущая форма имеет приоритет; сторону определяет сама фигура, независимо от наблюдателя. */
-    fun sprite(hero: HeroType, body: String, side: FigureColor): TextureRegion? =
+    fun sprite(hero: HeroType, body: String, side: FigureColor, pocketWarrior: Boolean = false): TextureRegion? =
         loadedSprite(HeroFormArtCatalog.pathFor(hero, body, side))
-            ?: heroSprite(hero, side) ?: regularSprite(body.lowercase(), side)
+            ?: heroSprite(hero, side) ?: regularSprite(body.lowercase(), side, pocketWarrior)
 
     private fun loadedSprite(path: String?): TextureRegion? =
         path?.takeIf { manager.isLoaded(it) }?.let(::croppedSprite)
@@ -90,9 +93,10 @@ class GameAssets(loadImmediately: Boolean = true) : Disposable {
     fun heroPortrait(hero: HeroType): TextureRegion? = HeroPortraitCatalog.files[hero]
         ?.takeIf { manager.isLoaded(it) }?.let { TextureRegion(texture(it)) }
 
-    fun regularSprite(body: String, color: FigureColor): TextureRegion? {
+    fun regularSprite(body: String, color: FigureColor, pocketWarrior: Boolean = false): TextureRegion? {
         val side = if (color == FigureColor.WHITE) "white" else "black"
-        return regular["$side/$body"]?.takeIf { manager.isLoaded(it) }?.let(::croppedSprite)
+        if (pocketWarrior && body == "pawn") loadedSprite(regular["$side/pocket_warrior"])?.let { return it }
+        return loadedSprite(regular["$side/$body"])
     }
     fun spriteAnchorX(region: TextureRegion): Float = anchors[region] ?: .5f
     fun sprite(piece: PieceState): TextureRegion? {
