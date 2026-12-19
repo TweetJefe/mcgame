@@ -74,6 +74,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
     val sightPulses = org.mobachess.presentation.animation.OnlineSightPulseTimeline()
     val goldIncome = org.mobachess.presentation.animation.OnlineGoldIncomeTimeline()
     val bountyCoins = org.mobachess.presentation.animation.OnlineBountyCoinTimeline()
+    internal val losses = org.mobachess.presentation.CaptureLosses()
     val movements = org.mobachess.presentation.animation.OnlineMoveTimeline()
     val boardSounds = org.mobachess.presentation.animation.OnlineBoardSoundTimeline()
     val warriorSummons = org.mobachess.presentation.animation.PocketWarriorAnimation()
@@ -116,6 +117,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
         offerRequest = null
         retryTask?.close(); retryTask = null
         presence.clear(); draftSnapshotReady = false; draftError = null
+        losses.reconnect()
         moveRequest = null; moveReceipt = null
         val attempt = ++generation
         transport?.close(); visuals.reset(); movements.reset(); boardSounds.reset(); bountyCoins.reset(); goldIncome.reset(); sightPulses.reset(); rootConsumption.reset(); warriorSummons.reset(); connected = false; pendingBuy = null; clearSelection(); status = "Подключение…"
@@ -235,6 +237,7 @@ class OnlineGameSession(private val url: String, private val ticket: String, pri
                 }
                 val previous = state
                 val confirmed = ClientStateReducer.apply(previous, incoming).state
+                losses.accept(previous, confirmed, sandbox)
                 visuals.accept(previous, confirmed)
                 movements.accept(previous, confirmed)
                 boardSounds.accept(previous, confirmed, movements)

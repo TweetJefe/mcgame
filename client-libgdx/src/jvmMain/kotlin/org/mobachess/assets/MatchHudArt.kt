@@ -1,6 +1,7 @@
 package org.mobachess.assets
 
 object MatchHudArt {
+    const val CAPTURE_BAG = "art/environments/default/hud/capture_bag/bag.png"
     const val SHOP = "art/environments/default/hud/icons/shop.png"
     const val GOLD = "art/environments/default/hud/icons/gold.png"
     const val MONEY_SLOT = "art/environments/default/hud/icons/money_slot.png"

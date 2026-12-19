@@ -10,6 +10,8 @@ import com.badlogic.gdx.graphics.PixmapIO
 import com.badlogic.gdx.math.Vector2
 import com.badlogic.gdx.scenes.scene2d.Stage
 import com.badlogic.gdx.scenes.scene2d.ui.Button
+import com.badlogic.gdx.scenes.scene2d.ui.Label
+import com.badlogic.gdx.scenes.scene2d.ui.Table
 import com.badlogic.gdx.utils.JsonReader
 import game.heroes.AbilityRequest
 import game.heroes.leshy.LeshyAbility
@@ -51,6 +53,11 @@ object EndTurnUiSmoke {
         try {
             ui.resize(1600, 900); ui.show(); ui.render(0f)
             val button = ui.stage.root.findActor<Button>("local-end-turn")!!
+            click(ui.stage, ui.stage.root.findActor("capture-bag"))
+            repeat(6) { ui.render(.05f) }
+            assertTrue(ui.stage.root.findActor<Table>("loss-window").isVisible)
+            click(ui.stage, ui.stage.root.findActor("loss-return"))
+            assertFalse(ui.stage.root.findActor<Table>("loss-window").isVisible)
             assertTrue(button.isDisabled); click(ui.stage, button); enter()
             assertEquals(1L, session.snapshot().turn().number())
             assertTrue(session.cast(AbilityRequest(pos("c2"), LeshyAbility.VINE, null)).isSuccess)
@@ -81,23 +88,39 @@ object EndTurnUiSmoke {
             }
         }, sandbox = sandbox)
         var version = 0L
-        fun snapshot(moved: Boolean, ability: Boolean = false, side: String = "WHITE", turn: Int = 1) {
+        fun snapshot(moved: Boolean, ability: Boolean = false, side: String = "WHITE", turn: Int = 1,
+                     lost: List<Int> = emptyList()) {
             val back = listOf("ROOK", "KNIGHT", "BISHOP", "QUEEN", "KING", "BISHOP", "KNIGHT", "ROOK")
             val pieces = listOf(0, 1, 6, 7).flatMap { row ->
-                (0..7).map { col ->
+                (0..7).filter { row * 8 + it + 1 !in lost }.map { col ->
+                    val id = row * 8 + col + 1
                     val body = if (row == 1 || row == 6) "PAWN" else back[col]
                     val color = if (row < 2) "WHITE" else "BLACK"
+                    val onD5 = id == 52 && turn >= 4 || id == 13 && 52 in lost || id == 60 && 13 in lost
                     val rank = when {
+                        onD5 -> 4
                         col == 4 && row == 1 && (moved || turn > 1) -> 3
                         col == 4 && row == 6 && turn > 2 -> 4
                         else -> row
                     }
-                    """{"id":${row * 8 + col + 1},"side":"$color","body":"$body","position":{"row":$rank,"column":$col}}"""
+                    val file = if (onD5) 3 else col
+                    val hero = when (id) { 11 -> "LESHY"; 62 -> "GINSENG"; else -> null }
+                    val identity = hero?.let { ""","hero_id":"$it"""" }.orEmpty()
+                    """{"id":$id,"side":"$color","body":"$body","position":{"row":$rank,"column":$file}$identity}"""
+                }
+            }
+            val captures = lost.mapIndexed { i, id ->
+                when (id) {
+                    52 -> """{"id":$i,"kind":"MOVE","turn_number":5,"actor_id":13,"target_id":52,
+                        "from_position":{"row":3,"column":4},"to_position":{"row":4,"column":3}}"""
+                    13 -> """{"id":$i,"kind":"MOVE","turn_number":6,"actor_id":60,"target_id":13,
+                        "from_position":{"row":7,"column":3},"to_position":{"row":4,"column":3}}"""
+                    else -> """{"id":$i,"kind":"CAPTURE","turn_number":4,"target_id":$id}"""
                 }
             }
             incoming(GameProtocol.decode("""{"protocol_version":1,"type":"Snapshot","match_id":"end-ui",
                 "state_version":${++version},"payload":{"phase":"ACTIVE","viewer_side":"WHITE","active_side":"$side",
-                "turn_number":$turn,"move_used":$moved,"ability_used":$ability,"pieces":[${pieces.joinToString()}],"events":[],
+                "turn_number":$turn,"move_used":$moved,"ability_used":$ability,"pieces":[${pieces.joinToString()}],"events":[${captures.joinToString()}],
                 "sandbox":{"enabled":true,"unlimited":true,"catalog":[{"body":"PAWN","title":"Пешка"}]},
                 "clock":{"white_ns":272000000000,"black_ns":378000000000,"running_side":"$side"},"outcome":{"finished":false}}}"""))
         }
@@ -133,6 +156,43 @@ object EndTurnUiSmoke {
             click(ui.stage, button); enter(); assertEquals(1, ends())
             snapshot(false, turn = 3); ui.render(0f); enter(); assertEquals(1, ends())
             snapshot(true, turn = 3); ui.render(0f); enter(); assertEquals(2, ends())
+            val initial = listOf(9, 11, 2, 49, 50, 51, 57, 58, 62, 64)
+            snapshot(false, side = "BLACK", turn = 4, lost = initial)
+            repeat(24) { ui.render(.05f) }
+            var frame = 0
+            fun advance(n: Int) = repeat(n) {
+                ui.render(.05f)
+                if (System.getenv("MOBACHESS_BAG_FRAMES") == "true") capture("bag-frame-${frame++}")
+            }
+            snapshot(false, turn = 5, lost = initial)
+            advance(8)
+            snapshot(true, turn = 5, lost = initial + 52)
+            advance(16)
+            capture("bag-flight")
+            advance(12)
+            snapshot(false, side = "BLACK", turn = 6, lost = initial + 52)
+            advance(8)
+            snapshot(true, side = "BLACK", turn = 6, lost = initial + 52 + 13)
+            advance(30)
+            capture("bag-board")
+            val window = ui.stage.root.findActor<Table>("loss-window")
+            click(ui.stage, ui.stage.root.findActor("capture-bag"))
+            advance(7)
+            assertTrue(window.isVisible)
+            assertEquals("4", window.findActor<Label>("loss-count-WHITE").text.toString())
+            assertEquals("8", window.findActor<Label>("loss-count-BLACK").text.toString())
+            capture("bag-open")
+            snapshot(true, turn = 7, lost = initial + 52 + 13)
+            ui.render(0f)
+            assertFalse(button.isDisabled)
+            enter(); click(ui.stage, button); assertEquals(2, ends())
+            assertTrue(window.isVisible)
+            Gdx.input.inputProcessor.keyDown(Input.Keys.ESCAPE)
+            assertFalse(window.isVisible)
+            click(ui.stage, ui.stage.root.findActor("capture-bag"))
+            repeat(7) { ui.render(.05f) }
+            click(ui.stage, ui.stage.root.findActor("loss-close"))
+            assertFalse(window.isVisible)
         } finally { ui.dispose() }
     }
     @JvmStatic fun main(args: Array<String>) {

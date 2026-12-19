@@ -113,6 +113,13 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
     }
     private val pauseMenu = Table().apply { isVisible = false }
     private val heroHud = OnlineHeroHud(assets, skin, session, ::background)
+    private val bag = CaptureBag(assets, geometry, session.losses, retained = { id ->
+        session.movements.active.any { move -> move.victims.any { it.id.toLong() == id } } ||
+            session.visuals.active.any { it.animatedPiece && it.target.id.toLong() == id }
+    }) {
+        drag.cancel()
+        heroHud.hideHelp()
+    }
     private val endTurn = MatchEndTurnButton(assets) {
         if (session.canEndTurn()) { drag.cancel(); session.endTurn() }
     }
@@ -163,7 +170,7 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         }
         val controlsOverlay = Table().apply {
             setFillParent(true); touchable = Touchable.childrenOnly
-            left().padLeft(24f)
+            bottom().left().padLeft(24f).padBottom(90f)
             add(abilityPanel).width(270f)
         }
 
@@ -195,6 +202,8 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         stage.addActor(clockOverlay)
         stage.addActor(walletOverlay)
         stage.addActor(kingThreat)
+        stage.addActor(bag)
+        stage.addActor(bag.window)
         stage.addActor(shop)
         sandboxEditor?.let(stage::addActor)
         stage.addActor(menuButton.apply {
@@ -208,19 +217,19 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         if (threeHeroesSmokeEnabled) { Gdx.input.inputProcessor = null; return }
         Gdx.input.inputProcessor = OnlineMatchInput(session, EndTurnShortcut(
             blocked = {
-                pauseMenu.isVisible || shop.isVisible || sandboxEditor?.isVisible == true ||
+                bag.window.isVisible || pauseMenu.isVisible || shop.isVisible || sandboxEditor?.isVisible == true ||
                     sandboxEditor?.placementHint != null ||
                     stage.keyboardFocus is com.badlogic.gdx.scenes.scene2d.ui.TextField ||
                     stage.actors.any { it is com.badlogic.gdx.scenes.scene2d.ui.Window && it.isVisible && it.isModal }
             }, action = { endTurn.activate() }
         ), object : InputAdapter() {
             override fun keyDown(keycode: Int): Boolean {
-                if (!pauseMenu.isVisible) return false
+                if (!pauseMenu.isVisible && !bag.window.isVisible) return false
                 if (keycode == Input.Keys.ESCAPE) back()
                 return true
             }
-            override fun keyUp(keycode: Int) = pauseMenu.isVisible
-            override fun keyTyped(character: Char) = pauseMenu.isVisible
+            override fun keyUp(keycode: Int) = pauseMenu.isVisible || bag.window.isVisible
+            override fun keyTyped(character: Char) = pauseMenu.isVisible || bag.window.isVisible
         }, stage, object : InputAdapter() {
             override fun touchDown(screenX: Int, screenY: Int, pointer: Int, button: Int): Boolean {
                 if(pointer!=0 || button!=Input.Buttons.LEFT) return false
@@ -271,7 +280,7 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
                 if (heroHud.activateSkill(slot)) drag.cancel()
                 return true
             }
-        }, modalOpen = { pauseMenu.isVisible },
+        }, modalOpen = { pauseMenu.isVisible || bag.window.isVisible },
             onDeselect = { drag.cancel(); shop.close(); sandboxEditor?.cancelPlacement() })
     }
     override fun update(delta: Float) {
@@ -345,6 +354,9 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
             if (opponent == null) "Ход ${it.turnNumber}" else "Ход ${it.turnNumber} • Соперник: $opponent"
         } ?: "")
         geometry.flipped = !session.sandbox && state?.viewerSide == OnlineSide.BLACK
+        bag.isDisabled = state == null || shop.isVisible || sandboxEditor?.isVisible == true || state.items.offer != null
+        if (bag.isDisabled && bag.window.isVisible) bag.window.close()
+        bag.refresh(if (session.sandbox) null else state?.viewerSide?.let { model.FigureColor.valueOf(it.name) })
         turnLabel.setText(state?.let {
             when {
                 it.outcome.finished -> "Матч завершён"
@@ -681,6 +693,7 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
 
     override fun back() {
         drag.cancel()
+        if (bag.window.isVisible) { bag.window.close(); return }
         if(sandboxEditor?.isVisible == true) { sandboxEditor.isVisible=false; return }
         if (shop.isVisible) {
             dismissShop()
@@ -751,7 +764,7 @@ class OnlineMatchScreen private constructor(assets: GameAssets, navigation: Scre
         batch.color = Color.WHITE
     }
     override fun hide() { heroHud.hideHelp(); super.hide() }
-    override fun dispose() { boardSoundPlayer.dispose(); heroHud.hideHelp(); castFlashes.dispose(); rootConsumptionRenderer.dispose(); if (!transferred) session.close(); finalRenderer.dispose(); lifeRenderer.dispose(); terrainRenderer.dispose(); abilityRenderer.dispose(); super.dispose() }
+    override fun dispose() { bag.dispose(); boardSoundPlayer.dispose(); heroHud.hideHelp(); castFlashes.dispose(); rootConsumptionRenderer.dispose(); if (!transferred) session.close(); finalRenderer.dispose(); lifeRenderer.dispose(); terrainRenderer.dispose(); abilityRenderer.dispose(); super.dispose() }
 }
 
 internal class OnlineMatchInput(

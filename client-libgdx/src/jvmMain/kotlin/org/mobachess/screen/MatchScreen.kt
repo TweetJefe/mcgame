@@ -61,6 +61,11 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
     private lateinit var endTurn: MatchEndTurnButton
     private var controller=MatchController(initialSession)
     private val skillHud=SkillHud(assets,skin,renderer.hudLayout) { choice -> drag.cancel(); controller.choose(choice) }
+    private val losses = org.mobachess.presentation.CaptureLosses()
+    private val bag = CaptureBag(assets, geometry, losses) {
+        drag.cancel()
+        skillHud.hideHelp()
+    }
     private var signature=""
     private var frames=0
     private var captured=false
@@ -110,6 +115,8 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
         }
         stage.addActor(skillHud)
         stage.addActor(kingThreat)
+        stage.addActor(bag)
+        stage.addActor(bag.window)
     }
 
     private fun button(text: String, action: () -> Unit): TextButton = TextButton(text,skin).apply {
@@ -118,7 +125,13 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
     }
 
     override fun show() {
-        Gdx.input.inputProcessor=InputMultiplexer(stage,object:InputAdapter() {
+        Gdx.input.inputProcessor=InputMultiplexer(object : InputAdapter() {
+            override fun keyDown(keycode: Int): Boolean {
+                if (!bag.window.isVisible) return false
+                if (keycode == Input.Keys.ESCAPE) bag.window.close()
+                return true
+            }
+        }, stage,object:InputAdapter() {
             override fun touchDown(screenX: Int, screenY: Int, pointer: Int, button: Int): Boolean {
                 if(button==Input.Buttons.RIGHT) { drag.cancel(); controller.clear(); return true }
                 if(button!=Input.Buttons.LEFT || pointer!=0) return false
@@ -176,8 +189,10 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
     }
 
     private fun refresh() {
-        sandboxPanel?.let { it.refresh(controller); return }
         val state=controller.session.snapshot()
+        losses.acceptLocal(controller.session, state)
+        bag.refresh()
+        sandboxPanel?.let { it.refresh(controller); return }
         val clock = state.clock().takeIf { it.enabled() }
         endTurn.refresh(
             if (state.outcome().isFinished) null else state.active() == FigureColor.WHITE,
@@ -226,7 +241,7 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
         boardSounds.update(controller.session, controller.session.snapshot(), renderer.threatNotice, drag::isFloating)
             ?.let(boardSoundPlayer::play)
         stage.act(delta.coerceAtMost(.1f)); stage.draw()
-        renderer.drawOverlay(batch, viewport.camera.combined, viewport.worldWidth, viewport.worldHeight)
+        if (!bag.window.isVisible) renderer.drawOverlay(batch, viewport.camera.combined, viewport.worldWidth, viewport.worldHeight)
         frames++
         if(frames==7 && System.getProperty("mobachess.smoke")=="true") smoke()
         if(frames==7 && System.getProperty("mobachess.sandboxSmoke")=="true") sandboxSmoke()
@@ -403,5 +418,5 @@ class MatchScreen(private val initialSession: GameSession = LocalGameSession.pre
     override fun resize(width: Int, height: Int) { drag.cancel(); viewport.update(width,height,true) }
     override fun pause() { drag.cancel() }
     override fun hide() { skillHud.hideHelp(); drag.cancel(); Gdx.input.inputProcessor=null }
-    override fun dispose() { boardSoundPlayer.dispose(); skillHud.hideHelp(); stage.dispose(); skin.dispose(); renderer.dispose(); batch.dispose(); if(ownsAssets) assets.dispose() }
+    override fun dispose() { bag.dispose(); boardSoundPlayer.dispose(); skillHud.hideHelp(); stage.dispose(); skin.dispose(); renderer.dispose(); batch.dispose(); if(ownsAssets) assets.dispose() }
 }

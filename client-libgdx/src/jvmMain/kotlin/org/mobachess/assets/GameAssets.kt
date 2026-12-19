@@ -51,7 +51,7 @@ class GameAssets(loadImmediately: Boolean = true) : Disposable {
             minFilter = Texture.TextureFilter.MipMapLinearLinear
             magFilter = Texture.TextureFilter.Linear
         }
-        (ItemIconCatalog.files.values + TurnClockArt.paths).filter { Gdx.files.internal(it).exists() }.forEach {
+        (ItemIconCatalog.files.values + TurnClockArt.paths + MatchHudArt.CAPTURE_BAG).filter { Gdx.files.internal(it).exists() }.forEach {
             manager.load(it, Texture::class.java, thumbnails)
         }
         if (loadImmediately) manager.finishLoading()
@@ -62,7 +62,7 @@ class GameAssets(loadImmediately: Boolean = true) : Disposable {
         generator.dispose()
         val numerals = FreeTypeFontGenerator(Gdx.files.internal("fonts/brand/Literata-SemiBold.ttf"))
         clockFont = try {
-            UiFonts.generate(numerals, 24, "0123456789:∞- ")
+            UiFonts.generate(numerals, 24, chars + "×")
         } finally {
             numerals.dispose()
         }
