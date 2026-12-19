@@ -1,0 +1,92 @@
+{
+  "width": 1024,
+  "height": 1024,
+  "language": "ru",
+  "labels": {
+    "ru": "Конец хода",
+    "en": "End Turn",
+    "es": "Terminar turno"
+  },
+  "origin": "top-left",
+  "plungerTravel": 74,
+  "plungerClipBottom": 240,
+  "buttonTravel": 6,
+  "timers": [
+    {
+      "cx": 319,
+      "cy": 499,
+      "color": "#231b16"
+    },
+    {
+      "cx": 705,
+      "cy": 499,
+      "color": "#ffebc3"
+    }
+  ],
+  "font": "Literata-SemiBold.ttf",
+  "timerFontSize": 96,
+  "regions": {
+    "clock_body": {
+      "x": 50,
+      "y": 172,
+      "width": 924,
+      "height": 804
+    },
+    "button_white": {
+      "x": 235,
+      "y": 69,
+      "width": 190,
+      "height": 170
+    },
+    "button_black": {
+      "x": 600,
+      "y": 69,
+      "width": 190,
+      "height": 170
+    },
+    "button_glow": {
+      "x": 200,
+      "y": 163,
+      "width": 260,
+      "height": 132,
+      "blackX": 565
+    },
+    "dial_glow": {
+      "x": 106,
+      "y": 286,
+      "width": 426,
+      "height": 426,
+      "blackX": 492
+    },
+    "end_turn_blank": {
+      "x": 127,
+      "y": 705,
+      "width": 766,
+      "height": 181
+    },
+    "end_turn_ru": {
+      "x": 127,
+      "y": 705,
+      "width": 766,
+      "height": 181
+    },
+    "end_turn_en": {
+      "x": 127,
+      "y": 705,
+      "width": 766,
+      "height": 181
+    },
+    "end_turn_es": {
+      "x": 127,
+      "y": 705,
+      "width": 766,
+      "height": 181
+    },
+    "end_turn_glow": {
+      "x": 97,
+      "y": 675,
+      "width": 826,
+      "height": 241
+    }
+  }
+}
